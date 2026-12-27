@@ -1,0 +1,63 @@
+import RAPIER from 'rapier';
+import { FIXED_DT, GRAVITY } from '../config.js';
+
+const GROUP = { WORLD: 1, VEHICLE: 2, PLAYER: 4, WALL: 8, POLE: 16, LOOSE: 32 };
+const ALL = 0xffff;
+const groups = (member, mask) => ((member << 16) | mask) >>> 0;
+
+/**
+ * Collision group masks. WALL is the invisible map edge and POLE a lamp post: solid, but ignored by
+ * cameras. LOOSE is anything a car can knock over: wheels and cameras ignore it.
+ */
+export const COLLISION = {
+  world: groups(GROUP.WORLD, ALL),
+  pole: groups(GROUP.POLE, ALL),
+  loose: groups(GROUP.LOOSE, ALL),
+  looseLow: groups(GROUP.LOOSE, ALL & ~GROUP.PLAYER), // too flat to trip over
+  looseUnder: groups(GROUP.LOOSE, GROUP.WORLD | GROUP.POLE | GROUP.LOOSE), // while a car passes over it
+  wall: groups(GROUP.WALL, ALL),
+  vehicle: groups(GROUP.VEHICLE, ALL),
+  player: groups(GROUP.PLAYER, ALL),
+  castGround: groups(ALL, GROUP.WORLD),
+  castSolid: groups(ALL, GROUP.WORLD | GROUP.VEHICLE | GROUP.POLE),
+  castBody: groups(ALL, GROUP.WORLD | GROUP.VEHICLE | GROUP.POLE | GROUP.LOOSE), // room for a person
+  castCamera: groups(ALL, GROUP.WORLD | GROUP.VEHICLE),
+};
+
+export const IDENTITY_ROTATION = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
+
+export async function createPhysics() {
+  await RAPIER.init();
+  const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
+  world.timestep = FIXED_DT;
+  const eventQueue = new RAPIER.EventQueue(true);
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  const forceHandlers = [];
+
+  return {
+    RAPIER,
+    world,
+    stepMs: 0,
+    /** Handler gets (colliderHandle1, colliderHandle2, impulse) after a step. */
+    onContactForce(handler) {
+      forceHandlers.push(handler);
+    },
+    step() {
+      const start = performance.now();
+      world.step(eventQueue);
+      eventQueue.drainContactForceEvents((event) => {
+        const impulse = event.totalForceMagnitude() * FIXED_DT;
+        for (const handler of forceHandlers) handler(event.collider1(), event.collider2(), impulse);
+      });
+      this.stepMs += (performance.now() - start - this.stepMs) * 0.05;
+    },
+    /** Height of the static world under a point, or null. */
+    groundBelow(x, y, z, maxDistance = 60) {
+      ray.origin.x = x;
+      ray.origin.y = y;
+      ray.origin.z = z;
+      const hit = world.castRay(ray, maxDistance, true, undefined, COLLISION.castGround);
+      return hit ? y - hit.timeOfImpact : null;
+    },
+  };
+}

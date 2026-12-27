@@ -1,0 +1,478 @@
+import * as THREE from 'three';
+import { SEA_LEVEL } from '../config.js';
+import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas } from './atlases.js';
+import { createGrainTexture, createNoiseTexture, extend, shared } from './shader-kit.js';
+
+/** `surface` attribute on ground geometry. */
+export const GROUND = { asphalt: 0, pavement: 1, terrain: 2, grass: 3, deckAcrossZ: 4, deckAcrossX: 5, kerb: 6 };
+/** `facade.x` attribute on wall geometry. */
+export const FACADE = { brick: 0, concrete: 1, glazed: 2, shop: 3, corrugated: 4 };
+
+/**
+ * World materials. Detail comes from shaders and shared textures, so it costs no geometry:
+ * DETAIL 2 adds rooms behind windows and puddle reflections, 1 keeps frames, blinds and
+ * grime, 0 is the cheapest.
+ */
+export function createMaterials(plan) {
+  shared.uNoise.value = createNoiseTexture();
+  shared.uGrain.value = createGrainTexture();
+  const lambert = (options) => new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
+  const decalMap = createDecalAtlas();
+  const foliageMap = createFoliageTexture();
+  const { shops, shopMask } = createShopAtlas();
+  const materials = {
+    plain: extend(lambert(), PLAIN),
+    walls: extend(lambert(), {
+      ...WALLS,
+      uniforms: { uBrick: { value: createBrickTexture() }, uShops: { value: shops }, uShopMask: { value: shopMask } },
+    }),
+    ground: extend(lambert(), { ...SOIL, uniforms: groundUniforms(plan) }),
+    // Offsets settle depth ties between dirt, tarmac and paint at long range.
+    terrain: extend(lambert({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }), { ...SOIL, uniforms: groundUniforms(plan) }),
+    markings: extend(lambert({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MARKINGS),
+    poles: extend(lambert(), POLES),
+    decals: extend(lambert({ map: decalMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), SIGNS),
+    foliage: extend(lambert({ map: foliageMap, alphaTest: 0.45, side: THREE.DoubleSide }), FOLIAGE),
+    signals: extend(lambert(), SIGNALS),
+  };
+  return {
+    ...materials,
+    setDetail(level) {
+      for (const material of Object.values(materials)) {
+        material.defines = { ...material.defines, DETAIL: level };
+        material.needsUpdate = true;
+      }
+    },
+  };
+}
+
+const groundUniforms = (plan) => ({ uShoreX: { value: plan.network.cityRect.x0 - 14 }, uSeaLevel: { value: SEA_LEVEL } });
+
+/** Painted metal, wood and stone: faint grime so flat colours do not look plastic. */
+const PLAIN = {
+  key: 'plain',
+  color: `
+    vec3 a = abs(vWorldNormal);
+    vec2 q = a.y > 0.6 ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
+    float dirt = texture2D(uNoise, q * vec2(0.31, 0.12)).g;
+    float grit = texture2D(uGrain, q * 1.1).g;
+    diffuseColor.rgb *= 0.78 + 0.26 * dirt + 0.14 * (grit - 0.5);
+  `,
+};
+
+/** Lamp posts and signals that block the view: x, z and how far gone. Set by props.fadePoles. */
+export const FADED_POLES = Array.from({ length: 4 }, () => new THREE.Vector4());
+const fadeHead = `
+  uniform vec4 uFaded[4];
+  varying float vGone;
+  float goneAt(vec2 p, float reach) {
+    float gone = 0.0;
+    for (int i = 0; i < 4; i++) if (distance(p, uFaded[i].xy) < reach) gone = max(gone, uFaded[i].z);
+    return gone;
+  }
+`;
+const poleFade = {
+  uniforms: { uFaded: { value: FADED_POLES } },
+  vertexHead: fadeHead,
+  vertexBody: `
+    #ifdef USE_INSTANCING
+      vGone = goneAt(instanceMatrix[3].xz, 0.05);
+    #endif
+  `,
+  fragmentHead: 'varying float vGone;\n',
+};
+const DITHER = 'if (vGone > 0.01 && vGone > fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))))) discard;';
+const POLES = { ...PLAIN, ...poleFade, key: 'poles', color: `${DITHER} ${PLAIN.color}` };
+/** Decals stay plain; street signs go with the pole they hang on. */
+const SIGNS = {
+  key: 'decals',
+  ...poleFade,
+  vertexBody: 'vGone = position.y > 2.0 ? goneAt((modelMatrix * vec4(position, 1.0)).xz, 1.0) : 0.0;',
+  color: 'diffuseColor.a *= 1.0 - vGone;',
+};
+
+const WALLS = {
+  key: 'walls',
+  vertexHead: `
+    attribute vec2 wallUv;
+    attribute vec4 facade;
+    varying vec2 vWall;
+    varying vec4 vFacade;
+  `,
+  vertexBody: 'vWall = wallUv; vFacade = facade;',
+  fragmentHead: `
+    varying vec2 vWall;
+    varying vec4 vFacade;
+    uniform sampler2D uBrick, uShops, uShopMask;
+    float boxMask(vec2 p, vec2 lo, vec2 hi, vec2 w) {
+      vec2 a = smoothstep(lo - w, lo + w, p) - smoothstep(hi - w, hi + w, p);
+      return a.x * a.y;
+    }
+    float band(float v, float lo, float hi, float w) {
+      return smoothstep(lo - w, lo + w, v) - smoothstep(hi - w, hi + w, v);
+    }
+    /** Look into a box room behind the glass. at: metres inside the opening; ray: into the wall. */
+    vec3 room(vec2 at, vec2 size, float depth, vec3 ray, float id, float lit, float shelves) {
+      vec2 far = vec2(ray.x > 0.0 ? size.x : 0.0, ray.y > 0.0 ? size.y : 0.0);
+      vec2 safe = vec2(ray.x > 0.0 ? max(ray.x, 1e-4) : min(ray.x, -1e-4), ray.y > 0.0 ? max(ray.y, 1e-4) : min(ray.y, -1e-4));
+      vec2 side = (far - at) / safe;
+      float back = depth / ray.z;
+      float t = min(back, min(side.x, side.y));
+      vec3 hit = vec3(at, 0.0) + ray * t;
+      vec3 paint = mix(vec3(0.42, 0.37, 0.3), vec3(0.33, 0.38, 0.39), hash1(vec2(id, 3.0)));
+      vec3 c;
+      if (t == side.y) {
+        c = ray.y > 0.0 ? paint * 1.25 : vec3(0.2, 0.16, 0.12);
+        if (ray.y > 0.0) c += vec3(0.9, 0.85, 0.7) * lit * step(abs(fract(hit.z * 0.55) - 0.5), 0.12) * step(abs(hit.x / size.x - 0.5), 0.32);
+      } else {
+        float along = t == back ? hit.x : hit.z + 7.0;
+        c = paint * (t == back ? 1.0 : 0.72);
+        // Four kinds of stock: boxes, bottles, clothes on a rail, and a few large things.
+        float kind = floor(hash1(vec2(id, 5.0)) * 4.0);
+        vec2 cells = kind < 0.5 ? vec2(4.6, 2.3) : kind < 1.5 ? vec2(9.5, 2.0) : kind < 2.5 ? vec2(6.5, 0.62) : vec2(1.5, 1.25);
+        float row = floor(hit.y * cells.y);
+        float u = along * cells.x * (0.75 + 0.5 * hash1(vec2(row + 2.0, id)));
+        vec2 f = vec2(abs(fract(u) - 0.5), fract(hit.y * cells.y));
+        float goods = hash1(vec2(floor(u), row) + id * 17.0);
+        float tall = 0.4 + 0.5 * fract(goods * 11.0);
+        float shape = step(f.x, kind < 1.5 && kind > 0.5 ? mix(0.36, 0.14, step(tall * 0.68, f.y)) : 0.44);
+        shape *= kind > 1.5 && kind < 2.5 ? step(1.0 - tall, f.y) * step(f.y, 0.95) : step(f.y, tall) * step(0.09, f.y);
+        float stock = shelves * step(hit.y, 2.1) * step(0.22, goods) * shape;
+        vec3 house = 0.12 + 0.34 * vec3(hash1(vec2(id, 11.0)), hash1(vec2(id, 12.0)), hash1(vec2(id, 13.0)));
+        vec3 own = vec3(0.12 + 0.36 * goods, 0.12 + 0.3 * fract(goods * 7.0), 0.1 + 0.26 * fract(goods * 13.0));
+        c = mix(c, vec3(0.1, 0.08, 0.06), shelves * step(hit.y, 2.15) * step(f.y, 0.08) * 0.7);
+        c = mix(c, mix(own, house * (0.6 + 0.8 * fract(goods * 5.0)), 0.35 + 0.5 * hash1(vec2(id, 14.0))), stock * 0.9);
+        // A picture, a wardrobe or nothing.
+        float item = hash1(vec2(id, 9.0));
+        if (shelves < 0.5) c = mix(c, vec3(0.13, 0.11, 0.1), step(0.45, item) * band(along / size.x, 0.2 + 0.4 * fract(item * 9.0), 0.5 + 0.4 * fract(item * 9.0), 0.004) * step(hit.y, 1.1 + item));
+      }
+      float glow = mix(0.17 * uDaylight * (1.0 - 0.65 * hit.z / depth), 0.85, lit);
+      return c * glow * mix(vec3(1.0), vec3(1.15, 0.98, 0.74), lit);
+    }
+  `,
+  color: `
+    float style = vFacade.x;
+    vec3 tint = diffuseColor.rgb;
+    vec3 toCamera = cameraPosition - vWorld;
+    float dist = length(toCamera);
+    vec3 view = -toCamera / dist;
+    vec3 n = normalize(vWorldNormal);
+    vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), n) + vec3(1e-5, 0.0, 0.0));
+    vec3 ray = vec3(dot(view, t), view.y, max(0.12, -dot(view, n)));
+    vec2 slope = ray.xy / ray.z;
+    float facing = clamp(-dot(view, n), 0.0, 1.0);
+    float fresnel = 0.07 + 0.93 * pow(1.0 - facing, 4.0);
+    vec2 along = vec2(dot(vWorld, t), vWorld.y);
+    vec3 soot = texture2D(uNoise, along * vec2(0.045, 0.028)).rgb;
+    float runs = texture2D(uNoise, along * vec2(0.55, 0.022)).g;
+    vec3 wall = tint;
+    vec3 glow = vec3(0.0);
+
+    if (style > 3.5) {
+      // Corrugated steel: container sides, sheds and shutters.
+      vec2 w = fwidth(vWall);
+      float rib = sin(vWall.x * 22.0) * smoothstep(0.35, 0.05, w.x * 3.5);
+      wall *= 0.86 + 0.2 * rib;
+      vec2 edge = min(vWall, vFacade.zw - vWall);
+      wall *= mix(0.62, 1.0, smoothstep(0.05, 0.12, min(edge.x, edge.y)));
+      float rust = smoothstep(0.58, 0.78, texture2D(uNoise, vWall * vec2(0.21, 0.13) + vFacade.y * 7.0).g + 0.12 * runs);
+      wall = mix(wall, vec3(0.17, 0.085, 0.045), rust * 0.75);
+      wall *= 0.75 + 0.4 * soot.r;
+    } else if (style > 2.5) {
+      float unit = floor(vFacade.y + 0.001);
+      float seed = fract(vFacade.y);
+      vec2 f = clamp(vWall, 0.004, 0.996);
+      vec2 at = (vec2(mod(unit, 4.0), 3.0 - floor(unit / 4.0)) + f) * 0.25;
+      vec3 base = texture2D(uShops, at).rgb;
+      vec3 mask = texture2D(uShopMask, at).rgb;
+      base *= mix(vec3(0.9 + 0.2 * seed), tint * 1.25, mask.b);
+      wall = base * (0.78 + 0.35 * soot.r) * (1.0 - mask.r);
+      float open = step(0.22, fract(seed * 7.3));
+      #if DETAIL > 0
+        vec2 size = vec2(vFacade.z, 3.5);
+        vec3 inside = vec3(0.05);
+        if (mask.r > 0.02 && dist < 80.0) inside = room(f * size, size, 5.5, ray, seed * 91.0, open, step(0.3, seed));
+        inside = mix(inside, vec3(0.16, 0.15, 0.13) * (0.5 + open), smoothstep(50.0, 80.0, dist));
+      #else
+        vec3 inside = vec3(0.09, 0.085, 0.075) * (0.6 + open);
+      #endif
+      glow = mix(inside, envColor(reflect(view, n)) * uDaylight, clamp(fresnel * 0.9 + 0.05, 0.0, 1.0)) * mask.r;
+      glow += base * mask.g * (0.35 + 0.65 * open);
+    } else {
+      vec2 size = vFacade.zw;
+      vec2 cell = floor(vWall);
+      vec2 f = vWall - cell;
+      vec2 w = max(fwidth(vWall) * 0.7, vec2(0.0008));
+      float far = smoothstep(0.16, 0.45, max(w.x, w.y));
+      vec2 m = vWall * size;
+      float id = hash1(cell + vFacade.y * 97.0);
+      vec2 lo = style < 0.5 ? vec2(0.27, 0.22) : style < 1.5 ? vec2(0.08, 0.3) : vec2(0.025, 0.03);
+      vec2 hi = style < 0.5 ? vec2(0.73, 0.82) : style < 1.5 ? vec2(0.92, 0.86) : vec2(0.975, 0.97);
+      float inset = style < 0.5 ? 0.17 : style < 1.5 ? 0.22 : 0.05;
+
+      if (style < 0.5) {
+        wall = mix(wall, vec3(dot(wall, vec3(0.333))) * vec3(1.06, 1.0, 0.95), 0.32);
+        vec3 brick = texture2D(uBrick, m * 0.5).rgb;
+        wall *= mix(brick * 1.12, vec3(0.86), smoothstep(60.0, 160.0, dist));
+        wall *= 0.86 + 0.28 * texture2D(uNoise, m * 0.13).b;
+        vec3 stone = vec3(0.42, 0.4, 0.36) * (0.8 + 0.4 * soot.g);
+        float ledge = boxMask(f, vec2(0.23, 0.165), vec2(0.77, 0.22), w) + boxMask(f, vec2(0.235, 0.82), vec2(0.765, 0.9), w);
+        wall = mix(wall, stone, clamp(ledge, 0.0, 1.0) * (1.0 - far));
+        wall *= 1.0 - 0.5 * boxMask(f, vec2(0.23, 0.13), vec2(0.77, 0.165), w * 2.0) * (1.0 - far);
+      } else if (style < 1.5) {
+        float grit = texture2D(uGrain, m * 0.45).r * 0.5 + texture2D(uGrain, m * 0.21).g * 0.5;
+        wall *= 0.8 + 0.3 * grit;
+        float joint = band(abs(f.x - 0.5), 0.494, 0.51, w.x) + band(f.y, 0.0, 0.018, w.y) + band(f.y, 0.2, 0.212, w.y) * 0.6;
+        wall *= 1.0 - 0.45 * clamp(joint, 0.0, 1.0) * (1.0 - far);
+      } else {
+        wall = mix(wall, vec3(0.2), 0.45);
+      }
+      // Rain streaks under openings, soot in broad patches.
+      float below = band(f.x, lo.x - 0.03, hi.x + 0.03, 0.03) * smoothstep(0.0, lo.y, f.y) * step(f.y, lo.y);
+      wall *= 1.0 - (0.18 + 0.42 * below) * smoothstep(0.42, 0.8, runs) * (1.0 - far * 0.6);
+      wall *= 0.74 + 0.42 * soot.r;
+
+      float hole = mix(boxMask(f, lo, hi, w), (hi.x - lo.x) * (hi.y - lo.y), far);
+      if (hole > 0.003) {
+        // Step back to the glass so the opening has real-looking depth.
+        vec2 deep = f + slope * inset / size * (1.0 - far);
+        float onGlass = mix(boxMask(deep, lo, hi, w), 1.0, far);
+        vec3 reveal = wall * 0.42;
+        vec2 g = clamp((deep - lo) / (hi - lo), 0.0, 1.0);
+        vec2 gw = w / (hi - lo);
+        vec2 trim = 0.05 / ((hi - lo) * size);
+        float frame = 1.0 - boxMask(g, trim * 1.3, 1.0 - trim * 1.3, gw);
+        if (style < 0.5) frame += band(g.y, 0.5 - trim.y, 0.5 + trim.y, gw.y);
+        else frame += band(abs(g.x - 0.5), -1.0, trim.x * 0.8, gw.x);
+        float spandrel = style > 1.5 ? 1.0 - smoothstep(0.24 - gw.y, 0.24 + gw.y, g.y) : 0.0;
+        frame = clamp(frame, 0.0, 1.0) * (1.0 - far);
+        vec3 frameColor = style < 0.5 ? mix(vec3(0.36, 0.35, 0.32), vec3(0.1, 0.13, 0.12), step(0.55, fract(vFacade.y * 13.0))) : vec3(0.13, 0.14, 0.145);
+
+        float lit = step(0.87, id);
+        vec3 inside = mix(vec3(0.03, 0.034, 0.036), vec3(0.36, 0.3, 0.19), lit);
+        #if DETAIL > 1
+          if (dist < 55.0) {
+            vec3 deepRoom = room(clamp((g * (hi - lo) + lo) * size, vec2(0.0), size), size, 4.2, ray, id * 53.0, lit, 0.0);
+            inside = mix(deepRoom, inside, smoothstep(35.0, 55.0, dist));
+          }
+        #endif
+        #if DETAIL > 0
+          float kind = fract(id * 23.0);
+          float drop = 0.25 + 0.75 * fract(id * 41.0);
+          float slats = 0.8 + 0.2 * sin(g.y * 150.0) * (1.0 - smoothstep(0.004, 0.02, gw.y));
+          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit);
+          float shade = kind < 0.38 ? step(1.0 - drop, g.y) * slats
+            : step(0.7, kind) * step(0.27 + 0.03 * sin(g.y * 9.0), abs(g.x - 0.5)) * (0.75 + 0.25 * sin(g.x * 70.0));
+          inside = mix(inside, cloth * uDaylight, clamp(shade, 0.0, 1.0) * (style > 1.5 ? 0.45 : 0.9));
+        #endif
+        // Each pane leans a little differently, so reflections break up like old glass.
+        vec3 lean = normalize(n + t * (id - 0.5) * 0.05 + vec3(0.0, (fract(id * 7.0) - 0.5) * 0.07, 0.0));
+        float gloss = clamp(fresnel + (style > 1.5 ? 0.3 : 0.1), 0.0, 1.0);
+        vec3 pane = mix(inside, envColor(reflect(view, lean)) * uDaylight, gloss);
+        pane = mix(pane, pane * 0.35 + tint * 0.05, spandrel);
+        if (style > 1.5) pane *= mix(vec3(1.0), tint * 1.7, 0.5);
+        pane *= 0.72 + 0.28 * smoothstep(1.02, 0.8, g.y);
+        float glass = hole * onGlass * (1.0 - frame);
+        wall = mix(wall, mix(reveal, frameColor, onGlass), hole);
+        wall *= 1.0 - glass;
+        glow = pane * glass;
+      }
+    }
+    // Walls darken where they meet the pavement.
+    float foot = smoothstep(0.1, 1.9, vWorld.y);
+    diffuseColor.rgb = wall * mix(0.6, 1.0, foot);
+    totalEmissiveRadiance += glow;
+  `,
+};
+
+const SOIL = {
+  key: 'soil',
+  vertexHead: 'attribute float surface;\nvarying float vSurface;\n',
+  vertexBody: 'vSurface = surface;',
+  fragmentHead: `
+    varying float vSurface;
+    uniform float uShoreX, uSeaLevel;
+    float seam(float v, float width) {
+      float w = fwidth(v) * 0.8;
+      float d = abs(fract(v - 0.5) - 0.5);
+      return (1.0 - smoothstep(width - w, width + w, d)) * smoothstep(0.5, 0.15, w);
+    }
+    float puddleMask(vec2 p) {
+      float n = texture2D(uNoise, p * 0.017).g * 0.62 + texture2D(uNoise, p * 0.083).r * 0.38;
+      return smoothstep(0.605, 0.655, n);
+    }
+  `,
+  color: `
+    vec2 p = vWorld.xz;
+    float dist = length(cameraPosition - vWorld);
+    vec3 view = (vWorld - cameraPosition) / dist;
+    vec4 broad = texture2D(uNoise, p * 0.011);
+    vec4 mid = texture2D(uNoise, p * 0.075);
+    vec4 fine = texture2D(uGrain, p * 0.41);
+    float close = smoothstep(70.0, 12.0, dist);
+    vec3 c = diffuseColor.rgb;
+    float wet = 0.0;
+    int kind = int(vSurface + 0.5);
+    if (kind == 0) {
+      c *= 0.82 + 0.3 * broad.r + 0.14 * (mid.g - 0.5);
+      c *= 1.0 + 0.34 * (fine.r - 0.5) * (0.35 + 0.65 * close);
+      float hair = texture2D(uGrain, p * 0.085).b;
+      c *= mix(1.0, hair, 0.5 * smoothstep(0.52, 0.72, mid.b));
+      wet = puddleMask(p);
+      c *= 1.0 - 0.3 * smoothstep(0.5, 0.63, texture2D(uNoise, p * 0.017).g * 0.62 + mid.r * 0.38);
+    } else if (kind == 1) {
+      vec2 slab = p / 1.55;
+      float tone = hash1(floor(slab));
+      c *= 0.86 + 0.16 * tone + 0.16 * (broad.g - 0.5);
+      c *= 1.0 + 0.2 * (fine.g - 0.5) * (0.4 + 0.6 * close) + 0.09 * (fine.r - 0.5);
+      c *= 1.0 - 0.42 * max(seam(slab.x, 0.008), seam(slab.y, 0.008));
+      // Hairline cracks in a few slabs only, and old chewing gum.
+      c *= mix(1.0, texture2D(uGrain, p * 0.16 + tone).b, 0.42 * step(0.86, tone));
+      vec2 gum = fract(p * 1.7) - 0.5;
+      c *= 1.0 - 0.28 * step(0.8, hash1(floor(p * 1.7))) * smoothstep(0.055, 0.035, length(gum + 0.3 * (hash1(floor(p * 1.7) + 4.0) - 0.5))) * close;
+      c *= 0.88 + 0.2 * mid.r;
+      wet = puddleMask(p + 40.0) * 0.55;
+    } else if (kind == 6) {
+      c *= 0.82 + 0.25 * mid.r + 0.2 * (fine.r - 0.5);
+      c *= 1.0 - 0.45 * max(seam((p.x + p.y) / 1.8, 0.006), 0.0);
+    } else if (kind == 4 || kind == 5) {
+      // Narrow boards, each its own tone, with staggered butt joints and worn grain.
+      vec2 q = kind == 4 ? p.yx : p.xy;
+      float board = floor(q.x / 0.145);
+      float tone = hash1(vec2(board, 3.0));
+      float lengthwise = q.y / 3.4 + tone * 5.0;
+      float piece = hash1(vec2(board, floor(lengthwise)));
+      float grain = texture2D(uGrain, vec2(q.y * 0.16 + piece * 3.0, q.x * 1.9)).a;
+      float detail = smoothstep(38.0, 9.0, dist);
+      c *= mix(1.0, 0.72 + 0.5 * piece, 0.35 + 0.65 * smoothstep(75.0, 20.0, dist));
+      c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.05, 1.02, 0.97), 0.55 * hash1(vec2(piece, 8.0)));
+      c *= 1.0 + 0.5 * (grain - 0.5) * detail;
+      float gap = seam(q.x / 0.145, 0.045);
+      float joint = seam(lengthwise, 0.0016);
+      c *= 1.0 - max(0.68 * gap, 0.45 * joint);
+      vec2 nail = vec2(fract(q.x / 0.145) - 0.5, (abs(fract(lengthwise - 0.5) - 0.5) - 0.012) * 3.4);
+      c *= 1.0 - 0.34 * smoothstep(0.016, 0.008, length(vec2(abs(nail.x) - 0.24, nail.y / 0.145) * vec2(0.145, 0.145))) * detail;
+      c *= 0.8 + 0.3 * broad.r + 0.14 * (mid.g - 0.5);
+      wet = 0.25 * smoothstep(0.62, 0.7, broad.g * 0.6 + mid.r * 0.4);
+    } else {
+      vec3 gravel = vec3(0.25, 0.243, 0.23) * (0.72 + 0.75 * fine.r);
+      vec3 dirt = vec3(0.205, 0.165, 0.125) * (0.82 + 0.4 * fine.g);
+      vec3 scrub = vec3(0.165, 0.16, 0.088) * (0.7 + 0.6 * texture2D(uGrain, p * 0.7).a);
+      float patches = broad.r * 0.55 + mid.g * 0.45;
+      if (kind == 3) {
+        c = vec3(0.105, 0.13, 0.055) * (0.65 + 0.7 * texture2D(uGrain, p * 0.8).a);
+        c = mix(c, dirt, smoothstep(0.62, 0.78, patches));
+      } else {
+        float seaward = uShoreX - vWorld.x;
+        float slopeUp = 1.0 - vWorldNormal.y;
+        float near = smoothstep(26.0, 7.0, dist);
+        if (near > 0.0) {
+          // Up close: single stones of two sizes over sharper grit.
+          vec4 grit = texture2D(uGrain, p * 2.3);
+          gravel *= mix(1.0, 0.62 + 0.76 * grit.r, near);
+          dirt *= mix(1.0, 0.74 + 0.5 * grit.g, near);
+          for (int i = 0; i < 2; i++) {
+            vec2 q = p * (i == 0 ? 6.5 : 15.0) + mid.rg * 1.5;
+            vec2 cell = floor(q);
+            float id = hash1(cell);
+            vec2 at = fract(q) - 0.5 - 0.42 * (vec2(id, hash1(cell + 7.0)) - 0.5);
+            float r = 0.13 + 0.2 * fract(id * 9.0);
+            float stone = smoothstep(r, r * 0.72, length(at * vec2(1.0, 1.3))) * step(0.42, id) * near;
+            vec3 tone = vec3(0.3, 0.29, 0.27) * (0.55 + 0.75 * fract(id * 23.0)) * (1.0 - 0.9 * at.y - 0.6 * at.x);
+            float shade = smoothstep(r * 1.5, r, length(at + vec2(-0.05, -0.07))) * step(0.42, id) * near;
+            gravel = mix(gravel * (1.0 - 0.45 * shade), tone, stone);
+            dirt = mix(dirt * (1.0 - 0.3 * shade * step(0.75, id)), tone * vec3(1.0, 0.92, 0.82), stone * step(0.75, id));
+          }
+        }
+        c = mix(gravel, dirt, smoothstep(0.32, 0.5, patches + 0.12 * (mid.b - 0.5)));
+        c = mix(c, scrub, smoothstep(0.52, 0.66, broad.b * 0.6 + mid.r * 0.4 + clamp(vWorld.y * 0.03, 0.0, 0.18)));
+        c = mix(c, dirt * 0.85, smoothstep(0.08, 0.3, slopeUp) * 0.7);
+        // Ruts and scorched ground.
+        c *= 0.8 + 0.34 * broad.g;
+        c *= mix(1.0, texture2D(uGrain, p * 0.06).b, 0.25);
+        // Shore: dry sand, damp sand, then dark wet sand with a line of wrack.
+        float h = vWorld.y - uSeaLevel + 0.12 * (mid.r - 0.5);
+        float beachy = smoothstep(-14.0, 10.0, seaward + 14.0 * (mid.g - 0.5));
+        vec3 sand = vec3(0.33, 0.295, 0.235) * (0.86 + 0.22 * fine.g + 0.14 * (mid.b - 0.5));
+        sand *= 0.93 + 0.07 * sin(vWorld.x * 2.6 + mid.g * 9.0 + mid.r * 5.0) * smoothstep(40.0, 8.0, dist);
+        sand = mix(sand, gravel, 0.55 * smoothstep(0.6, 0.72, mid.b));
+        float swash = 0.05 * sin(uTime * 0.7 + broad.g * 7.0);
+        float damp = smoothstep(0.34, 0.12, h + swash);
+        sand *= mix(vec3(1.0), vec3(0.5, 0.52, 0.55), damp);
+        float wrack = smoothstep(0.05, 0.0, abs(h - 0.36 - 0.1 * (broad.r - 0.5))) * smoothstep(0.52, 0.66, texture2D(uNoise, p * 0.62).g);
+        sand = mix(sand, vec3(0.05, 0.045, 0.03), wrack * 0.8);
+        c = mix(c, sand, beachy);
+        wet = beachy * damp * 0.5 * smoothstep(0.24, 0.1, h + swash);
+        #if DETAIL > 0
+          wet = max(wet, (1.0 - beachy) * 0.8 * puddleMask(p * 0.8 + 90.0) * step(vWorld.y, 0.8) * smoothstep(0.02, 0.004, slopeUp));
+        #endif
+      }
+    }
+    if (wet > 0.004) {
+      c *= 1.0 - 0.55 * wet;
+      vec3 ripple = normalize(vec3((fine.g - 0.5) * 0.02, 1.0, (fine.a - 0.5) * 0.02));
+      float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(-view.y, 0.0, 1.0), 4.0);
+      #if DETAIL > 0
+        vec3 mirror = envColor(reflect(view, ripple));
+      #else
+        vec3 mirror = uHorizon * 0.6;
+      #endif
+      float amount = wet * min(fresnel, 0.7);
+      c *= 1.0 - amount;
+      totalEmissiveRadiance += mirror * amount * uDaylight;
+    }
+    diffuseColor.rgb = c;
+  `,
+};
+
+/** Road paint flakes away; repairs (low, dark) stay solid. */
+const MARKINGS = {
+  key: 'markings',
+  color: `
+    vec2 p = vWorld.xz;
+    float wear = texture2D(uNoise, p * 0.23).g * 0.6 + texture2D(uGrain, p * 0.41).r * 0.4;
+    float paint = step(0.02, vWorld.y);
+    diffuseColor.a = mix(0.8, 0.88 * (1.0 - smoothstep(0.5, 0.72, wear)), paint);
+    diffuseColor.rgb *= 0.86 + 0.26 * texture2D(uGrain, p * 0.41).r;
+  `,
+};
+
+const FOLIAGE = {
+  key: 'foliage',
+  vertexHead: '',
+  vertexBody: `
+    if (uv.x < 0.045 && uv.y < 0.058) vColor.rgb = vec3(0.075, 0.062, 0.05); // bark ignores the leaf tint
+    #ifdef USE_INSTANCING
+      vec2 root = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
+      float gust = sin(uTime * 0.9 + root.x * 0.08 + root.y * 0.05) * 0.5 + sin(uTime * 2.3 + root.x * 0.3) * 0.22;
+      float bend = max(0.0, position.y - 0.1);
+      transformed.x += (gust + 0.6) * bend * bend * 0.0065;
+      transformed.z += gust * bend * bend * 0.003;
+      transformed.xz += 0.028 * vec2(sin(uTime * 3.1 + position.y * 4.0 + position.z * 5.0), cos(uTime * 2.7 + position.x * 5.0)) * smoothstep(1.6, 3.4, position.y);
+    #endif
+  `,
+  color: 'diffuseColor.rgb *= 0.82 + 0.3 * texture2D(uNoise, vWorld.xz * 0.21 + vWorld.y * 0.13).g;',
+  normal: 'normal = faceDirection * normal;', // leaves are lit as one soft crown, not as cards
+};
+
+/** Traffic light lamps: vertex colour picks red, amber or green; the cycle runs on the clock. */
+const SIGNALS = {
+  key: 'signals',
+  uniforms: poleFade.uniforms,
+  vertexHead: `${fadeHead}varying float vAxis;\n`,
+  vertexBody: `${poleFade.vertexBody}
+    #ifdef USE_INSTANCING
+      vAxis = step(0.5, abs(instanceMatrix[0].x));
+    #endif
+  `,
+  fragmentHead: `${poleFade.fragmentHead}varying float vAxis;\n`,
+  color: `${DITHER}
+    float t = fract(uTime / 36.0 + vAxis * 0.5);
+    vec3 state = t < 0.4 ? vec3(0.0, 0.0, 1.0) : t < 0.47 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 lamp = step(0.5, diffuseColor.rgb);
+    float on = dot(lamp, state);
+    vec3 hue = lamp.r * vec3(1.0, 0.12, 0.06) + lamp.g * vec3(1.0, 0.55, 0.08) + lamp.b * vec3(0.16, 0.95, 0.5);
+    diffuseColor.rgb = hue * 0.1;
+    totalEmissiveRadiance += hue * on * 1.1;
+  `,
+};

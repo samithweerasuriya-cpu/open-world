@@ -1,0 +1,165 @@
+import * as THREE from 'three';
+import { createRng } from '../core/rng.js';
+
+/** Uniforms every world shader shares. atmosphere.js owns the sky values. */
+export const shared = {
+  uTime: { value: 0 },
+  uNoise: { value: null },
+  uGrain: { value: null },
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uSunColor: { value: new THREE.Color() },
+  uZenith: { value: new THREE.Color() },
+  uHorizon: { value: new THREE.Color() },
+  uCloudLight: { value: new THREE.Color() },
+  uCloudDark: { value: new THREE.Color() },
+  uCover: { value: 0.7 },
+  uDaylight: { value: 1 },
+};
+
+export const SHARED_GLSL = /* glsl */ `
+uniform float uTime;
+uniform sampler2D uNoise;
+uniform sampler2D uGrain;
+uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uCloudLight, uCloudDark;
+uniform float uCover, uDaylight;
+float hash1(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+/** What a shiny surface sees: sky above, the darker city near the horizon. */
+vec3 envColor(vec3 d) {
+  float up = max(d.y, 0.0);
+  vec3 sky = mix(uHorizon, uZenith, sqrt(up));
+  vec2 p = d.xz / (up + 0.18);
+  float cloud = texture2D(uNoise, p * 0.09 + uTime * 0.0012).r;
+  sky = mix(sky, mix(uCloudDark, uCloudLight, cloud), 0.75 * uCover);
+  sky += uSunColor * 0.25 * pow(max(dot(d, uSunDir), 0.0), 10.0);
+  return mix(uHorizon * 0.22, sky, smoothstep(0.02, 0.42, d.y));
+}
+`;
+
+/**
+ * Extend a built-in material. Bodies run where noted, with vWorld and vWorldNormal ready.
+ * @param {THREE.Material} material
+ * @param {{ key: string, uniforms?: object, vertexHead?: string, vertexBody?: string,
+ *   fragmentHead?: string, color?: string, normal?: string }} parts
+ *   vertexBody: may move `transformed`. color: edits diffuseColor and totalEmissiveRadiance.
+ *   normal: edits `normal` (view space).
+ */
+export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBody = '', fragmentHead = '', color = '', normal = '' }) {
+  material.customProgramCacheKey = () => key;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared, uniforms);
+    const varyings = 'varying vec3 vWorld;\nvarying vec3 vWorldNormal;\n';
+    shader.vertexShader = `${varyings}uniform float uTime;\n` + vertexHead + shader.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 kitNormal = objectNormal;
+        #ifdef USE_INSTANCING
+          kitNormal = mat3(instanceMatrix) * kitNormal;
+        #endif
+        vWorldNormal = normalize(mat3(modelMatrix) * kitNormal);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${vertexBody}
+        vec4 kitWorld = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          kitWorld = instanceMatrix * kitWorld;
+        #endif
+        vWorld = (modelMatrix * kitWorld).xyz;`);
+    shader.fragmentShader = varyings + SHARED_GLSL + fragmentHead + shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{ ${color} }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ ${normal} }`);
+  };
+  return material;
+}
+
+/** Tileable value noise with several octaves, stretched to fill 0..1. */
+function noiseField(size, cells, octaves, rng) {
+  const out = new Float32Array(size * size);
+  let amplitude = 1;
+  for (let o = 0; o < octaves; o++, cells *= 2, amplitude *= 0.5) {
+    const lattice = Float32Array.from({ length: cells * cells }, () => rng.next());
+    const ease = (t) => t * t * (3 - 2 * t);
+    for (let y = 0; y < size; y++) {
+      const fy = (y / size) * cells;
+      const y0 = Math.floor(fy);
+      const v = ease(fy - y0);
+      const rowA = (y0 % cells) * cells;
+      const rowB = ((y0 + 1) % cells) * cells;
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * cells;
+        const x0 = Math.floor(fx);
+        const u = ease(fx - x0);
+        const x1 = (x0 + 1) % cells;
+        const top = lattice[rowA + x0] * (1 - u) + lattice[rowA + x1] * u;
+        const low = lattice[rowB + x0] * (1 - u) + lattice[rowB + x1] * u;
+        out[y * size + x] += (top * (1 - v) + low * v) * amplitude;
+      }
+    }
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of out) {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  return out.map((v) => (v - min) / (max - min));
+}
+
+function dataTexture(size, channels) {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) for (let c = 0; c < 4; c++) data[i * 4 + c] = Math.round((channels[c]?.[i] ?? 1) * 255);
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Soft noise: four independent fields. */
+export function createNoiseTexture() {
+  const rng = createRng('texture', 'noise');
+  return dataTexture(256, [[4, 5], [6, 5], [10, 4], [3, 6]].map(([cells, octaves]) => noiseField(256, cells, octaves, rng)));
+}
+
+/** Close-up surface detail. r: stone chips, g: fine grit, b: hairline cracks, a: long fibres. */
+export function createGrainTexture() {
+  const size = 512;
+  const rng = createRng('texture', 'grain');
+  const chips = new Float32Array(size * size).fill(0.45);
+  const wrap = (v) => ((v % size) + size) % size;
+  for (let i = 0; i < 26000; i++) {
+    const x = rng.int(0, size - 1);
+    const y = rng.int(0, size - 1);
+    const v = rng.range(0.1, 1);
+    const r = rng.chance(0.3) ? 2 : 1;
+    for (let a = 0; a < r; a++) for (let b = 0; b < r; b++) chips[wrap(y + a) * size + wrap(x + b)] = v;
+  }
+  const grit = noiseField(size, 64, 3, rng);
+  const cracks = new Float32Array(size * size).fill(1);
+  for (let i = 0; i < 16; i++) {
+    let x = rng.range(0, size);
+    let y = rng.range(0, size);
+    let angle = rng.range(0, 6.28);
+    const length = rng.int(40, 190);
+    for (let k = 0; k < length; k++) {
+      angle += rng.range(-0.42, 0.42);
+      x += Math.cos(angle);
+      y += Math.sin(angle);
+      cracks[wrap(Math.floor(y)) * size + wrap(Math.floor(x))] = 0.15 + 0.5 * (k / length);
+    }
+  }
+  const streak = noiseField(size, 128, 2, rng);
+  const fibres = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let k = 0; k < 14; k++) sum += streak[y * size + wrap(x + k * 3)];
+      fibres[y * size + x] = Math.max(0, Math.min(1, (sum / 14 - 0.5) * 2.6 + 0.5));
+    }
+  }
+  return dataTexture(size, [chips, grit, cracks, fibres]);
+}

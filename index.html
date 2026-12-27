@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>open-world</title>
+  <link rel="stylesheet" href="./styles.css?v=1e10bc41">
+  <link rel="icon" href="data:,">
+  <!-- Written by tools/stamp.py; do not edit by hand. -->
+  <!-- stamp:imports -->
+  <script type="importmap">
+{
+ "imports": {
+  "three": "./lib/three.module.js?v=1d4bf918",
+  "rapier": "./lib/rapier.js?v=02dc6a4e",
+  "./lib/rapier.js": "./lib/rapier.js?v=02dc6a4e",
+  "./lib/three.core.js": "./lib/three.core.js?v=4c673279",
+  "./lib/three.module.js": "./lib/three.module.js?v=1d4bf918",
+  "./src/activities/markers.js": "./src/activities/markers.js?v=da0b0de4",
+  "./src/activities/race-course.js": "./src/activities/race-course.js?v=b9db586b",
+  "./src/activities/race.js": "./src/activities/race.js?v=2f013226",
+  "./src/camera/camera-rig.js": "./src/camera/camera-rig.js?v=36165a7e",
+  "./src/config.js": "./src/config.js?v=931f5bbb",
+  "./src/core/auto-quality.js": "./src/core/auto-quality.js?v=f82966b6",
+  "./src/core/build-progress.js": "./src/core/build-progress.js?v=1506abcd",
+  "./src/core/entities.js": "./src/core/entities.js?v=c1eb5cda",
+  "./src/core/events.js": "./src/core/events.js?v=78b059ee",
+  "./src/core/loop.js": "./src/core/loop.js?v=7fee9521",
+  "./src/core/physics.js": "./src/core/physics.js?v=07a9e22d",
+  "./src/core/pool.js": "./src/core/pool.js?v=41db01b6",
+  "./src/core/rng.js": "./src/core/rng.js?v=b0b2886d",
+  "./src/core/transform.js": "./src/core/transform.js?v=3e66ef47",
+  "./src/core/view-cone.js": "./src/core/view-cone.js?v=7d1cb120",
+  "./src/debug/benchmark.js": "./src/debug/benchmark.js?v=13011d63",
+  "./src/debug/crowd-load.js": "./src/debug/crowd-load.js?v=91815737",
+  "./src/debug/frame-log.js": "./src/debug/frame-log.js?v=36ad77f1",
+  "./src/debug/profiler.js": "./src/debug/profiler.js?v=90ccd0ce",
+  "./src/input/input.js": "./src/input/input.js?v=0603277f",
+  "./src/main.js": "./src/main.js?v=27ce226c",
+  "./src/names.js": "./src/names.js?v=2f4f172b",
+  "./src/player/boarding.js": "./src/player/boarding.js?v=e7ed721a",
+  "./src/player/character/body.js": "./src/player/character/body.js?v=cf6495b3",
+  "./src/player/character/character.js": "./src/player/character/character.js?v=1fb046d1",
+  "./src/player/character/material.js": "./src/player/character/material.js?v=3db3f89c",
+  "./src/player/character/pose.js": "./src/player/character/pose.js?v=a7ba7a70",
+  "./src/player/character/rig.js": "./src/player/character/rig.js?v=92eee71b",
+  "./src/player/health.js": "./src/player/health.js?v=77cb8e00",
+  "./src/player/player.js": "./src/player/player.js?v=0a40f6c2",
+  "./src/player/safety.js": "./src/player/safety.js?v=940090e3",
+  "./src/player/stamina.js": "./src/player/stamina.js?v=26f95a3d",
+  "./src/player/vitals.js": "./src/player/vitals.js?v=6ee61a3d",
+  "./src/player/walker.js": "./src/player/walker.js?v=d2d2849f",
+  "./src/roads/lane-graph.js": "./src/roads/lane-graph.js?v=dadfdf10",
+  "./src/roads/road-network.js": "./src/roads/road-network.js?v=4e86b36c",
+  "./src/save/save-file.js": "./src/save/save-file.js?v=cfe5efe6",
+  "./src/save/save.js": "./src/save/save.js?v=d295cf04",
+  "./src/save/settings.js": "./src/save/settings.js?v=ea7668e9",
+  "./src/ui/city-map.js": "./src/ui/city-map.js?v=db8aaf81",
+  "./src/ui/hud.js": "./src/ui/hud.js?v=a9a0dabd",
+  "./src/ui/map-art.js": "./src/ui/map-art.js?v=3c0fb8f3",
+  "./src/ui/minimap.js": "./src/ui/minimap.js?v=2d817d05",
+  "./src/ui/navigation.js": "./src/ui/navigation.js?v=46a12c38",
+  "./src/ui/pause-menu.js": "./src/ui/pause-menu.js?v=2deca450",
+  "./src/ui/race-hud.js": "./src/ui/race-hud.js?v=234ea042",
+  "./src/ui/save-menu.js": "./src/ui/save-menu.js?v=0db5345e",
+  "./src/ui/speedometer.js": "./src/ui/speedometer.js?v=2d1ba0aa",
+  "./src/ui/street-sign.js": "./src/ui/street-sign.js?v=d241a2fb",
+  "./src/ui/vitals-bars.js": "./src/ui/vitals-bars.js?v=f4d432d6",
+  "./src/vehicles/car-models.js": "./src/vehicles/car-models.js?v=7d77bb40",
+  "./src/vehicles/car-physics.js": "./src/vehicles/car-physics.js?v=2d0de1f0",
+  "./src/vehicles/car-visuals.js": "./src/vehicles/car-visuals.js?v=4b2cc33a",
+  "./src/vehicles/handling.js": "./src/vehicles/handling.js?v=a94719eb",
+  "./src/vehicles/vehicles.js": "./src/vehicles/vehicles.js?v=a5b49b6b",
+  "./src/world/atlases.js": "./src/world/atlases.js?v=477a51a3",
+  "./src/world/atmosphere.js": "./src/world/atmosphere.js?v=732130a2",
+  "./src/world/building-mesh.js": "./src/world/building-mesh.js?v=f961202d",
+  "./src/world/chunk-builder.js": "./src/world/chunk-builder.js?v=82ada22d",
+  "./src/world/city-plan.js": "./src/world/city-plan.js?v=c45ca357",
+  "./src/world/geo-builder.js": "./src/world/geo-builder.js?v=a6568b2b",
+  "./src/world/locations.js": "./src/world/locations.js?v=fc97fad3",
+  "./src/world/plan-blocks.js": "./src/world/plan-blocks.js?v=0baac1dd",
+  "./src/world/plan-decor.js": "./src/world/plan-decor.js?v=68252474",
+  "./src/world/plan-outskirts.js": "./src/world/plan-outskirts.js?v=b8fdf033",
+  "./src/world/plan-streets.js": "./src/world/plan-streets.js?v=133d67f9",
+  "./src/world/plan-waterfront.js": "./src/world/plan-waterfront.js?v=a271a537",
+  "./src/world/prop-behaviour.js": "./src/world/prop-behaviour.js?v=10466c4f",
+  "./src/world/prop-bodies.js": "./src/world/prop-bodies.js?v=c66fdf15",
+  "./src/world/props.js": "./src/world/props.js?v=f2059cdc",
+  "./src/world/shader-kit.js": "./src/world/shader-kit.js?v=b2e10d3e",
+  "./src/world/shop-fronts.js": "./src/world/shop-fronts.js?v=d7fd7d09",
+  "./src/world/steam.js": "./src/world/steam.js?v=6b24c34d",
+  "./src/world/surfaces.js": "./src/world/surfaces.js?v=6345b8c6",
+  "./src/world/terrain.js": "./src/world/terrain.js?v=d72b030c",
+  "./src/world/world.js": "./src/world/world.js?v=e0d09303"
+ }
+}
+  </script>
+  <!-- /stamp -->
+  <!-- stamp:sizes -->
+  <script type="application/json" id="file-sizes">
+{
+ "./lib/rapier.js?v=02dc6a4e": 4340292,
+ "./lib/three.core.js?v=4c673279": 426080,
+ "./lib/three.module.js?v=1d4bf918": 401053,
+ "./src/activities/markers.js?v=da0b0de4": 2304,
+ "./src/activities/race-course.js?v=b9db586b": 3396,
+ "./src/activities/race.js?v=2f013226": 5736,
+ "./src/camera/camera-rig.js?v=36165a7e": 6517,
+ "./src/config.js?v=931f5bbb": 4946,
+ "./src/core/auto-quality.js?v=f82966b6": 1298,
+ "./src/core/build-progress.js?v=1506abcd": 751,
+ "./src/core/entities.js?v=c1eb5cda": 1351,
+ "./src/core/events.js?v=78b059ee": 518,
+ "./src/core/loop.js?v=7fee9521": 1340,
+ "./src/core/physics.js?v=07a9e22d": 2439,
+ "./src/core/pool.js?v=41db01b6": 529,
+ "./src/core/rng.js?v=b0b2886d": 997,
+ "./src/core/transform.js?v=3e66ef47": 1252,
+ "./src/core/view-cone.js?v=7d1cb120": 2523,
+ "./src/debug/benchmark.js?v=13011d63": 11828,
+ "./src/debug/crowd-load.js?v=91815737": 2973,
+ "./src/debug/frame-log.js?v=36ad77f1": 3596,
+ "./src/debug/profiler.js?v=90ccd0ce": 1750,
+ "./src/input/input.js?v=0603277f": 3024,
+ "./src/main.js?v=27ce226c": 12507,
+ "./src/names.js?v=2f4f172b": 2428,
+ "./src/player/boarding.js?v=e7ed721a": 4276,
+ "./src/player/character/body.js?v=cf6495b3": 22141,
+ "./src/player/character/character.js?v=1fb046d1": 4151,
+ "./src/player/character/material.js?v=3db3f89c": 8767,
+ "./src/player/character/pose.js?v=a7ba7a70": 7838,
+ "./src/player/character/rig.js?v=92eee71b": 1726,
+ "./src/player/health.js?v=77cb8e00": 3069,
+ "./src/player/player.js?v=0a40f6c2": 7887,
+ "./src/player/safety.js?v=940090e3": 4067,
+ "./src/player/stamina.js?v=26f95a3d": 1245,
+ "./src/player/vitals.js?v=6ee61a3d": 3215,
+ "./src/player/walker.js?v=d2d2849f": 2650,
+ "./src/roads/lane-graph.js?v=dadfdf10": 6662,
+ "./src/roads/road-network.js?v=4e86b36c": 4382,
+ "./src/save/save-file.js?v=cfe5efe6": 2299,
+ "./src/save/save.js?v=d295cf04": 1430,
+ "./src/save/settings.js?v=ea7668e9": 912,
+ "./src/ui/city-map.js?v=db8aaf81": 8163,
+ "./src/ui/hud.js?v=a9a0dabd": 3024,
+ "./src/ui/map-art.js?v=3c0fb8f3": 7236,
+ "./src/ui/minimap.js?v=2d817d05": 3703,
+ "./src/ui/navigation.js?v=46a12c38": 5984,
+ "./src/ui/pause-menu.js?v=2deca450": 2384,
+ "./src/ui/race-hud.js?v=234ea042": 1483,
+ "./src/ui/save-menu.js?v=0db5345e": 2209,
+ "./src/ui/speedometer.js?v=2d1ba0aa": 825,
+ "./src/ui/street-sign.js?v=d241a2fb": 1801,
+ "./src/ui/vitals-bars.js?v=f4d432d6": 1220,
+ "./src/vehicles/car-models.js?v=7d77bb40": 21493,
+ "./src/vehicles/car-physics.js?v=2d0de1f0": 7670,
+ "./src/vehicles/car-visuals.js?v=4b2cc33a": 11415,
+ "./src/vehicles/handling.js?v=a94719eb": 3184,
+ "./src/vehicles/vehicles.js?v=a5b49b6b": 13004,
+ "./src/world/atlases.js?v=477a51a3": 25770,
+ "./src/world/atmosphere.js?v=732130a2": 14031,
+ "./src/world/building-mesh.js?v=f961202d": 14590,
+ "./src/world/chunk-builder.js?v=82ada22d": 13985,
+ "./src/world/city-plan.js?v=c45ca357": 3123,
+ "./src/world/geo-builder.js?v=a6568b2b": 8197,
+ "./src/world/locations.js?v=fc97fad3": 2608,
+ "./src/world/plan-blocks.js?v=0baac1dd": 6226,
+ "./src/world/plan-decor.js?v=68252474": 7138,
+ "./src/world/plan-outskirts.js?v=b8fdf033": 4795,
+ "./src/world/plan-streets.js?v=133d67f9": 5173,
+ "./src/world/plan-waterfront.js?v=a271a537": 4728,
+ "./src/world/prop-behaviour.js?v=10466c4f": 5099,
+ "./src/world/prop-bodies.js?v=c66fdf15": 20328,
+ "./src/world/props.js?v=f2059cdc": 24264,
+ "./src/world/shader-kit.js?v=b2e10d3e": 6696,
+ "./src/world/shop-fronts.js?v=d7fd7d09": 2944,
+ "./src/world/steam.js?v=6b24c34d": 2651,
+ "./src/world/surfaces.js?v=6345b8c6": 24380,
+ "./src/world/terrain.js?v=d72b030c": 2461,
+ "./src/world/world.js?v=e0d09303": 9422
+}
+  </script>
+  <!-- /stamp -->
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="fade"></div>
+  <div id="toast" role="status"></div>
+  <div id="prompt"></div>
+  <pre id="stats" hidden></pre>
+  <div id="race" hidden>
+    <div id="race-clock"></div>
+    <div id="race-detail"></div>
+  </div>
+  <div id="race-count" hidden></div>
+  <div id="street"></div>
+  <canvas id="minimap"></canvas>
+  <div id="vitals">
+    <div id="stamina"><span>Stamina</span><div class="track"><div id="stamina-bar"></div></div></div>
+    <div id="health"><span>Health <b id="health-value">100</b></span><div class="track"><div id="health-bar"></div></div></div>
+  </div>
+  <div id="speed" hidden>
+    <div><span id="speed-value">0</span> <small>km/h</small></div>
+    <div class="track"><div id="speed-bar"></div></div>
+  </div>
+  <div id="map" hidden>
+    <canvas id="map-view"></canvas>
+    <aside>
+      <h2>City map</h2>
+      <ul id="map-legend"></ul>
+      <p>Click to set a waypoint. Click it again to clear it. Drag to move, scroll to zoom.</p>
+      <button type="button" id="map-clear">Clear waypoint</button>
+      <button type="button" id="map-close">Close (M)</button>
+    </aside>
+  </div>
+  <div id="overlay">
+    <div class="panel">
+      <h1 id="city-name"></h1>
+      <p id="overlay-status">Loading…</p>
+      <div id="loading" class="track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" hidden><div id="loading-bar"></div></div>
+      <noscript><p>This game needs JavaScript. Turn it on and reload the page.</p></noscript>
+      <div id="menu" hidden>
+        <div class="actions">
+          <button type="button" id="resume" class="primary">Play</button>
+          <button type="button" id="open-map">City map</button>
+          <span id="race-actions" hidden>
+            <button type="button" id="race-restart">Restart race</button>
+            <button type="button" id="race-quit">Quit race</button>
+          </span>
+        </div>
+        <section>
+          <h2>Settings</h2>
+          <div class="setting"><span id="quality-label">Graphics</span><div id="quality-choices" role="group" aria-labelledby="quality-label"></div></div>
+          <div id="quality-note"></div>
+          <div class="setting"><label for="sensitivity">Mouse sensitivity</label><input type="range" id="sensitivity"><output id="sensitivity-value" for="sensitivity"></output></div>
+          <div class="setting"><label for="invert-y">Invert vertical look</label><input type="checkbox" id="invert-y"></div>
+        </section>
+        <section>
+          <h2>Saved game</h2>
+          <p class="hint">Settings and best race times stay in this browser. Save them to a file to keep a copy or move them to another computer.</p>
+          <div class="actions">
+            <button type="button" id="save-export">Save to file</button>
+            <button type="button" id="save-import">Load from file</button>
+            <input type="file" id="save-file" accept=".json,application/json" hidden>
+          </div>
+          <div id="save-confirm" hidden>
+            <div id="save-question"></div>
+            <div class="actions">
+              <button type="button" id="save-replace" class="primary">Replace and restart</button>
+              <button type="button" id="save-cancel">Cancel</button>
+            </div>
+          </div>
+          <div id="save-note" role="status"></div>
+        </section>
+        <section>
+          <h2>Controls</h2>
+          <dl id="controls">
+            <dt>W A S D</dt><dd>Walk or drive</dd>
+            <dt>Mouse</dt><dd>Look around</dd>
+            <dt>Shift</dt><dd>Sprint</dd>
+            <dt>Space</dt><dd>Jump, or handbrake</dd>
+            <dt>E</dt><dd>Enter or exit a car</dd>
+            <dt>V</dt><dd>First or third person</dd>
+            <dt>M</dt><dd>City map</dd>
+            <dt>F, T</dt><dd>Start, restart a race</dd>
+            <dt>R</dt><dd>Reset the car (twice: nearest road)</dd>
+            <dt>F2, F3</dt><dd>Graphics, performance</dd>
+            <dt>Esc</dt><dd>Pause</dd>
+          </dl>
+        </section>
+        <div id="version"><!-- stamp:version -->Version 0.1.0, build e65596d<!-- /stamp --></div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/ui/title.js?v=3112f3c2"></script>
+  <script src="./src/start.js?v=e3c5bf56"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+/** Every display name in the game. All invented; keep them here and nowhere else. */
+export const CITY_NAME = 'Port Calder';
+
+export const CAR_NAMES = {
+  saloon: 'Marlow 4',
+  coupe: 'Corvane S',
+  offroader: 'Brant X',
+};
+
+export const SHOP_NAMES = [
+  'Harbor Lane Grocery', 'Tidewash Laundry', 'Pell & Daughters Hardware', 'Copper Ladle Diner',
+  'Night Heron Bar', 'Quill Street Books', 'Marrow & Reed Tailors', 'Low Tide Records',
+  'Sallow Pawn & Loan', 'Vesper Pizza', 'Old Slip Barbers', 'Ferrow Electronics',
+  'Ninth Bell Bakery', 'Gannet Coffee', 'Lantern Noodle House', 'Corbel Shoe Repair',
+  'Calder Check Cashing', 'Finch & Fern Florist', 'Ropewalk Tackle', 'Blue Enamel Deli',
+  'Tally Discount', 'Rook Thrift', 'Sable Dry Cleaning', 'Weir Street Pharmacy',
+  'Hollow Drum Music', 'Emberline Grill', 'Pier Nine Fish', 'Wick & Tallow Candles',
+  'Longshore Lunch', 'Brindle Pets', 'Gasket Auto Parts', 'Third Shift Tavern',
+];
+
+/** North-south roads first, then east-west roads. */
+export const STREET_NAMES = {
+  z: ['Seawall Ave', 'Tanner Ave', 'Gannet Ave', 'Calder Ave', 'Foundry Ave', 'Mason Ave', 'Signal Ave', 'Yard Ave', 'Culvert Ave', 'Eastgate Ave'],
+  x: ['Buoy St', 'Quill St', 'Slipway St', 'Lantern St', 'Weir St', 'Cooper St', 'Kiln St', 'Ropewalk St', 'Harrow St', 'Ferry St'],
+};
+
+/** @param {{ axis: 'x' | 'z', index: number }} road */
+export const streetName = (road) => STREET_NAMES[road.axis][road.index % STREET_NAMES[road.axis].length];
+
+/** Places on the map that are not shops. Shops keep the name on their sign. */
+export const PLACE_NAMES = {
+  docks: 'Gannet Docks',
+  boardwalk: 'Seawall Boardwalk',
+  factory: 'Culvert Works',
+  tower: 'Twinslab Tower',
+  park: 'Mason Green',
+  race: 'Harborline Loop',
+};
+
+/** What each kind of place is called in the map legend. */
+export const LOCATION_TYPES = {
+  diner: 'Diner', bar: 'Bar', pharmacy: 'Pharmacy', garage: 'Auto parts', pawn: 'Pawn shop',
+  grocery: 'Grocery', clothes: 'Clothes', coffee: 'Coffee and bakery', docks: 'Docks',
+  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', park: 'Park', race: 'Race start',
+};
+
+export const GRAFFITI_WORDS = ['KRUNE', 'OLLO', 'DRIFT9', 'TIDEWRK', 'SOOT'];
+export const CARRIER_NAMES = ['NORROW', 'TESSEL LINE'];
+export const POSTER_LINES = [
+  ['LOW TIDE', 'LIVE FRI'], ['SAVE THE', 'FERRY'], ['HEAVY', 'WEATHER'], ['ROOM', 'TO LET'],
+];
+export const PLATE_REGION = 'CALDER';

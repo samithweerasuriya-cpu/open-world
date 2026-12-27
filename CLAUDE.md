@@ -1,0 +1,225 @@
+# open-world
+
+Low-poly open-world city sandbox for the browser. Setting: Port Calder, a fictional,
+gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, a dense
+downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
+Overcast light, muted colours, light haze.
+
+Current version in development: **v0.1**. Build only what the v0.1 scope lists.
+
+## Sessions
+
+- If `STATUS.md` exists, read it first. It says where things stand and which file to read next.
+- One round of work per session.
+- At the end of a round, update `STATUS.md`, then tell the user to start a new session.
+- `STATUS.md`, `REVIEW.md` and `ROADMAP-DRAFT.md` are local notes: never commit them.
+
+## Hard rules
+
+- All names, characters, map layout, car models and branding are original. Never use or
+  imitate real brands, real city layouts, real landmarks, or other games' names, logos,
+  characters or UI.
+- Display names live only in `src/names.js`. Code uses neutral ids (`saloon`, `coupe`,
+  `offroader`).
+- No external assets: geometry, textures and sounds are generated in code.
+- No build step, no npm, no CDN at runtime. Plain ES modules plus an import map.
+- Relative paths only (`./src/main.js`, never `/src/main.js`). The site is hosted at
+  `/open-world/` on GitHub Pages. File name case must match exactly.
+- Keep `.nojekyll` in the repo root.
+- Do not push until the user has tested the change and said to push.
+- Commit in small steps; each commit must load without console errors.
+
+## Release
+
+Never push the `v0.1` branch: its history has the old names. After the user's final test,
+squash-merge it into `main` as one commit and push only `main`.
+
+## Running it
+
+```powershell
+python tools/serve.py
+```
+
+Open <http://127.0.0.1:8123/open-world/>. The script serves only this repo, on this
+machine only, under the same subpath as GitHub Pages and with caching off.
+Opening `index.html` from disk does not work: ES modules need a server.
+
+URL parameters: `?seed=<int>` picks the city, `?quality=low|medium|high`, `?debug=1`
+exposes the game as `openWorld` in the console, `?test=1` runs the in-browser tests,
+`?bench=1` drives a fixed downtown route and
+reports frame times. F3 shows fps, draw calls and
+triangles; F2 cycles quality.
+
+Benchmark options, screenshot spots and past results: [docs/performance.md](docs/performance.md).
+
+Before every commit:
+
+```powershell
+python tools/stamp.py
+python tools/check_paths.py
+```
+
+The first writes file versions and sizes into `index.html`; never edit the parts between its `stamp`
+marks. The second fails if any import, script or stylesheet path differs in case from the file on
+disk, or if those versions are out of date. Raise `GAME_VERSION` in `config.js` with each release.
+After changing driving, streaming or cameras, also run `measure()`, `safety()` and `vitals()` from
+`tests/drive-check.js` (instructions at the top of that file). `race()` in
+`tests/race-check.js` drives the whole race and leaves the player's records alone.
+
+Measure performance only in a normal, visible browser window with hardware acceleration
+on. Report resolution, average fps and worst frame time.
+
+## Vendored libraries
+
+`lib/` holds Three.js and Rapier. Do not edit vendored files. Keep licence texts beside them.
+Versions and sources are in [docs/architecture.md](docs/architecture.md); update that table when
+upgrading.
+
+## Architecture
+
+File layout and how each system works: [docs/architecture.md](docs/architecture.md). Read the part you
+are about to change.
+
+**Systems.** Each module exports a factory, `createXSystem(ctx)`, returning any of
+`fixedUpdate(dt)`, `update(dt, alpha)` and `dispose()`. `main.js` registers systems in
+an explicit order. `ctx` holds shared services: scene, physics, events, entities,
+input, rng, config, save.
+
+**Loop.** Physics and gameplay run at a fixed 60 Hz in `fixedUpdate`. Rendering runs
+once per frame and interpolates between the last two physics states using `alpha`.
+Anything on screen, cameras included, reads `transform.render`, never `current`. Use
+`snapTransform` after a teleport so nothing sweeps across the map.
+Catch-up steps are capped so a slow frame cannot spiral. Pausing stops fixed steps.
+
+**Entities.** An entity is a numeric id with plain-object components (`transform`,
+`body`, `vehicle`, `player`). Queries go through the entity store. Spawn and despawn
+through pools; do not create meshes or bodies during play outside a pool or chunk load.
+
+**Events.** Systems talk across module boundaries through the event bus, not by
+importing each other. Names are `snake_case`, past tense. Payloads are plain objects
+carrying entity ids, not object references. Do not emit per-frame events.
+
+| Event | Payload | Since |
+|---|---|---|
+| `vehicle_entered` | `{ vehicleId, driverId, position }` | v0.1 |
+| `vehicle_exited` | `{ vehicleId, driverId, position }` | v0.1 |
+| `vehicle_stolen` | `{ vehicleId, driverId, position }` | v0.1, first entry to a car the player does not own |
+| `vehicle_collided` | `{ vehicleId, otherId, impulse, position }` | v0.1 |
+| `prop_hit` | `{ type, vehicleId, strength, position }` | v0.1, a prop is knocked loose or broken off; strength is the speed in m/s, `vehicleId` is null for a person or another prop |
+| `chunk_loaded`, `chunk_unloaded` | `{ cx, cz }` | v0.1 |
+| `race_started`, `race_checkpoint_passed`, `race_finished` | race state | v0.1 |
+| `game_paused`, `game_resumed` | `{}` | v0.1 |
+| `player_damaged` | `{ playerId, amount, cause, health }` | v0.1, cause is `crash` or `fall` |
+| `player_knocked_out` | `{ playerId, cause, position }` | v0.1, health reached zero |
+| `pedestrian_hit` | `{ pedestrianId, vehicleId, impulse, position }` | reserved, v0.2 |
+
+**World.** Generation is deterministic: the same seed gives the same city, whatever the load
+order. Never use `Math.random()` for world generation. A chunk builds its meshes and colliders
+from the plan and frees both on unload. Generators must yield between buildings. Prefer textures,
+shaders and instancing to geometry.
+
+**Fingerprints.** `tests/world.test.js` holds fingerprints of the colliders and roads; they must
+not change by accident. Street furniture has its own random streams and no colliders.
+
+**Poles.** Lamp posts and signals fade out in front of the camera, so their colliders use
+`COLLISION.pole`.
+
+**Props.** Every type needs one entry in `world/prop-behaviour.js`. Never call `sleep()` on a prop body.
+
+**Streaming.** Meshes and colliders load separately. Cars get a pooled body only while the ground
+under them is solid.
+
+**Handling.** Every value is in `vehicles/handling.js`. Only the coupe has `slideLimit: null`, so
+only it can spin on the handbrake.
+
+**Recovery.** Rules for falling, water, R and the map edge live in `player/safety.js`.
+
+**Health.** Hurt anyone through `health.damage(amount, cause)`. Whatever moves the player or a car by
+hand must raise its `placements` (`teleport` and `placeCar` do), or it counts as a crash.
+
+**Lane graph.** Built once for the whole map, independent of chunks, with no Three.js dependency.
+Traffic drives on the right.
+
+**Maps.** `ctx.locations` is plain data. They are markers only until v0.5.
+
+**Race.** One loop per seed, checkpoints in order. R costs time only.
+
+**Screens.** The menu, the city map and play exclude each other. `ctx.pause`, `ctx.resume`,
+`ctx.openMap` and `ctx.closeMap` are the only ways between them.
+
+**Quality.** Only `auto` may change the level by itself, and it says so. A level the player picks
+is never changed. `?quality=` wins for one visit and is not saved.
+
+**Light and weather.** v0.1.5 adds night and rain, so new code must not assume daylight or dry
+roads: take light from `world.atmosphere`, and keep markers unlit.
+
+**Save.** One localStorage key, `open-world:save`, holding `{ version, ... }`. Handle missing,
+corrupt and blocked storage without crashing. Anything new in the save must also be added to
+`readSaveFile` in `save/save-file.js`, or loading a save file drops it.
+
+**Start.** `src/start.js` runs before the game and must stay a classic script in old syntax. Phones and
+unsupported browsers must get their message before anything large is downloaded.
+
+## Conventions
+
+- Units: metres, seconds, kilograms, radians. +Y up. Vehicles face -Z.
+- File names `kebab-case.js`, functions `camelCase`, constants `UPPER_SNAKE_CASE`.
+- Named exports only. JSDoc types on exported functions.
+- Tuning numbers live in `config.js` or the module's spec file, not inline.
+- No allocation in per-frame code: reuse scratch vectors.
+- Gameplay code reads named actions from `input`, never key codes.
+
+## Performance budget
+
+60 fps at 1080p on a mid-range laptop with integrated graphics.
+
+Limits are times, not counts. Measure with `bench=1` at 1920x1080 on the reference machine
+(Chrome, Intel integrated graphics, plugged in). They apply at every quality level:
+
+| Run | Limit |
+|---|---|
+| `load=1`, GPU per frame | 95th percentile 11 ms, median of three runs; up to 11.3 passes |
+| `load=1`, CPU per frame | 95th percentile 11 ms |
+| No load | 60 fps, CPU 95th percentile 7.5 ms |
+| Any run on the normal route | no frame over 20 ms |
+| `route=fast`, no load | no frame over 25 ms after warm-up |
+
+The fast route is judged by its frames only. Record its CPU figures, but the 7.5 and 11 ms CPU
+limits apply to the normal route. Do not combine `route=fast` with `load=1`; use the normal route
+for load.
+
+There is no GPU limit without load: the chip slows its clock when it has little to do, so that
+figure does not show what a frame costs.
+
+Before keeping a change to rendering, compare the old and new code with `tests/gpu-cost.js` on
+high, worst view: five page loads each, taken in turn, by median. More than 0.3 ms worse needs a
+reason or a fix.
+
+On battery the processor and graphics chip slow down, so the rule there is only that **low** holds
+60 fps, also with `load=1`.
+
+Measured results, and where they miss: [docs/performance.md](docs/performance.md).
+
+- `load=1` stands in for v0.2: about 30 moving cars and 40 pedestrians. Another 1.5 ms GPU above
+  11 ms is kept for night and rain in v0.1.5. Do not spend either on scenery.
+- One slice of a chunk build stays under 6 ms.
+- Over budget on high: cut distant detail first.
+- Repeated props use `InstancedMesh`; chunk buildings are merged; share materials.
+- One shadow-casting light, with its shadow area following the player.
+- Pixel ratio, shadow size and view distance come from `QUALITY` in `config.js`; the
+  ratio never exceeds 1.5. Spread chunk builds over frames.
+- Static world uses fixed colliders. Distant parked cars sleep.
+
+## Roadmap
+
+Do not build ahead. Leave hooks (events, lane graph, entity components), not stubs.
+
+- **v0.1** seeded district, on foot, cameras, parked cars, HUD, checkpoint race.
+  Driving gate: the user drives all three cars and approves the handling before work
+  starts on the minimap, speedometer, pause menu and race
+- **v0.1.5** day/night and weather
+- **v0.2** traffic and pedestrians that react and flee
+- **v0.3** wanted level (1-5 stars), police chases, evade and busted states
+- **v0.4** combat: melee, a few weapons, health, cover, stylised with no gore
+- **v0.5** missions, money, shops, garage, safehouse
+- **v0.6** radio with original or CC0 audio

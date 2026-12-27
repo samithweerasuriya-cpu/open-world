@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import { PLAYER, STAMINA } from '../config.js';
+import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
+import { createTransform, damp, interpolateTransform, shiftTransform, snapTransform } from '../core/transform.js';
+import { BODIES } from '../vehicles/car-models.js';
+import { createBlobGeometry } from '../world/props.js';
+import { BOARDING_HOLD, createBoarding } from './boarding.js';
+import { createCharacter } from './character/character.js';
+import { createHealth } from './health.js';
+import { createStamina } from './stamina.js';
+import { createWalker } from './walker.js';
+
+const CENTRE = PLAYER.halfHeight + PLAYER.radius; // capsule centre above the feet
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** On-foot movement, and getting in and out of cars. */
+export function createPlayerSystem(ctx) {
+  const { physics, entities, plan, input, vehicles } = ctx;
+  const { RAPIER, world } = physics;
+  const transform = createTransform();
+  const player = { vehicleId: null, grounded: false, velocity: new THREE.Vector3(), yaw: plan.spawn.player.yaw, placements: 0 };
+  const stamina = createStamina();
+  const health = createHealth((hit) => ctx.events.emit('player_damaged', { playerId: id, ...hit }));
+  const id = entities.create({ transform, player, health, stamina });
+
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+  const collider = world.createCollider(
+    RAPIER.ColliderDesc.capsule(PLAYER.halfHeight, PLAYER.radius).setCollisionGroups(COLLISION.player).setFriction(0),
+    body,
+  );
+  const walker = createWalker(physics, collider);
+
+  const character = createCharacter();
+  const { root } = character;
+  ctx.scene.add(root);
+  const shade = new THREE.Mesh(createBlobGeometry(), ctx.world.materials.decals);
+  shade.scale.setScalar(0.42);
+  ctx.scene.add(shade);
+  const boarding = createBoarding();
+  const feet = new THREE.Vector3();
+  const motion = { speed: 0, grounded: true, rise: 0, seated: 0, crouch: 0, steer: 0 };
+  let lastVehicle = null; // still needed while climbing out
+  const wish = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  const capsule = new RAPIER.Capsule(PLAYER.halfHeight, PLAYER.radius * 0.95);
+  let renderYaw = player.yaw;
+
+  const teleport = (x, feetY, z) => {
+    transform.current.position.set(x, feetY + CENTRE, z);
+    snapTransform(transform);
+    body.setTranslation(transform.current.position, true);
+    body.setNextKinematicTranslation(transform.current.position);
+    player.velocity.set(0, 0, 0);
+    player.placements += 1;
+    boarding.cancel(vehicles.visuals);
+  };
+
+  const findExit = () => {
+    const vehicle = entities.get(player.vehicleId, 'vehicle');
+    const { position, rotation } = entities.get(player.vehicleId, 'transform').current;
+    const { width, length } = BODIES[vehicle.type];
+    const side = width / 2 + PLAYER.radius + 0.25;
+    const end = length / 2 + PLAYER.radius + 0.3;
+    const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(rotation);
+    const yaw = Math.atan2(-ahead.x, -ahead.z);
+    for (const [x, z] of [[-side, 0], [side, 0], [0, end], [0, -end]]) {
+      spot.set(x, 0, z).applyAxisAngle(UP, yaw).add(position);
+      const ground = physics.groundBelow(spot.x, position.y + 0.8, spot.z, 6);
+      if (ground === null) continue;
+      spot.y = ground + CENTRE + 0.06;
+      const blocked = world.intersectionWithShape(spot, IDENTITY_ROTATION, capsule, undefined, COLLISION.castBody);
+      if (!blocked) return { x: spot.x, y: ground + 0.05, z: spot.z };
+    }
+    return { x: position.x, y: position.y + 1.3, z: position.z }; // boxed in: climb out on top
+  };
+
+  const system = {
+    id,
+    state: player,
+    transform,
+    collider,
+    character,
+    teleport,
+    /** Turn on the spot, at once. */
+    face(yaw) {
+      player.yaw = renderYaw = yaw;
+    },
+    /** @param {number} hold seconds before the throttle answers */
+    enterCar(vehicleId, hold = 0) {
+      boarding.cancel(vehicles.visuals);
+      if (hold) {
+        feet.copy(transform.current.position).y -= CENTRE;
+        boarding.enter(entities.get(vehicleId, 'vehicle'), entities.get(vehicleId, 'transform').current, feet, renderYaw);
+      }
+      lastVehicle = vehicleId;
+      player.vehicleId = vehicleId;
+      body.setEnabled(false);
+      vehicles.enter(vehicleId, id, hold);
+    },
+    exitCar() {
+      const exit = findExit();
+      const vehicleId = player.vehicleId;
+      vehicles.exit(id);
+      player.vehicleId = null;
+      body.setEnabled(true);
+      teleport(exit.x, exit.y, exit.z);
+      player.yaw = renderYaw = ctx.cameraRig.yaw;
+      const { current } = entities.get(vehicleId, 'transform');
+      boarding.exit(entities.get(vehicleId, 'vehicle'), current, feet.set(exit.x, exit.y, exit.z), player.yaw);
+    },
+
+    fixedUpdate(dt) {
+      shiftTransform(transform);
+      if (input.wasPressed('interact')) {
+        if (player.vehicleId !== null) system.exitCar();
+        else {
+          const nearby = vehicles.nearest(transform.current.position);
+          if (nearby !== null) system.enterCar(nearby, BOARDING_HOLD);
+        }
+      }
+      if (player.vehicleId !== null) {
+        stamina.update(false, dt);
+        return;
+      }
+
+      const yaw = ctx.cameraRig.yaw;
+      const ahead = input.axis('back', 'forward');
+      const side = input.axis('left', 'right');
+      wish.set(side, 0, -ahead);
+      const moving = wish.lengthSq() > 0;
+      const sprinting = moving && input.isHeld('sprint');
+      const sprintSpeed = stamina.update(sprinting, dt);
+      if (moving) {
+        wish.normalize().applyAxisAngle(UP, yaw);
+        player.yaw = Math.atan2(-wish.x, -wish.z);
+        wish.multiplyScalar(sprinting ? sprintSpeed : PLAYER.walkSpeed);
+      }
+      const { position } = transform.current;
+      if (walker.step(player, position, wish, input.wasPressed('jump'), dt)) stamina.use(STAMINA.jump);
+      for (let i = walker.controller.numComputedCollisions() - 1; i >= 0; i--) {
+        const touched = walker.controller.computedCollision(i)?.collider;
+        if (touched) ctx.world.propBodies.push(touched.handle, wish);
+      }
+      body.setNextKinematicTranslation(position);
+    },
+
+    update(dt, alpha) {
+      interpolateTransform(transform, alpha);
+      const driving = player.vehicleId !== null;
+      root.visible = !ctx.cameraRig.hidesPlayer;
+      shade.visible = root.visible && !driving && player.grounded;
+      feet.copy(transform.render.position).y -= CENTRE;
+      let turn = (player.yaw - renderYaw) % (Math.PI * 2);
+      if (turn > Math.PI) turn -= Math.PI * 2;
+      if (turn < -Math.PI) turn += Math.PI * 2;
+      renderYaw += turn * damp(14, dt);
+
+      motion.speed = driving ? 0 : Math.hypot(player.velocity.x, player.velocity.z);
+      motion.grounded = driving || player.grounded;
+      motion.rise = player.velocity.y;
+      motion.seated = motion.crouch = motion.steer = 0;
+      if (driving || boarding.active) {
+        const vehicle = entities.get(lastVehicle, 'vehicle');
+        const { render } = entities.get(lastVehicle, 'transform');
+        interpolateTransform(entities.get(lastVehicle, 'transform'), alpha);
+        if (boarding.active) boarding.update(dt, root, vehicle.type, render, vehicles.visuals, feet, renderYaw);
+        else boarding.sit(root, vehicle.type, render);
+        motion.seated = boarding.view.seated;
+        motion.crouch = boarding.view.crouch;
+        motion.speed = Math.max(motion.speed, boarding.view.speed);
+        motion.steer = vehicle.wheels.current.steer * 1.6;
+      } else {
+        root.position.copy(feet);
+        root.rotation.set(0, renderYaw, 0);
+      }
+      shade.position.copy(root.position).y += 0.012;
+      character.update(dt, motion, root.position.distanceTo(ctx.camera.position));
+    },
+  };
+
+  teleport(plan.spawn.player.x, 0.2, plan.spawn.player.z);
+  return system;
+}

@@ -1,0 +1,23 @@
+/** In-browser tests. Open ./?test=1 */
+const files = ['./core.test.js', './roads.test.js', './world.test.js', './cars.test.js', './play.test.js', './walking.test.js', './props.test.js', './vitals.test.js'];
+
+export async function runTests() {
+  const results = [];
+  const test = async (name, body) => {
+    try {
+      await body();
+      results.push({ name, ok: true });
+    } catch (error) {
+      results.push({ name, ok: false, error: String(error?.stack ?? error) });
+    }
+  };
+  for (const file of files) {
+    const module = await import(new URL(file, import.meta.url));
+    await module.default(test);
+  }
+  return results;
+}
+
+export function assert(condition, message = 'assertion failed') {
+  if (!condition) throw new Error(message);
+}

@@ -1,0 +1,250 @@
+import * as THREE from 'three';
+import { createViewCone } from '../core/view-cone.js';
+import { createPlateAtlas } from '../world/atlases.js';
+import { createBlobGeometry } from '../world/props.js';
+import { extend } from '../world/shader-kit.js';
+import { BODIES, buildCarGeometry, buildDoorGeometry, buildWheelGeometry, DOOR, plateSpot } from './car-models.js';
+import { wheelConnection } from './car-physics.js';
+
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const ONE = new THREE.Vector3(1, 1, 1);
+const FLIP = new THREE.Matrix4().makeRotationY(Math.PI);
+const NEAR_CARS = 40; // most cars drawn in full detail at once
+const PLATES = 16;
+const REFRESH_STEP = 3; // metres the camera moves before the lists are sorted again
+const CAR_RADIUS = 2.6;
+const KEEP_AROUND = 25; // metres; cars nearer than this are drawn wherever the camera looks
+const SHADOW_RANGE = 115; // metres; the shadow area ends before this
+
+const SHINE = `
+  vec3 view = normalize(vWorld - cameraPosition);
+  vec3 n = normalize(vWorldNormal);
+  float fresnel = pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 4.0);
+`;
+
+function createCarMaterials() {
+  const lambert = (options) => new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
+  return {
+    paint: extend(lambert(), {
+      key: 'car-paint',
+      color: `${SHINE}
+        float dust = texture2D(uNoise, vWorld.xz * 0.6 + vWorld.y).g;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.08), 0.35 * dust * smoothstep(0.75, 0.2, vWorld.y));
+        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * (0.035 + 0.5 * fresnel) * smoothstep(0.1, 0.6, vWorld.y);
+      `,
+    }),
+    trim: extend(lambert(), {
+      key: 'car-trim',
+      color: `${SHINE}
+        float bright = smoothstep(0.25, 0.7, max(diffuseColor.r, diffuseColor.g));
+        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * bright * (0.12 + 0.4 * fresnel) + diffuseColor.rgb * bright * 0.25;
+      `,
+    }),
+    glass: extend(lambert({ transparent: true, depthWrite: false }), {
+      key: 'car-glass',
+      color: `${SHINE}
+        // Tinted from straight on; at low angles the sky takes over.
+        float low = 1.0 - clamp(-dot(view, n), 0.0, 1.0);
+        float mirror = 0.12 + 0.86 * low * low * low;
+        diffuseColor.a = 0.7 + 0.27 * mirror;
+        vec3 sky = mix(envColor(reflect(view, n)), uHorizon, 0.35 * low);
+        totalEmissiveRadiance += sky * uDaylight * mirror / diffuseColor.a;
+        diffuseColor.rgb *= 0.22;
+      `,
+    }),
+  };
+}
+
+/**
+ * Every car in the city. Nearby cars use separate paint, trim and glass, spoked wheels and
+ * plates; the rest are one mesh per type. Lists are rebuilt when a car or the camera moves.
+ */
+export function createCarVisuals(scene, counts, decalMaterial) {
+  const materials = createCarMaterials();
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const make = (geometry, material, count, shadow = false) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+    return mesh;
+  };
+  /** Seen by the sun only: cars behind the camera still throw a shadow into the picture. */
+  const makeShadow = (geometry, count) => {
+    const mesh = make(geometry, materials.paint, count, true);
+    let shadows = 0;
+    mesh.onBeforeShadow = () => (mesh.count = shadows);
+    mesh.onBeforeRender = () => (mesh.count = 0);
+    mesh.userData.settle = () => (shadows = mesh.count);
+    return mesh;
+  };
+  const tinted = (mesh) => {
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3), 3);
+    return mesh;
+  };
+  const types = {};
+  for (const [id, count] of Object.entries(counts)) {
+    const { paint, trim, glass, far } = buildCarGeometry(id);
+    const near = Math.min(count, NEAR_CARS);
+    types[id] = {
+      paint: tinted(make(paint, materials.paint, near, true)),
+      trim: make(trim, materials.trim, near),
+      glass: make(glass, materials.glass, near),
+      far: tinted(make(far, materials.paint, count)),
+      farShadow: makeShadow(far, count),
+      plate: plateSpot(id),
+    };
+    types[id].glass.renderOrder = 3; // after the sea and ground decals
+  }
+  const wheels = make(buildWheelGeometry(), materials.trim, NEAR_CARS * 4, true);
+  const blobs = make(createBlobGeometry(), decalMaterial, total);
+  const plates = make(createPlates(), createPlateMaterial(), NEAR_CARS);
+  const plateIndex = plates.geometry.getAttribute('plate');
+  const all = [wheels, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.farShadow])];
+
+  const door = new THREE.Mesh(buildDoorGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const doorway = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.L * 0.94, 0.48), new THREE.MeshBasicMaterial({ color: 0x0a0b0c }));
+  door.visible = doorway.visible = false;
+  door.castShadow = true;
+  scene.add(door, doorway);
+
+  const cars = [];
+  const matrix = new THREE.Matrix4();
+  const local = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const steering = new THREE.Quaternion();
+  const rolling = new THREE.Quaternion();
+  const last = new THREE.Vector3(Infinity, 0, 0);
+  let dirty = true;
+  let reach = 48;
+  let limit = 540;
+  const cone = createViewCone(REFRESH_STEP);
+
+  const put = (mesh, slot, source = slot.matrix) => {
+    const n = mesh.count++;
+    source.toArray(mesh.instanceMatrix.array, n * 16);
+    if (mesh.instanceColor) slot.color.toArray(mesh.instanceColor.array, n * 3);
+    return n;
+  };
+
+  return {
+    materials,
+    /** Reserve a place for one car. */
+    allocate(id, hex) {
+      const slot = {
+        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false,
+        wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (cars.length * 7) % PLATES,
+      };
+      cars.push(slot);
+      return slot;
+    },
+    /**
+     * @param {{ position: THREE.Vector3, rotation: THREE.Quaternion }} pose
+     * @param {{ drop: number[], spin: number[], steer: number }} wheelState drop is suspension length
+     */
+    place(slot, pose, wheelState, hideGlass = false) {
+      slot.matrix.compose(pose.position, pose.rotation, ONE);
+      slot.hideGlass = hideGlass;
+      const { radius, width } = BODIES[slot.id].wheel;
+      for (let i = 0; i < 4; i++) {
+        const c = wheelConnection(slot.id, i);
+        steering.setFromAxisAngle(Y_AXIS, i < 2 ? wheelState.steer : 0);
+        rolling.setFromAxisAngle(X_AXIS, wheelState.spin[i]);
+        local.compose(position.set(c.x, c.y - wheelState.drop[i], c.z), steering.multiply(rolling), scale.set(width, radius, radius));
+        if (!(i % 2)) local.multiply(FLIP); // hub caps face outward
+        slot.wheels[i].multiplyMatrices(slot.matrix, local);
+      }
+      dirty = true;
+    },
+    /** @param {number} metres to full-detail cars @param {number} viewDistance where haze hides everything */
+    setReach(metres, viewDistance) {
+      reach = metres;
+      limit = viewDistance;
+      dirty = true;
+    },
+    /** Swing a front door. @param {number} side -1 left, 1 right @param {number} open 0..1 */
+    setDoor(slot, side, open) {
+      door.visible = doorway.visible = open > 0.01;
+      if (!door.visible) return;
+      const { width, cabin, hull } = BODIES[slot.id];
+      door.material.color.copy(slot.color);
+      local.makeRotationY(side * open * 1.15).scale(scale.set(side, 1, 1));
+      local.setPosition(side * (width / 2 + 0.012), hull * 0.08, cabin.z0 + 0.14);
+      door.matrixAutoUpdate = doorway.matrixAutoUpdate = false;
+      door.material.side = THREE.DoubleSide; // mirrored for the other side
+      door.matrix.multiplyMatrices(slot.matrix, local);
+      local.makeRotationY((side * Math.PI) / 2).setPosition(side * (width / 2 + 0.006), hull * 0.06, cabin.z0 + 0.14 + DOOR.L / 2);
+      doorway.matrix.multiplyMatrices(slot.matrix, local);
+      door.matrixWorldNeedsUpdate = doorway.matrixWorldNeedsUpdate = true;
+    },
+    /** Sort cars into near and far lists around the camera. @param {THREE.PerspectiveCamera} view */
+    flush(view) {
+      const camera = view.position;
+      if (!dirty && last.distanceToSquared(camera) < REFRESH_STEP ** 2 && !cone.turned(view)) return;
+      dirty = false;
+      last.copy(camera);
+      cone.aim(view);
+      for (const mesh of all) mesh.count = 0;
+      for (const slot of cars) {
+        const e = slot.matrix.elements;
+        const distance = Math.hypot(e[12] - camera.x, e[14] - camera.z);
+        if (distance > limit) continue;
+        const type = types[slot.id];
+        const seen = cone.sees(e[12], e[14], CAR_RADIUS, KEEP_AROUND);
+        if (!seen && distance > SHADOW_RANGE) continue;
+        const { width, length, clearance, hull } = BODIES[slot.id];
+        if (seen && distance < reach * 1.6) {
+          local.makeScale(width * 0.74, 1, length * 0.62).setPosition(0, -hull / 2 - clearance + 0.045, 0);
+          put(blobs, slot, matrix.multiplyMatrices(slot.matrix, local));
+        }
+        if (!seen || distance > reach || plates.count >= NEAR_CARS || type.trim.count >= type.trim.instanceMatrix.count) {
+          if (seen) put(type.far, slot);
+          if (distance < SHADOW_RANGE) put(type.farShadow, slot);
+          continue;
+        }
+        put(type.paint, slot);
+        put(type.trim, slot);
+        if (!slot.hideGlass) put(type.glass, slot);
+        for (const wheel of slot.wheels) put(wheels, slot, wheel);
+        local.makeScale(1, 1, type.plate.reach).setPosition(0, type.plate.y, 0);
+        plateIndex.setX(put(plates, slot, matrix.multiplyMatrices(slot.matrix, local)), slot.plate);
+      }
+      plateIndex.needsUpdate = true;
+      for (const mesh of all) {
+        mesh.userData.settle?.();
+        mesh.visible = mesh.count > 0;
+        for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+          if (!attribute) continue;
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+          attribute.needsUpdate = true;
+        }
+      }
+    },
+  };
+}
+
+/** Front and back plates of one car, at z = -1 and 1; `plate` picks the number. */
+function createPlates() {
+  const w = 0.24;
+  const h = 0.06;
+  const geometry = new THREE.BufferGeometry();
+  const quad = (z, s) => [[-w * s, -h], [w * s, -h], [w * s, h], [-w * s, -h], [w * s, h], [-w * s, h]].flatMap(([x, y]) => [x, y, z]);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([...quad(1, 1), ...quad(-1, -1)], 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 12 }, (_, i) => [0, 0, i < 6 ? 1 : -1]).flat(), 3));
+  const uv = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1];
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([...uv, ...uv], 2));
+  geometry.setAttribute('plate', new THREE.InstancedBufferAttribute(new Float32Array(NEAR_CARS), 1));
+  return geometry;
+}
+
+const createPlateMaterial = () => extend(new THREE.MeshLambertMaterial({ map: createPlateAtlas() }), {
+  key: 'plates',
+  vertexHead: 'attribute float plate;\n',
+  vertexBody: 'vMapUv = (uv + vec2(mod(plate, 4.0), floor(plate / 4.0))) * 0.25;',
+});
