@@ -60,11 +60,22 @@ def check(root=ROOT):
         if message:
             problems.append(f"{where}: '{ref}' {message}")
 
-    for ref in bare.values():
-        check_ref(root / "index.html", ref)
-    for _, ref in HTML_REF.findall(index):
-        if not ref.startswith("data:"):
-            check_ref(root / "index.html", ref)
+    # The light test has its own page with its own map. The game must not use its names.
+    light = root / "tests" / "light"
+    light_bare = {}
+    pages = [(root / "index.html", index, bare)]
+    if (light / "index.html").is_file():
+        html = (light / "index.html").read_text(encoding="utf-8")
+        for block in IMPORT_MAP.findall(html):
+            light_bare = json.loads(block)["imports"]
+        pages.append((light / "index.html", html, light_bare))
+
+    for page, html, names in pages:
+        for ref in names.values():
+            check_ref(page, ref)
+        for _, ref in HTML_REF.findall(html):
+            if not ref.startswith("data:"):
+                check_ref(page, ref)
     for css in root.glob("*.css"):
         for ref in CSS_REF.findall(css.read_text(encoding="utf-8")):
             if not ref.startswith("data:"):
@@ -76,10 +87,11 @@ def check(root=ROOT):
                 refs = re.findall(r"""\bfrom\s*(["'])(\.[^"'\n]+)\1""", text)
             else:
                 refs = JS_IMPORT.findall(COMMENT.sub("", text))
+            known = light_bare if light in js.parents else bare
             for _, ref in refs:
                 if ref.startswith((".", "/", "http:", "https:")):
                     check_ref(js, ref)
-                elif ref in bare:
+                elif ref in known:
                     checked += 1
                 else:
                     problems.append(f"{js.relative_to(root).as_posix()}: '{ref}' is not in the import map")

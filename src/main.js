@@ -34,6 +34,7 @@ import { HANDLING } from './vehicles/handling.js';
 import { createVehicleSystem } from './vehicles/vehicles.js';
 import { createCityPlan } from './world/city-plan.js';
 import { planLocations } from './world/locations.js';
+import { installToneCurve } from './world/tone-curve.js';
 import { createWorldSystem } from './world/world.js';
 
 const params = new URLSearchParams(location.search);
@@ -134,6 +135,7 @@ async function createGame(physics, progress) {
     canvas, antialias: QUALITY[ctx.qualityName].antialias, powerPreference: 'high-performance',
   });
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  installToneCurve(renderer);
   ctx.renderer = renderer;
   ctx.profiler = createProfiler(renderer);
 
@@ -195,6 +197,7 @@ async function createGame(physics, progress) {
     renderer.shadowMap.enabled = QUALITY[name].shadowMap > 0;
     ctx.world.setQuality(QUALITY[name]);
     ctx.vehicles.visuals.setReach(QUALITY[name].cars, QUALITY[name].viewDistance);
+    ctx.vehicles.visuals.setDetail(QUALITY[name].shaderDetail);
     ctx.scene.traverse((o) => {
       if (o.material) o.material.needsUpdate = true;
     });

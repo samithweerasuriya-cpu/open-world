@@ -31,6 +31,7 @@ export function createSteam(scene, vents) {
       void main() {
         float soft = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
         gl_FragColor = vec4(vec3(0.62, 0.64, 0.66), soft * opacity);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });

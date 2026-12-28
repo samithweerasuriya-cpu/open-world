@@ -167,6 +167,13 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       limit = viewDistance;
       dirty = true;
     },
+    /** @param {number} level as in surfaces.js: above 0, reflections show the street picture */
+    setDetail(level) {
+      for (const material of Object.values(materials)) {
+        material.defines = { ...material.defines, DETAIL: level };
+        material.needsUpdate = true;
+      }
+    },
     /** Swing a front door. @param {number} side -1 left, 1 right @param {number} open 0..1 */
     setDoor(slot, side, open) {
       door.visible = doorway.visible = open > 0.01;

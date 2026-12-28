@@ -25,7 +25,7 @@ export function createMarkers(ctx) {
   const { race, navigation, plan } = ctx;
   const make = (hex, height, opacity = 1) => {
     const mesh = new THREE.Mesh(ringGeometry(height), new THREE.MeshBasicMaterial({
-      color: hex, vertexColors: true, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide,
+      color: hex, vertexColors: true, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }));
     mesh.renderOrder = 4;
     mesh.visible = false;

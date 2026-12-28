@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ATMOSPHERE, SEA_LEVEL, SHADOWS } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { shared, SHARED_GLSL } from './shader-kit.js';
+import { createStreetPicture } from './street-picture.js';
+import { applyToneCurve } from './tone-curve.js';
 
 const DEG = Math.PI / 180;
 
@@ -16,7 +18,7 @@ export function createAtmosphere(scene, plan) {
   scene.background = new THREE.Color();
   const ambient = new THREE.HemisphereLight();
   const light = new THREE.DirectionalLight();
-  const { reach, ahead } = SHADOWS;
+  const { reach, ahead, soft } = SHADOWS;
   Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 330 });
   light.shadow.normalBias = 0.1;
   light.shadow.bias = -0.0008;
@@ -24,6 +26,8 @@ export function createAtmosphere(scene, plan) {
   const dome = createDome(scene);
   createSea(scene, plan);
   const gulls = createGulls(scene, plan);
+  const street = createStreetPicture();
+  shared.uStreet.value = street.texture;
   let texel = 1;
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -43,8 +47,10 @@ export function createAtmosphere(scene, plan) {
       shared.uCloudDark.value.set(settings.cloudDark);
       shared.uCover.value = settings.cloudCover;
       shared.uDaylight.value = settings.daylight;
-      scene.fog.color.set(settings.horizon);
-      scene.background.set(settings.horizon);
+      shared.uGrade.value.set(settings.exposure, settings.saturation, settings.shadows);
+      street.update(shared);
+      applyToneCurve(scene.fog.color.set(settings.horizon));
+      scene.background.copy(scene.fog.color);
       ambient.color.set(settings.ambientSky);
       ambient.groundColor.set(settings.ambientGround);
       ambient.intensity = settings.ambientIntensity;
@@ -58,6 +64,7 @@ export function createAtmosphere(scene, plan) {
       if (shadowMap > 0) {
         texel = (reach * 2) / shadowMap;
         light.shadow.mapSize.set(shadowMap, shadowMap);
+        light.shadow.radius = soft / texel; // counted in map pixels
         light.shadow.map?.dispose();
         light.shadow.map = null;
       }
@@ -130,7 +137,8 @@ function createDome(scene) {
         float cloud = smoothstep(edge - 0.06, edge + 0.2, n);
         float lit = clamp(0.5 + (n - toSun) * 3.2, 0.0, 1.0);
         float thick = smoothstep(edge + 0.05, edge + 0.5, n);
-        vec3 body = mix(uCloudLight, uCloudDark, clamp(thick * 0.95 - lit * 0.45 + 0.18, 0.0, 1.0));
+        // Mostly by which side faces the sun: thin clouds would otherwise stay one flat grey.
+        vec3 body = mix(uCloudLight, uCloudDark, clamp(thick * 0.95 - lit + 0.5, 0.0, 1.0));
         body += uSunColor * pow(sun, 7.0) * 0.2 * (1.0 - thick * 0.6);
         col = mix(col, body, cloud * 0.94);
         col += uSunColor * (pow(sun, 5.0) * 0.1 + pow(sun, 90.0) * 0.55 * (1.0 - thick * 0.75)) * uDaylight;
@@ -144,6 +152,7 @@ function createDome(scene) {
         col = mix(col, mix(uHorizon, slate, 0.3), step(0.0, d.y) * smoothstep(back, back - 0.0012, d.y) * shore);
         col = mix(col, mix(uHorizon, slate, 0.55), step(0.0, d.y) * smoothstep(front, front - 0.0012, d.y) * shore);
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
@@ -211,6 +220,7 @@ function createSea(scene, plan) {
         col = mix(col, vec3(0.62, 0.64, 0.63) * uDaylight, clamp(foam, 0.0, 1.0));
         float alpha = clamp(smoothstep(0.0, 0.9, depth) * 0.75 + fresnel * 0.5 + foam + 0.12, 0.0, 0.98);
         gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
@@ -283,6 +293,7 @@ function createGulls(scene, plan) {
       #include <fog_pars_fragment>
       void main() {
         gl_FragColor = vec4(uCloudLight * vShade * 0.95, 1.0);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,

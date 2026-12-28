@@ -7,10 +7,15 @@ Background for `CLAUDE.md`, which holds the rules. Read the part you are about t
 | File in `lib/` | Package | Version | Licence |
 |---|---|---|---|
 | `three.module.js`, `three.core.js` | three | 0.188.0 | MIT |
+| `three-addons/` | three | 0.188.0 | MIT |
 | `rapier.js` (renamed from `dist/rapier.mjs`) | @dimforge/rapier3d-compat | 0.21.0 | Apache-2.0 |
 
 The two Three.js files are jsDelivr's minified copies (`build/three.module.min.js` and
 `build/three.core.min.js`), renamed because the first imports `./three.core.js`.
+`three-addons/` (from `examples/jsm/`, not minified) holds shadow cascades, bloom, SMAA and FXAA. For
+now only the light test, `tests/light/`, uses them: `effects.js` there lists the effects and
+`post-webgl.js` holds their passes. For WebGL, r188 has no ambient occlusion, screen reflections or
+smoothing over frames, so the first two are written in `post-webgl.js` and the third is missing.
 The `-compat` Rapier build has its WASM inlined, so there is no separate `.wasm` file
 to fetch. Do not edit vendored files. Keep licence texts beside them. Update this
 table when upgrading.
@@ -38,7 +43,9 @@ src/
   world/            chunk streaming; plan-*.js decide what goes where, chunk-builder.js and
                     building-mesh.js turn the plan into meshes and colliders, surfaces.js
                     holds the materials, atlases.js draws signs, decals and leaves,
-                    shader-kit.js the shared shader code, atmosphere.js sky, sun and sea
+                    shader-kit.js the shared shader code, atmosphere.js sky, sun and sea,
+                    tone-curve.js the last step of every colour, street-picture.js what
+                    windows, cars and puddles reflect
   roads/            road grid, lane graph, path queries
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
                     health and stamina (vitals.js applies damage)
@@ -97,7 +104,8 @@ cone are skipped before their props are looked at. Distant cars cast shadows thr
 only the sun sees (`farShadow`).
 
 **Shadows.** `SHADOWS` in `config.js` sets one square, mostly ahead of the camera. It moves by whole
-shadow texels as seen from the sun, so edges do not crawl.
+shadow texels as seen from the sun, so edges do not crawl. `soft` is the width of the fading edge in
+metres; much more than 0.15 washes out a person's shadow.
 
 **Street furniture.** `plan-decor.js` places it from its own random streams and gives it no
 colliders. `tests/world.test.js` holds fingerprints of the colliders and roads; they must not
@@ -105,6 +113,19 @@ change by accident.
 
 **Sky.** `ATMOSPHERE` in `config.js` sets sun, cloud cover and colours;
 `world.atmosphere.set({ ... })` changes them live, and light, haze and reflections follow.
+
+**Tone curve.** `world/tone-curve.js` replaces Three.js's `CustomToneMapping`, so every material ends
+in our curve without a pass of its own. `exposure`, `saturation` and `shadows` in `ATMOSPHERE` set it,
+per weather if needed. Haze is mixed in after the curve, so its colour goes through the same curve in
+JavaScript; a test compares the two. New `ShaderMaterial`s need `tonemapping_fragment` before
+`colorspace_fragment`; markers use `toneMapped: false`.
+
+**Reflections.** On medium and high, `envColor` in `shader-kit.js` reads one small picture of a
+neutral street: sky, a soft roof line, walls and ground. `world/street-picture.js` draws it on the
+processor from the colours of the sky, and `atmosphere.set()` has it redrawn when one of them changes.
+The sun's glint is added in the shader, only where sky is seen. A material reads the picture if its
+`DETAIL` is above 0, so world and car materials both need `setDetail`. Low works the sky out in the shader. The sea has
+its own sky. A test compares the shader with the function.
 
 **Poles.** Lamp posts and signals between the third-person camera and its target fade out
 (`props.fadePoles`). The camera never pulls in for them, so their colliders use `COLLISION.pole`.

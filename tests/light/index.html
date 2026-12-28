@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Light test</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #222; }
+  #view { display: block; }
+  #panel { position: fixed; top: 8px; left: 8px; padding: 8px 10px; background: #000a; color: #eee; font: 13px/1.5 system-ui, sans-serif; }
+  #panel a { color: #9cf; margin-right: 10px; }
+  #panel a.on { color: #fff; font-weight: 600; }
+  #status { white-space: pre-line; }
+</style>
+<script type="importmap">
+{ "imports": { "rapier": "../../lib/rapier.js", "three": "../../lib/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="panel"><div id="controls"></div><div id="status">Starting</div></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

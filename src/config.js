@@ -1,7 +1,7 @@
 /** Tuning constants shared across modules. Car handling lives in vehicles/handling.js. */
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.1.0';
+export const GAME_VERSION = '0.1.1';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -108,8 +108,11 @@ export const CAMERA = {
   hidePlayerBelow: 1,
 };
 
-/** The square of ground that gets shadows: half its width, and how far ahead its centre lies. */
-export const SHADOWS = { reach: 56, ahead: 34 };
+/**
+ * The square of ground that gets shadows: half its width, and how far ahead its centre lies.
+ * soft: metres a shadow's edge fades over to each side, the same on every level.
+ */
+export const SHADOWS = { reach: 56, ahead: 34, soft: 0.15 };
 
 /**
  * shaderDetail: 2 rooms behind windows, 1 blinds and reflections, 0 cheapest.
@@ -133,12 +136,16 @@ export const ATMOSPHERE = {
   sunColor: 0xfff0dc,
   sunIntensity: 1.5,
   cloudCover: 0.53, // 0 clear, 1 solid
-  cloudLight: 0xd9dcdc,
-  cloudDark: 0x7f8a92,
-  zenith: 0x7f95a8,
-  horizon: 0xc0c5c7,
+  cloudLight: 0xd0d7da,
+  cloudDark: 0x677886,
+  zenith: 0x6c89a6,
+  horizon: 0xb9c1c5,
   ambientSky: 0xcfd8de,
   ambientGround: 0x8a857c,
   ambientIntensity: 3.4,
   daylight: 1, // scales reflections, water and unlit rooms
+  // The tone curve and grade.
+  exposure: 0.68,
+  saturation: 1.1,
+  shadows: 0.16, // higher opens dark places up
 };

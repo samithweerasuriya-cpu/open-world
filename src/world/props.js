@@ -44,7 +44,7 @@ const CROWNS = [
 ];
 
 /** Leaf cards scattered through overlapping lumps. Instance colour gives the leaf hue. */
-function tree(shape, cards, size) {
+export function tree(shape, cards, size) {
   const g = new GeoBuilder();
   const rng = createRng('tree', shape);
   const { trunk, lumps } = CROWNS[shape];
@@ -87,7 +87,7 @@ function scrub(cards, far) {
   return g;
 }
 
-function lamp(near) {
+export function lamp(near) {
   // The arm reaches toward -z, over the road.
   const g = new GeoBuilder();
   g.prism(0, 0, 0, 0.19, 0.15, 0.55, near ? 8 : 4, 0x3f4346);

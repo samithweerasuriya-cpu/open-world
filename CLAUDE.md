@@ -5,14 +5,14 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-Current version in development: **v0.1**. Build only what the v0.1 scope lists.
+v0.1 is released. Updates to it come next, then v0.1.5. Build only what the current round lists.
 
 ## Sessions
 
 - If `STATUS.md` exists, read it first. It says where things stand and which file to read next.
 - One round of work per session.
 - At the end of a round, update `STATUS.md`, then tell the user to start a new session.
-- `STATUS.md`, `REVIEW.md` and `ROADMAP-DRAFT.md` are local notes: never commit them.
+- `STATUS.md`, `NEXT.md`, `REVIEW.md` and `ROADMAP-DRAFT.md` are local notes: never commit them.
 
 ## Hard rules
 
@@ -29,10 +29,11 @@ Current version in development: **v0.1**. Build only what the v0.1 scope lists.
 - Do not push until the user has tested the change and said to push.
 - Commit in small steps; each commit must load without console errors.
 
-## Release
+## Branches and release
 
-Never push the `v0.1` branch: its history has the old names. After the user's final test,
-squash-merge it into `main` as one commit and push only `main`.
+Start each update on a new branch from `main`: `git switch -c <name> main`. Never continue on the
+`v0.1` branch, merge from it or push it: its history has the old names. After the user's final test,
+squash-merge the update into `main` as one commit and push only `main`.
 
 ## Running it
 

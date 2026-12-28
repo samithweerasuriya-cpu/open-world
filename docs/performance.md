@@ -171,6 +171,35 @@ commit 6dee765:
 
 Movable props, health and stamina add no GPU cost.
 
+GPU cost of the tone curve, softer shadow edge and street reflections, measured the same way. "Before" is
+commit 9526724, "now" is e729dab. Plugged in, 1920x1080:
+
+| Version | Worst view | Median | Average of all ten views, median |
+|---|---|---|---|
+| before | 6.16, 5.82, 5.65, 5.62, 5.56 ms | 5.65 ms | 5.05 ms |
+| now | 5.90, 5.69, 6.06, 5.40, 5.71 ms | 5.71 ms | 5.10 ms |
+
+The new look costs a still picture on high less than 0.1 ms, which is less than page loads differ from each other.
+
+### Release v0.1.1 against v0.1, with load
+
+Plugged in, 1920x1080, `load=1`, 20 seconds a run, versions in turn. "Main" is commit 8aeacd4, "new" is
+446db70. GPU p95, median:
+
+| Level | main | new | Difference | Runs of each |
+|---|---|---|---|---|
+| medium | 9.24 ms | 9.29 ms | +0.05 ms | three |
+| high | 10.11 ms | 10.66 ms | +0.55 ms | seven, in two sessions |
+
+- High is slower but passes its limits: 60 fps, no frame over 20 ms, CPU p95 under 5 ms. The extra time is
+  accepted for v0.1.1.
+- It came with the street reflections: with only the tone curve, clouds and softer shadow edge, high was no
+  slower than main (10.33 and 10.14 ms against 10.29 ms, four runs each). The cause itself is not tested. It
+  may be the paint of the 30 moving cars, which `tests/gpu-cost.js` does not have.
+- `tests/gpu-cost.js` on medium, worst view, five page loads each: 5.04 ms on main, 5.02 ms new.
+- A third session was disturbed: other work on the laptop raised CPU p95 from 6 to 17 ms on every version.
+  Its figures are left out.
+
 ### Reading GPU times
 
 The graphics chip lowers its clock when it has little to do, so `bench=1` hides savings: halving

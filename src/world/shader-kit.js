@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.js';
+import { STREET_GLSL } from './street-picture.js';
 
 /** Uniforms every world shader shares. atmosphere.js owns the sky values. */
 export const shared = {
@@ -14,6 +15,8 @@ export const shared = {
   uCloudDark: { value: new THREE.Color() },
   uCover: { value: 0.7 },
   uDaylight: { value: 1 },
+  uStreet: { value: null }, // see street-picture.js
+  uGrade: { value: new THREE.Vector3(1, 1, 0.1) }, // see tone-curve.js
 };
 
 export const SHARED_GLSL = /* glsl */ `
@@ -27,8 +30,18 @@ float hash1(vec2 p) {
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z);
 }
+#ifdef DETAIL
+  #if DETAIL > 0
+    #define STREET_PICTURE
+    ${STREET_GLSL}
+  #endif
+#endif
 /** What a shiny surface sees: sky above, the darker city near the horizon. */
 vec3 envColor(vec3 d) {
+#ifdef STREET_PICTURE
+  vec4 street = streetLight(d);
+  return street.rgb + uSunColor * 0.25 * pow(max(dot(d, uSunDir), 0.0), 10.0) * street.a;
+#else
   float up = max(d.y, 0.0);
   vec3 sky = mix(uHorizon, uZenith, sqrt(up));
   vec2 p = d.xz / (up + 0.18);
@@ -36,6 +49,7 @@ vec3 envColor(vec3 d) {
   sky = mix(sky, mix(uCloudDark, uCloudLight, cloud), 0.75 * uCover);
   sky += uSunColor * 0.25 * pow(max(dot(d, uSunDir), 0.0), 10.0);
   return mix(uHorizon * 0.22, sky, smoothstep(0.02, 0.42, d.y));
+#endif
 }
 `;
 

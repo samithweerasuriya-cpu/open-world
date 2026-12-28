@@ -81,8 +81,12 @@ function parts(game) {
   });
   const detail = (level) => () => {
     const was = materials.walls.defines.DETAIL;
-    materials.setDetail(level);
-    return () => materials.setDetail(was);
+    const set = (to) => {
+      materials.setDetail(to);
+      game.vehicles.visuals.setDetail?.(to); // older versions have none
+    };
+    set(level);
+    return () => set(was);
   };
   return {
     'shadow map drawing': () => {
