@@ -12,11 +12,12 @@ export function createHud(ctx) {
   const window1s = { time: 0, frames: 0, worst: 0 };
 
   const hud = {
-    toast(text) {
+    /** @param {number} [seconds] how long it stays */
+    toast(text, seconds = 2.6) {
       toastEl.textContent = text;
       toastEl.classList.add('on');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2600);
+      toastTimer = setTimeout(() => toastEl.classList.remove('on'), seconds * 1000);
     },
     /** Brief fade to cover a teleport. */
     flash() {

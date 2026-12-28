@@ -2,12 +2,21 @@ import * as THREE from 'three';
 import { shared } from './shader-kit.js';
 
 /** Brings light of any strength into what a screen can show. x: exposure, y: saturation, z: how open the shadows are. */
-const CURVE_GLSL = `
+export const CURVE_GLSL = `
 uniform vec3 uGrade;
 vec3 CustomToneMapping(vec3 color) {
   color *= uGrade.x;
   color = clamp(color * (2.51 * color + uGrade.z) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
   return clamp(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, uGrade.y), 0.0, 1.0);
+}`;
+/** The way back, for ultra's passes: from a finished colour to the light that gave it. Needs CURVE_GLSL. */
+export const PLAIN_LIGHT_GLSL = `
+vec3 plainLight(vec3 color) {
+  color = clamp(color, 0.0, 1.0);
+  color = clamp(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 / uGrade.y), 0.0, 1.0);
+  vec3 a = 2.51 - 2.43 * color, b = uGrade.z - 0.59 * color, root = sqrt(b * b + 0.56 * a * color);
+  // Two forms of one root: each loses precision where the other is used.
+  return mix((root - b) / (2.0 * a), 0.28 * color / max(b + root, 1e-6), step(0.0, b)) / uGrade.x;
 }`;
 const PLACEHOLDER = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
 

@@ -1,6 +1,7 @@
 import { planCourse } from '../src/activities/race-course.js';
 import { createRecords, formatTime } from '../src/activities/race.js';
 import { createAutoQuality } from '../src/core/auto-quality.js';
+import { createFrameLimit } from '../src/core/frame-limit.js';
 import { LOCATION_TYPES } from '../src/names.js';
 import { nearestLanePoint } from '../src/roads/lane-graph.js';
 import { createSave } from '../src/save/save.js';
@@ -127,8 +128,30 @@ export default async function (test) {
     const { values } = createSettings(createSave(storage));
     assert(values.quality === 'low' && values.sensitivity === 1.5 && values.invertY === true);
     const broken = createSave(memory());
-    broken.set('settings', { quality: 'ultra', sensitivity: 'fast', invertY: 3 });
-    assert(JSON.stringify(createSettings(broken).values) === '{"quality":"auto","sensitivity":1,"invertY":false}');
+    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes' });
+    assert(JSON.stringify(createSettings(broken).values) === JSON.stringify(createSettings(createSave(memory())).values));
+  });
+
+  await test('every setting survives a save file, and a v0.1.1 save keeps its choices', () => {
+    const chosen = { quality: 'low', sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true };
+    const from = createSave(memory());
+    const settings = createSettings(from);
+    assert(Object.keys(settings.values).sort().join() === Object.keys(chosen).sort().join(), 'a new setting must be added to this test');
+    for (const [key, value] of Object.entries(chosen)) {
+      assert(settings.values[key] !== value, `${key}: the test must change it`);
+      settings.set(key, value);
+    }
+    const storage = memory();
+    const to = createSave(storage);
+    assert(to.replace(to.checkFile(from.toFile()).data));
+    const { values } = createSettings(createSave(storage));
+    for (const [key, value] of Object.entries(chosen)) assert(values[key] === value, `${key} was lost`);
+
+    const old = '{"format":"open-world-save","version":1,"settings":{"quality":"high","sensitivity":2,"invertY":true}}';
+    assert(to.replace(to.checkFile(old).data));
+    const kept = createSettings(createSave(storage)).values;
+    assert(kept.quality === 'high' && kept.sensitivity === 2 && kept.invertY === true);
+    assert(kept.frameLimit === null && kept.limitSuggested === false, 'an old save has made no choice here');
   });
 
   await test('a save file brings settings and best times back', () => {
@@ -179,5 +202,145 @@ export default async function (test) {
     assert(level === 'low' && changes === 1);
     run(30, 33);
     assert(changes === 1, 'nothing below low');
+  });
+
+  /**
+   * Plays through a real frame limit. `work`: milliseconds a picture takes; it appears at the next
+   * refresh after that, and refreshes in between are lost, as in a browser.
+   */
+  const watch = ({ limit, hz = 60, start = 'medium', enabled = true, advise }) => {
+    const frames = createFrameLimit(limit);
+    const state = { level: start, changes: 0 };
+    const auto = createAutoQuality({
+      level: () => state.level, lower(name) { state.level = name; state.changes += 1; }, target: () => frames.target, advise,
+    });
+    auto.enabled = enabled;
+    const refresh = 1000 / hz;
+    let now = 0;
+    let before = 0;
+    state.play = (seconds, work) => {
+      for (const end = now + seconds * 1000; now < end;) {
+        const draws = frames.due(now);
+        if (draws) {
+          auto.update((now - before) / 1000);
+          before = now;
+        }
+        now += refresh * (draws ? Math.max(1, Math.ceil(work / refresh - 1e-6)) : 1);
+      }
+      return state;
+    };
+    return state;
+  };
+
+  await test('auto at 30 fps stays on its level when frames are even, and steps down when they are slow', () => {
+    for (const hz of [50, 60, 75, 90, 120, 144, 165, 240]) {
+      for (const limit of [30, 60]) {
+        if (limit > hz) continue; // no level can reach that
+        const { changes } = watch({ limit, hz }).play(60, 4);
+        assert(changes === 0, `${limit} fps at ${hz} Hz is even, but it stepped down`);
+      }
+      for (const work of [45, 60, 100, 180]) {
+        const { level } = watch({ limit: 30, hz }).play(20, work);
+        assert(level === 'low', `${work} ms a frame at ${hz} Hz must step down at 30 fps`);
+      }
+      assert(watch({ limit: 60, hz }).play(20, 30).level === 'low', `30 ms a frame at ${hz} Hz must step down at 60 fps`);
+    }
+    const dip = watch({ limit: 30 });
+    dip.play(20, 10);
+    dip.play(2, 60);
+    dip.play(20, 10);
+    assert(dip.changes === 0, 'a short dip');
+    assert(dip.play(20, 60).level === 'low', 'slow later on');
+  });
+
+  /** 60 frames a second, each a lateness, GPU time and building time given by its number. Returns the level after it. */
+  const watchFrames = (seconds, frame, { target = 0, limitMs = 1000 / 60 } = {}) => {
+    let level = 'medium';
+    const auto = createAutoQuality({ level: () => level, lower: (name) => { level = name; }, target: () => target });
+    auto.enabled = true;
+    let at = 0;
+    for (let i = 0, t = 0; t < seconds && level === 'medium'; i++) {
+      const { ms = limitMs, gpu = null, build = 0 } = frame(i, t);
+      auto.update(ms / 1000, gpu, build);
+      t += ms / 1000;
+      at = t;
+    }
+    return { level, at };
+  };
+  const LATE = 1000 / 30;
+
+  await test('auto steps down on a steady or rising share of late frames, though the average is fine', () => {
+    const steady = watchFrames(60, (i) => ({ ms: i % 8 ? undefined : LATE }));
+    assert(steady.level === 'low' && steady.at < 12, `every 8th frame late: ${steady.level} after ${steady.at.toFixed(1)} s`);
+    const rising = watchFrames(60, (i, t) => ({ ms: i % Math.max(3, Math.round(40 - t * 2)) ? undefined : LATE }));
+    assert(rising.level === 'low' && rising.at < 25, `rising: ${rising.level} after ${rising.at.toFixed(1)} s`);
+    assert(watchFrames(60, (i) => ({ ms: i % 30 ? undefined : LATE })).level === 'medium', '2 late frames a second');
+    // From half of the frames down to a tenth within 4 s, then none.
+    const passing = watchFrames(60, (i, t) => ({ ms: t > 8 && t < 12 && i % Math.round(2 + (t - 8) * 2) === 0 ? LATE : undefined }));
+    assert(passing.level === 'medium', 'a slow moment that is passing');
+  });
+
+  await test('auto uses GPU time where there is any', () => {
+    const few = (i) => (i % 25 ? undefined : LATE);
+    assert(watchFrames(60, (i) => ({ ms: few(i), gpu: 15.5 })).level === 'low', 'a few late frames, chip busy');
+    assert(watchFrames(60, (i) => ({ ms: few(i), gpu: 8 })).level === 'medium', 'a few late frames, chip idle');
+    assert(watchFrames(60, (i) => ({ ms: few(i) })).level === 'medium', 'a few late frames, GPU time unknown');
+    assert(watchFrames(60, () => ({ gpu: 15.5 })).level === 'medium', 'busy, but every frame in time');
+    assert(watchFrames(60, () => ({ gpu: 17.3 })).level === 'medium', 'on battery the chip just keeps up');
+    assert(watchFrames(60, (i) => ({ gpu: i % 5 ? 9 : 40 })).level === 'medium', 'single high readings');
+    assert(watchFrames(60, (i) => ({ ms: few(i), gpu: i % 3 ? null : 16.5 })).level === 'low', 'not every frame has a reading');
+  });
+
+  await test('auto ignores single hitches', () => {
+    for (const ms of [40, 100, 240, 400, 1500]) {
+      for (const every of [55, 180, 600]) {
+        if (every === 55 && ms > 100) continue; // a quarter of a second lost every second is slow, not a hitch
+        assert(watchFrames(90, (i) => ({ ms: i % every ? undefined : ms, gpu: 12 })).level === 'medium', `${ms} ms every ${every} frames`);
+      }
+    }
+    assert(watchFrames(60, (i, t) => ({ ms: t > 10 && t < 12 ? LATE : undefined, gpu: t > 10 && t < 12 ? 20 : 9 })).level === 'medium', '2 slow seconds');
+  });
+
+  await test('auto ignores frames late from building the city', () => {
+    // A piece every 1.5 s: 5 frames of building, each late, and 3 more after them.
+    const piece = (i) => i % 90 < 8;
+    assert(watchFrames(90, (i) => ({ ms: piece(i) ? LATE : undefined, build: i % 90 < 5 ? 3 : 0.2, gpu: piece(i) ? 25 : 9 })).level === 'medium', 'pieces all the time');
+    assert(watchFrames(90, (i, t) => ({ ms: t > 20 && t < 23 ? LATE : undefined, build: t > 20 && t < 23 ? 3 : 0 })).level === 'medium', 'one large piece');
+    assert(watchFrames(90, (i) => ({ ms: i % 8 ? undefined : LATE, build: i % 90 < 5 ? 3 : 0 })).level === 'low', 'late frames besides the pieces still count');
+    assert(watchFrames(90, () => ({ ms: 45, build: 3 })).level === 'low', 'slow all the time still counts');
+  });
+
+  await test('auto ignores a hidden window', () => {
+    // Hidden for 3 s, or drawn once a second, then a few late frames on the way back.
+    assert(watchFrames(200, (i) => ({ ms: i % 200 === 0 ? 3000 : i % 200 < 20 ? LATE : undefined })).level === 'medium', 'back again and again');
+    assert(watchFrames(200, () => ({ ms: 1000, gpu: 30 })).level === 'medium', 'drawn once a second');
+  });
+
+  await test('auto judges GPU time and late frames against a limit of 30', () => {
+    const at30 = { target: LATE, limitMs: LATE };
+    assert(watchFrames(60, () => ({ gpu: 26 }), at30).level === 'medium', '26 ms of 33 is fine');
+    assert(watchFrames(60, (i) => ({ ms: i % 20 ? undefined : 50, gpu: 32 }), at30).level === 'low', '32 ms with late frames is not');
+    assert(watchFrames(60, (i) => ({ ms: i % 20 ? undefined : 50, gpu: 26 }), at30).level === 'medium', 'some late frames, but the chip has time left');
+    assert(watchFrames(60, (i) => ({ ms: i % 6 ? undefined : 50 }), at30).level === 'low', 'every 6th late');
+    assert(watchFrames(60, (i) => ({ ms: i % 20 ? undefined : LATE, gpu: 26 })).level === 'low', 'the same without the limit');
+  });
+
+  await test('ultra suggests 30 fps once, only when slow, and never changes the level', () => {
+    const storage = memory();
+    const visit = (limit, work) => {
+      const settings = createSettings(createSave(storage));
+      let given = 0;
+      const advise = {
+        wanted: () => limit !== 30 && !settings.values.limitSuggested,
+        give() { given += 1; settings.set('limitSuggested', true); },
+      };
+      const { changes, level } = watch({ limit, start: 'ultra', enabled: false, advise }).play(60, work);
+      assert(changes === 0 && level === 'ultra');
+      return given;
+    };
+    assert(visit(60, 14) === 0, 'it holds 60');
+    assert(visit(30, 60) === 0, 'already at 30');
+    assert(visit(60, 25) === 1, 'slow for a minute: said once');
+    assert(visit(60, 25) === 0 && visit('screen', 25) === 0, 'not again on a later visit');
   });
 }

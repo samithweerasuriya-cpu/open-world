@@ -54,11 +54,31 @@ vec3 envColor(vec3 d) {
 `;
 
 /**
+ * MIRROR(x) says how much of envColor a surface shows. Only with MIRRORS defined, on ultra, does an
+ * opaque material leave 1 - x in alpha for render/last-pass.js: on the page itself, alpha would let the
+ * page show through. Whatever is drawn over it by normal blending then covers its share by the right amount.
+ */
+const MIRROR_GLSL = `
+#ifdef MIRRORS
+  float mirrorShare = 0.0;
+  #define MIRROR(x) mirrorShare = x;
+#else
+  #define MIRROR(x)
+#endif
+`;
+const MIRROR_ALPHA_GLSL = `
+#if defined(MIRRORS) && defined(OPAQUE)
+  gl_FragColor.a = 1.0 - clamp(mirrorShare, 0.0, 1.0);
+#endif
+`;
+
+/**
  * Extend a built-in material. Bodies run where noted, with vWorld and vWorldNormal ready.
  * @param {THREE.Material} material
  * @param {{ key: string, uniforms?: object, vertexHead?: string, vertexBody?: string,
  *   fragmentHead?: string, color?: string, normal?: string }} parts
- *   vertexBody: may move `transformed`. color: edits diffuseColor and totalEmissiveRadiance.
+ *   vertexBody: may move `transformed`. color: edits diffuseColor and totalEmissiveRadiance;
+ *     call MIRROR(share) where it adds envColor.
  *   normal: edits `normal` (view space).
  */
 export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBody = '', fragmentHead = '', color = '', normal = '' }) {
@@ -80,9 +100,10 @@ export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBo
           kitWorld = instanceMatrix * kitWorld;
         #endif
         vWorld = (modelMatrix * kitWorld).xyz;`);
-    shader.fragmentShader = varyings + SHARED_GLSL + fragmentHead + shader.fragmentShader
+    shader.fragmentShader = varyings + SHARED_GLSL + MIRROR_GLSL + fragmentHead + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ ${color} }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ ${normal} }`);
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ ${normal} }`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${MIRROR_ALPHA_GLSL}`);
   };
   return material;
 }

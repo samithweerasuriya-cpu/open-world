@@ -18,10 +18,7 @@ export function createAtmosphere(scene, plan) {
   scene.background = new THREE.Color();
   const ambient = new THREE.HemisphereLight();
   const light = new THREE.DirectionalLight();
-  const { reach, ahead, soft } = SHADOWS;
-  Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 330 });
-  light.shadow.normalBias = 0.1;
-  light.shadow.bias = -0.0008;
+  light.shadow.normalBias = SHADOWS.normalBias;
   scene.add(ambient, light, light.target);
   const dome = createDome(scene);
   createSea(scene, plan);
@@ -29,6 +26,8 @@ export function createAtmosphere(scene, plan) {
   const street = createStreetPicture();
   shared.uStreet.value = street.texture;
   let texel = 1;
+  let ahead = 0;
+  let sunDistance = 150;
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
@@ -57,17 +56,26 @@ export function createAtmosphere(scene, plan) {
       light.color.set(settings.sunColor);
       light.intensity = settings.sunIntensity;
     },
-    setQuality({ viewDistance, shadowMap }) {
+    setQuality({ viewDistance, shadow: area }) {
       scene.fog.near = viewDistance * 0.3;
       scene.fog.far = viewDistance * 0.98;
-      light.castShadow = shadowMap > 0;
-      if (shadowMap > 0) {
-        texel = (reach * 2) / shadowMap;
-        light.shadow.mapSize.set(shadowMap, shadowMap);
-        light.shadow.radius = soft / texel; // counted in map pixels
-        light.shadow.map?.dispose();
-        light.shadow.map = null;
-      }
+      light.castShadow = area !== null;
+      if (!area) return;
+      const { size, reach } = area;
+      const { shadow } = light;
+      const near = 1;
+      // A wider square lies deeper as the sun sees it: these fit the tallest towers at its edges.
+      const far = (330 * reach) / 56;
+      sunDistance = (150 * reach) / 56;
+      ahead = area.ahead;
+      texel = (reach * 2) / size;
+      Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near, far });
+      shadow.camera.updateProjectionMatrix();
+      shadow.bias = -SHADOWS.bias / (far - near); // counted in the map's depth
+      shadow.radius = SHADOWS.soft / texel; // counted in map pixels
+      shadow.mapSize.set(size, size);
+      shadow.map?.dispose();
+      shadow.map = null;
     },
     /** @param {THREE.Vector3} focus the player or their car @param {THREE.Camera} camera */
     update(dt, focus, camera) {
@@ -86,7 +94,7 @@ export function createAtmosphere(scene, plan) {
       const along = target.position.dot(up);
       target.position.addScaledVector(right, Math.round(across / texel) * texel - across);
       target.position.addScaledVector(up, Math.round(along / texel) * texel - along);
-      light.position.copy(target.position).addScaledVector(sun, 150);
+      light.position.copy(target.position).addScaledVector(sun, sunDistance);
     },
   };
   api.set({});

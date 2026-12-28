@@ -20,6 +20,77 @@ function toTexture(canvas, { srgb = true, repeat = false } = {}) {
   return texture;
 }
 
+/** Leaves and grass start where the picture's alpha passes this. */
+export const LEAF_EDGE = 0.45;
+
+const toLinear = Float32Array.from({ length: 256 }, (_, v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+const toSrgb = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/**
+ * For cut-out pictures. Ordinary smaller copies average the gaps in, so far leaves fall below the
+ * alpha test and trees grow thin. Here each half of the picture (crown, grass) keeps the share of
+ * its area that passes the test, and gaps lend no colour.
+ */
+function toCutoutTexture(canvas, alphaTest) {
+  let { width, height } = canvas;
+  const source = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  let texels = new Float32Array(width * height * 4); // light times alpha, alpha; bottom row first
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 4;
+      const to = ((height - 1 - y) * width + x) * 4;
+      const alpha = source[from + 3] / 255;
+      for (let c = 0; c < 3; c++) texels[to + c] = toLinear[source[from + c]] * alpha;
+      texels[to + 3] = alpha;
+    }
+  }
+  const alphas = (half) => {
+    const list = [];
+    for (let i = 0; i < width * height; i++) if ((i % width >= width / 2) === (half === 1)) list.push(texels[i * 4 + 3]);
+    return list.sort((a, b) => b - a);
+  };
+  const share = [0, 1].map((half) => alphas(half).filter((a) => a > alphaTest).length / ((width * height) / 2));
+  const mipmaps = [];
+  for (;;) {
+    const scale = [1, 1];
+    if (mipmaps.length && width > 1) {
+      for (const half of [0, 1]) {
+        const list = alphas(half);
+        const kept = Math.max(1, Math.round(share[half] * list.length));
+        const edge = (list[kept - 1] + (list[kept] ?? 0)) / 2; // this many texels must pass
+        scale[half] = edge > 0 ? alphaTest / edge : 1;
+      }
+    }
+    const data = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const alpha = texels[i * 4 + 3];
+      for (let c = 0; c < 3; c++) data[i * 4 + c] = alpha > 0 ? toSrgb(Math.min(1, texels[i * 4 + c] / alpha)) : 0;
+      data[i * 4 + 3] = Math.min(255, 255 * alpha * scale[i % width >= width / 2 ? 1 : 0]);
+    }
+    mipmaps.push({ data, width, height });
+    if (width === 1 && height === 1) break;
+    const [w, h] = [Math.max(1, width >> 1), Math.max(1, height >> 1)];
+    const smaller = new Float32Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        for (let k = 0; k < 4; k++) {
+          const from = Math.min(height - 1, y * 2 + (k >> 1)) * width + Math.min(width - 1, x * 2 + (k & 1));
+          for (let c = 0; c < 4; c++) smaller[(y * w + x) * 4 + c] += texels[from * 4 + c] / 4;
+        }
+      }
+    }
+    [texels, width, height] = [smaller, w, h];
+  }
+  const texture = new THREE.DataTexture(mipmaps[0].data, canvas.width, canvas.height);
+  texture.mipmaps = mipmaps;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Draw text squeezed to fit a width. */
 function fitText(g, text, x, y, width, size, style = 'bold') {
   g.font = `${style} ${size}px ${FONT}`;
@@ -637,7 +708,7 @@ export function createDecalAtlas() {
 }
 
 /** Left half: a leaf cluster with a solid corner for bark. Right half: grass blades. */
-export function createFoliageTexture() {
+export function createFoliageTexture(alphaTest = LEAF_EDGE) {
   const [canvas, g] = canvasOf(512, 256);
   const rng = createRng('texture', 'foliage');
   for (let i = 0; i < 95; i++) {
@@ -669,7 +740,7 @@ export function createFoliageTexture() {
     g.quadraticCurveTo(x + 4, (256 + top) / 2, x + 5, 256);
     g.fill();
   }
-  return toTexture(canvas);
+  return toCutoutTexture(canvas, alphaTest);
 }
 
 /** Sixteen number plates, 4 by 4. */

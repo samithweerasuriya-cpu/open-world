@@ -25,6 +25,16 @@ happens when you hit a traffic light.
 | ![An off-road car beside stacked shipping containers and a tall brick chimney](docs/media/containers.jpg) | ![The city from above: brick blocks around a cluster of towers, with the sea behind](docs/media/city.jpg) |
 | **Leave the road.** Scrub, containers and an old factory. | **The whole city is open** from the start. |
 
+## New in 0.1.2
+
+- **Ultra**, a fourth graphics setting: reflections of what is really in the street, contact shadows and shadows that
+  reach further. It starts at 60 fps. Choosing it reloads the page.
+- **A frame limit** in the menu: the screen's own rate, 60 or 30 fps.
+- **Calmer distance:** walls, boards and leaves far away shimmer much less while you move.
+- **Smoother edges on low**, and a sharper picture on medium when the screen is scaled, as on many laptops.
+- **No freeze at the start.** The game does that work while the loading bar shows.
+- **Automatic graphics** notice sooner that the game runs slowly.
+
 ## New in 0.1.1
 
 | | |
@@ -65,8 +75,8 @@ The controls, cars, race and city layout are the same as in 0.1.
 
 ## Coming next
 
-A new top graphics setting for fast computers, better surfaces, more natural people and movement, then day and night, weather, traffic and
-pedestrians.
+First sounds, better menus, better surfaces, more natural people and movement, then day and night, weather,
+traffic and pedestrians.
 
 ## How it is made
 

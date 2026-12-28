@@ -84,15 +84,16 @@ button.primary, button[aria-pressed="true"] { background: #d8a24a; border-color:
 .panel h1 { margin: 0 0 2px; font-size: 30px; }
 .panel h2 { margin: 18px 0 8px; font-size: 16px; color: #c9ccce; }
 .panel p { margin: 0 0 14px; color: #d8a24a; }
-.actions, .actions span, #quality-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions, .actions span, .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .setting { display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 10px; margin: 8px 0; }
-#quality-choices { gap: 6px; }
-#quality-choices button { padding: 4px 10px; }
-#quality-note { margin-left: 160px; color: #c9ccce; font-size: 14px; }
+.choices { gap: 4px; }
+.choices button { padding: 4px 7px; }
+.setting-note { margin-left: 160px; color: #c9ccce; font-size: 14px; }
 #loading { height: 6px; }
 #loading-bar { transform: scaleX(0); transition: transform .2s linear; }
 .panel .hint, #save-note, #save-question, #version { margin: 0 0 8px; color: #c9ccce; font-size: 14px; }
 #save-confirm { margin-top: 12px; }
+#reload-question { margin: 8px 0; }
 #save-note { margin: 8px 0 0; }
 #version { margin: 18px 0 0; font-size: 13px; }
 .panel .message { color: #fff; }

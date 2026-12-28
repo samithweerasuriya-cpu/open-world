@@ -7,8 +7,11 @@ import { AUTO_QUALITY, CAMERA, QUALITY } from './config.js';
 import { createAutoQuality } from './core/auto-quality.js';
 import { createEntityStore } from './core/entities.js';
 import { createEventBus } from './core/events.js';
+import { createFrameLimit } from './core/frame-limit.js';
 import { createLoop } from './core/loop.js';
 import { createPhysics } from './core/physics.js';
+import { pixelRatioFor } from './core/pixel-ratio.js';
+import { levelOf, withParam } from './core/reload.js';
 import { createBenchmark, readProgress } from './debug/benchmark.js';
 import { createCrowdLoad } from './debug/crowd-load.js';
 import { createProfiler } from './debug/profiler.js';
@@ -16,8 +19,9 @@ import { createInput } from './input/input.js';
 import { createPlayerSystem } from './player/player.js';
 import { createSafetySystem } from './player/safety.js';
 import { createVitalsSystem } from './player/vitals.js';
+import { createLastPass } from './render/last-pass.js';
 import { createSave } from './save/save.js';
-import { createSettings, QUALITY_CHOICES } from './save/settings.js';
+import { createSettings, FRAME_LIMITS, QUALITY_CHOICES } from './save/settings.js';
 import { createBuildProgress } from './core/build-progress.js';
 import { createCityMap } from './ui/city-map.js';
 import { createHud } from './ui/hud.js';
@@ -38,6 +42,8 @@ import { installToneCurve } from './world/tone-curve.js';
 import { createWorldSystem } from './world/world.js';
 
 const params = new URLSearchParams(location.search);
+/** F2 leaves out levels that need a reload. */
+const QUICK_CHOICES = QUALITY_CHOICES.filter((name) => !QUALITY[name]?.lastPass);
 const overlay = document.getElementById('overlay');
 const status = document.getElementById('overlay-status');
 
@@ -113,14 +119,16 @@ async function createGame(physics, progress) {
   const level = params.has('bench') ? readProgress().results.length : 0;
   // A level in the address wins for this visit and is not saved.
   const asked = requested?.split(',')[level];
-  const mode = QUALITY_CHOICES.includes(asked) ? asked : params.has('bench') ? AUTO_QUALITY.start : settings.values.quality;
+  const mode = asked === 'auto' || Object.hasOwn(QUALITY, asked) ? asked : params.has('bench') ? AUTO_QUALITY.start : settings.values.quality;
+  // So does a frame limit. A benchmark must not depend on what the player once picked.
+  let askedLimit = FRAME_LIMITS.find((limit) => String(limit) === params.get('limit'));
   const fixedSize = params.get('size')?.split('x').map(Number);
   await progress.reach(0.02);
   const ctx = {
     canvas, save, settings, physics, showPanel,
     /** What the player chose, and the level drawn now. They differ only on auto. */
     qualityMode: mode,
-    qualityName: mode === 'auto' ? AUTO_QUALITY.start : mode,
+    qualityName: levelOf(mode),
     handling: HANDLING,
     events: createEventBus(),
     entities: createEntityStore(),
@@ -132,7 +140,7 @@ async function createGame(physics, progress) {
     focus: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), renderPosition: new THREE.Vector3() },
   };
   const renderer = new THREE.WebGLRenderer({
-    canvas, antialias: QUALITY[ctx.qualityName].antialias, powerPreference: 'high-performance',
+    canvas, antialias: !QUALITY[ctx.qualityName].lastPass, powerPreference: 'high-performance',
   });
   renderer.shadowMap.type = THREE.PCFShadowMap;
   installToneCurve(renderer);
@@ -186,46 +194,103 @@ async function createGame(physics, progress) {
   const resize = () => {
     const quality = QUALITY[ctx.qualityName];
     const [width, height] = fixedSize ?? [window.innerWidth, window.innerHeight];
-    // Low renders below native size on purpose; the others cap high-density screens.
-    renderer.setPixelRatio(fixedSize ? 1 : quality.pixelRatio < 1 ? quality.pixelRatio : Math.min(window.devicePixelRatio, quality.pixelRatio));
+    renderer.setPixelRatio(fixedSize ? 1 : pixelRatioFor(quality, width, height, window.devicePixelRatio));
     renderer.setSize(width, height, false);
     ctx.camera.aspect = width / height;
     ctx.camera.updateProjectionMatrix();
+    ctx.lastPass?.resize();
   };
-  ctx.setQuality = (name) => {
-    ctx.qualityName = name;
-    renderer.shadowMap.enabled = QUALITY[name].shadowMap > 0;
-    ctx.world.setQuality(QUALITY[name]);
-    ctx.vehicles.visuals.setReach(QUALITY[name].cars, QUALITY[name].viewDistance);
-    ctx.vehicles.visuals.setDetail(QUALITY[name].shaderDetail);
-    ctx.scene.traverse((o) => {
-      if (o.material) o.material.needsUpdate = true;
-    });
-    resize();
+  /** Everything on screen is drawn through this, tests and pictures too. */
+  ctx.draw = () => {
+    if (ctx.lastPass) ctx.lastPass.render();
+    else renderer.render(ctx.scene, ctx.camera);
   };
-  window.addEventListener('resize', resize);
-  ctx.setQuality(ctx.qualityName);
-
   const auto = createAutoQuality({
     level: () => ctx.qualityName,
     lower(name) {
       ctx.setQuality(name);
       ctx.hud.toast(`Running slowly, so graphics are now ${name}. Change it in the menu.`);
     },
+    target: () => ctx.frameLimit.target,
+    advise: {
+      wanted: () => Boolean(QUALITY[ctx.qualityName].lastPass) && ctx.frameLimit.limit !== 30
+        && !settings.values.limitSuggested && !params.has('bench'),
+      give() {
+        settings.set('limitSuggested', true);
+        ctx.hud.toast('Ultra does not hold 60 fps here. A frame limit of 30 in the menu runs more evenly.', AUTO_QUALITY.notice);
+      },
+    },
   });
+  ctx.frameLimit = createFrameLimit();
+  const updateLimit = () => {
+    const chosen = params.has('bench') ? null : settings.values.frameLimit;
+    const ofLevel = QUALITY[ctx.qualityName].frameLimit;
+    const limit = askedLimit ?? chosen ?? ofLevel ?? 'screen';
+    ctx.limitFrom = askedLimit ? 'address' : chosen ? 'player' : ofLevel ? 'level' : null;
+    if (limit !== ctx.frameLimit.limit) auto.reset();
+    ctx.frameLimit.limit = limit;
+  };
+  ctx.setQuality = (name) => {
+    ctx.qualityName = name;
+    if (QUALITY[name].lastPass) ctx.lastPass ??= createLastPass(renderer, ctx.scene, ctx.camera);
+    else {
+      ctx.lastPass?.dispose();
+      ctx.lastPass = null;
+    }
+    renderer.shadowMap.enabled = QUALITY[name].shadow !== null;
+    ctx.world.setQuality(QUALITY[name]);
+    ctx.vehicles.visuals.setReach(QUALITY[name].cars, QUALITY[name].viewDistance, QUALITY[name].shadow?.cars);
+    ctx.vehicles.visuals.setDetail(QUALITY[name].shaderDetail, QUALITY[name].lastPass);
+    ctx.scene.traverse((o) => {
+      if (o.material) o.material.needsUpdate = true;
+    });
+    resize();
+    updateLimit();
+  };
+  window.addEventListener('resize', resize);
+  ctx.setQuality(ctx.qualityName);
+
   auto.enabled = mode === 'auto';
   ctx.autoQuality = auto;
-  /** The player's choice. Only 'auto' lets the game change the level by itself. */
+  /**
+   * Keeps what the player picked. The address would win over the save on the next load, so it loses its
+   * value for this; if the browser stores nothing, the address keeps the choice instead.
+   */
+  const remember = (key, param, value) => {
+    if (params.has('bench')) return;
+    const stored = settings.set(key, value);
+    const search = withParam(location.search, param, stored ? null : String(value));
+    history.replaceState(history.state, '', `${location.pathname}${search}${location.hash}`);
+  };
+  /**
+   * The player's choice. Only 'auto' lets the game change the level by itself.
+   * To or from ultra it takes `reloadWith`.
+   */
   ctx.chooseQuality = (name) => {
+    ctx.menu.closeQuestion();
     ctx.qualityMode = name;
-    settings.set('quality', name);
+    remember('quality', 'quality', name);
     auto.enabled = name === 'auto';
     auto.reset();
-    ctx.setQuality(name === 'auto' ? AUTO_QUALITY.start : name);
+    ctx.setQuality(levelOf(name));
+    ctx.menu.refresh();
+  };
+  ctx.reloadWith = (name) => {
+    remember('quality', 'quality', name);
+    location.reload();
+  };
+  ctx.chooseLimit = (limit) => {
+    askedLimit = null;
+    remember('frameLimit', 'limit', limit);
+    updateLimit();
     ctx.menu.refresh();
   };
   ctx.input.onPress('cycle_quality', () => {
-    const next = QUALITY_CHOICES[(QUALITY_CHOICES.indexOf(ctx.qualityMode) + 1) % QUALITY_CHOICES.length];
+    if (!QUICK_CHOICES.includes(ctx.qualityMode)) {
+      ctx.hud.toast('Leaving ultra needs a reload. Change graphics in the menu (Esc).');
+      return;
+    }
+    const next = QUICK_CHOICES[(QUICK_CHOICES.indexOf(ctx.qualityMode) + 1) % QUICK_CHOICES.length];
     ctx.chooseQuality(next);
     ctx.hud.toast(`Graphics: ${next}`);
   });
@@ -265,18 +330,18 @@ async function createGame(physics, progress) {
     markers.update(dt);
     ctx.profiler.beginGpu();
     const drawing = performance.now();
-    renderer.render(ctx.scene, ctx.camera);
+    ctx.draw();
     ctx.profiler.mark('draw', drawing);
     ctx.profiler.endGpu();
     ctx.hud.update(rawDt);
     minimap.update(dt);
     if (!ctx.loop.paused) {
       for (const panel of panels) panel.update(dt);
-      auto.update(rawDt);
+      auto.update(rawDt, ctx.profiler.takeGpu(), ctx.profiler.buildMs);
     }
     benchmark?.update(rawDt);
   };
-  ctx.loop = createLoop({ fixed: ctx.fixedStep, render: ctx.renderFrame, profiler: ctx.profiler });
+  ctx.loop = createLoop({ fixed: ctx.fixedStep, render: ctx.renderFrame, due: ctx.frameLimit.due, profiler: ctx.profiler });
   ctx.resume = () => {
     overlay.hidden = true;
     ctx.cityMap.hide();
@@ -311,9 +376,26 @@ async function createGame(physics, progress) {
   updateFocus();
   for (const done of ctx.world.preloadSteps(ctx.focus.position.x, ctx.focus.position.z)) await progress.reach(0.3 + done * 0.6);
   physics.world.step(); // builds the query structures before the first ray cast
-  renderer.compile(ctx.scene, ctx.camera); // now, not when something first comes into view
+  await progress.reach(0.9);
+  await warmUp(ctx, progress);
   ctx.loop.start();
   return ctx;
+}
+
+/**
+ * Everything the first frames would otherwise wait for: all shaders of this level, then the first
+ * view's textures, meshes and shadows. The second frame is not like the first: more things show in it.
+ */
+async function warmUp(ctx, progress) {
+  const { renderer } = ctx;
+  await (ctx.lastPass ? ctx.lastPass.compile() : renderer.compileAsync(ctx.scene, ctx.camera));
+  for (const done of [0.94, 0.98]) {
+    await progress.reach(done);
+    ctx.renderFrame(0, 1, 0);
+  }
+  // Reading a pixel waits until the graphics chip has finished all of it.
+  const gl = renderer.getContext();
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
 }
 
 boot().catch((error) => {

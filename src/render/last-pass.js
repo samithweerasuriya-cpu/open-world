@@ -1,0 +1,295 @@
+/**
+ * Ultra's own passes: contact shade, screen reflections and bloom. The game draws into a picture instead of onto
+ * the page, with the tone curve and haze already in it, exactly as on the other levels. The passes
+ * take the curve off, work on plain light and put it back, so without effects nothing changes.
+ * Edges are smoothed by several samples a pixel in that picture, as the page does on medium and high.
+ */
+import * as THREE from 'three';
+import { FullScreenQuad } from '../../lib/three-addons/postprocessing/Pass.js';
+import { UnrealBloomPass } from '../../lib/three-addons/postprocessing/UnrealBloomPass.js';
+import { ULTRA } from '../config.js';
+import { shared, SHARED_GLSL } from '../world/shader-kit.js';
+import { CURVE_GLSL, PLAIN_LIGHT_GLSL } from '../world/tone-curve.js';
+
+const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+const VIEW_POSITION = `
+  varying vec2 vUv;
+  uniform sampler2D tDepth;
+  uniform mat4 projection, projectionInverse;
+  uniform vec2 texel;
+  vec3 viewAt(vec2 uv) {
+    vec4 p = projectionInverse * vec4(vec3(uv, textureLod(tDepth, uv, 0.0).r) * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+  }
+  // From the flatter neighbour on each axis, so edges do not smear.
+  vec3 normalAt(vec2 uv, vec3 p) {
+    vec3 r = viewAt(uv + vec2(texel.x, 0.0)) - p, l = p - viewAt(uv - vec2(texel.x, 0.0));
+    vec3 u = viewAt(uv + vec2(0.0, texel.y)) - p, d = p - viewAt(uv - vec2(0.0, texel.y));
+    return normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+  }`;
+
+const SHADE = `${VIEW_POSITION}
+  void main() {
+    vec3 p = viewAt(vUv);
+    // Gone before the haze starts, or haze itself would darken.
+    float shown = 1.0 - smoothstep(FAR * 0.5, FAR, -p.z);
+    if (shown <= 0.0) { gl_FragColor = vec4(1.0); return; }
+    vec3 n = normalAt(vUv, p);
+    float spin = 6.2831 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec2 reach = RADIUS * 0.5 * vec2(projection[0][0], projection[1][1]) / -p.z;
+    float sum = 0.0;
+    for (int i = 0; i < SAMPLES; i++) {
+      float a = spin + float(i) * 2.399963, r = sqrt((float(i) + 0.5) / float(SAMPLES));
+      vec3 v = viewAt(vUv + vec2(cos(a), sin(a)) * r * reach) - p;
+      float far = dot(v, v);
+      sum += max(0.0, dot(v, n) / sqrt(far + 1e-4) - 0.08) * max(0.0, 1.0 - far / (RADIUS * RADIUS));
+    }
+    gl_FragColor = vec4(mix(1.0, max(0.0, 1.0 - 2.0 * sum / float(SAMPLES)), shown));
+  }`;
+
+const BLUR = `${VIEW_POSITION}
+  uniform sampler2D tShade;
+  uniform vec2 across;
+  void main() {
+    float z = viewAt(vUv).z, sum = 0.0, total = 0.0;
+    for (int i = -2; i <= 2; i++) {
+      vec2 uv = vUv + across * float(i);
+      float w = exp(-0.5 * float(i * i)) * exp(-4.0 * abs(viewAt(uv).z - z));
+      sum += texture2D(tShade, uv).r * w;
+      total += w;
+    }
+    gl_FragColor = vec4(sum / total);
+  }`;
+
+const PLAIN_SCENE = `
+  uniform sampler2D tScene;
+  ${CURVE_GLSL}
+  ${PLAIN_LIGHT_GLSL}
+  vec3 sceneLight(vec2 uv) { return plainLight(sRGBTransferEOTF(vec4(textureLod(tScene, uv, 0.0).rgb, 1.0)).rgb); }`;
+
+/**
+ * Surfaces already show the street picture, and alpha holds 1 minus the share of it they show. Where a
+ * ray meets something on screen, this gives the difference to what they show; a miss gives none.
+ * Alpha here is the distance it was worked out for, or -1 where nothing mirrors.
+ */
+const MIRROR = `${VIEW_POSITION}
+  ${SHARED_GLSL}
+  ${PLAIN_SCENE}
+  uniform mat4 cameraWorld;
+  uniform vec2 haze;
+  vec3 toScreen(vec3 p) {
+    vec4 c = projection * vec4(p, 1.0);
+    return c.xyz / c.w * 0.5 + 0.5;
+  }
+  void main() {
+    // The middle of a full pixel. This one's own middle lies between four, and which is read would vary.
+    vec2 here = (floor(vUv / texel - 0.5) + 0.5) * texel;
+    if (texture2D(tScene, here).a > 0.996 || texture2D(tDepth, here).r >= 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, -1.0); return; }
+    vec3 p = viewAt(here);
+    gl_FragColor = vec4(0.0, 0.0, 0.0, -p.z);
+    // Haze lies over the surface, so it hides the change as well.
+    float clear = 1.0 - smoothstep(haze.x, haze.y, -p.z);
+    if (clear <= 0.0) return;
+    vec3 n = normalAt(here, p), eye = normalize(p), ray = reflect(eye, n);
+    // Start past what one pixel of depth covers, or a far road seen at a flat angle hits itself.
+    float start = 0.05 + 4.0 * -p.z * texel.y / projection[1][1] / max(0.01, dot(-eye, n));
+    float before = start, found = -1.0;
+    bool front = true; // the ray is nearer than the picture
+    for (int i = 1; i <= STEPS; i++) {
+      float s = float(i) / float(STEPS), t = start + REACH * s * s;
+      vec3 q = p + ray * t, at = toScreen(q);
+      if (q.z > -0.12 || any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) break;
+      bool behind = viewAt(at.xy).z > q.z;
+      if (behind && front) {
+        float near = before, far = t;
+        for (int k = 0; k < 6; k++) {
+          float mid = (near + far) * 0.5;
+          vec3 m = p + ray * mid;
+          if (viewAt(toScreen(m).xy).z > m.z) far = mid; else near = mid;
+        }
+        // Either the surface itself, or the edge of something the ray only passes behind.
+        vec3 m = p + ray * far;
+        if (viewAt(toScreen(m).xy).z - m.z < 0.1 + 0.01 * -m.z + (t - before) * 0.1) { found = far; break; }
+      }
+      front = !behind;
+      before = t;
+    }
+    if (found < 0.0) return;
+    vec2 uv = toScreen(p + ray * found).xy;
+    if (texture2D(tDepth, uv).r >= 1.0) return;
+    vec2 edge = smoothstep(0.0, EDGE, uv) * smoothstep(0.0, EDGE, 1.0 - uv);
+    // A ray that comes back toward the camera may meet a side of things the picture does not have.
+    float facing = max(smoothstep(0.1, -0.05, dot(ray, normalAt(uv, viewAt(uv)))), smoothstep(0.0, 0.2, -ray.z));
+    float cover = edge.x * edge.y * facing * (1.0 - smoothstep(0.6, 1.0, found / REACH)) * clear;
+    vec3 shown = envColor((cameraWorld * vec4(ray, 0.0)).xyz) * uDaylight;
+    // See-through things blend after the curve, so a dark one (a car's shadow) takes more light than
+    // alpha says. Never remove more than the pixel has, or shadows on wet road turn black.
+    vec3 has = sceneLight(here) / max(shown * (1.0 - texture2D(tScene, here).a) * clear, 1e-5);
+    cover *= min(1.0, min(has.r, min(has.g, has.b)));
+    gl_FragColor.rgb = (sceneLight(uv) - shown) * cover;
+  }`;
+
+const JOIN = `
+  varying vec2 vUv;
+  uniform sampler2D tShade, tMirror, tDepth;
+  uniform float shade, mirror;
+  uniform vec2 mirrorSize;
+  uniform mat4 projection;
+  ${PLAIN_SCENE}
+  /** From the small picture, but only from pixels as far away as this one, so edges stay clean. */
+  vec3 mirrorAt(vec2 uv) {
+    float z = projection[3][2] / (texture2D(tDepth, uv).r * 2.0 - 1.0 + projection[2][2]);
+    vec2 at = uv * mirrorSize, middle = floor(at) + 0.5;
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 9; i++) {
+      vec2 spot = middle + vec2(i % 3 - 1, i / 3 - 1), off = spot - at;
+      vec4 seen = textureLod(tMirror, spot / mirrorSize, 0.0);
+      sum += vec4(seen.rgb, 1.0) * step(0.0, seen.a) * exp(-1.2 * dot(off, off)) / (0.02 + abs(seen.a - z) / z);
+    }
+    return sum.a > 0.0 ? sum.rgb / sum.a : vec3(0.0);
+  }
+  void main() {
+    vec3 light = sceneLight(vUv);
+    float share = (1.0 - texture2D(tScene, vUv).a) * mirror;
+    if (share > 0.002) light = max(light + mirrorAt(vUv) * share, 0.0);
+    light *= mix(1.0, texture2D(tShade, vUv).r, shade);
+    #ifdef LAST
+      gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(light), 1.0));
+    #else
+      gl_FragColor = vec4(light, 1.0);
+    #endif
+  }`;
+
+const FINISH = `
+  varying vec2 vUv;
+  uniform sampler2D tJoined;
+  ${CURVE_GLSL}
+  void main() {
+    gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(texture2D(tJoined, vUv).rgb), 1.0));
+  }`;
+
+/** @param {THREE.WebGLRenderer} renderer @param {THREE.Scene} scene @param {THREE.PerspectiveCamera} camera */
+export function createLastPass(renderer, scene, camera) {
+  const quads = [];
+  const targets = [];
+  const quad = (fragmentShader, uniforms, defines = {}) => {
+    const made = new FullScreenQuad(new THREE.ShaderMaterial({
+      vertexShader: VERTEX, fragmentShader, defines, depthTest: false, depthWrite: false, toneMapped: false, uniforms,
+    }));
+    quads.push(made);
+    return made;
+  };
+  const target = (options) => {
+    const made = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...options });
+    targets.push(made);
+    return made;
+  };
+
+  const { shade: contact, mirror, bloom } = ULTRA;
+  const picture = target({ type: THREE.UnsignedByteType, samples: ULTRA.samples, depthBuffer: true, depthTexture: new THREE.DepthTexture(1, 1), colorSpace: THREE.SRGBColorSpace });
+  // Three.js then ends materials as it does for the page: curve, sRGB, haze and see-through things alike.
+  picture.isXRRenderTarget = true;
+  // Materials write sRGB themselves; a texture of type sRGB would do it a second time. Eight bits, as the
+  // page has, because the picture ends in the curve; 16 cost 0.9 ms more and looked the same.
+  picture.texture.internalFormat = 'RGBA8';
+  const small = { type: THREE.UnsignedByteType, format: THREE.RedFormat };
+  const shadeA = target(small);
+  const shadeB = target(small);
+  const mirrored = target({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+  // Off: not even its pictures are made, and the join writes to the page.
+  const glow = bloom.on ? new UnrealBloomPass(new THREE.Vector2(1, 1), bloom.strength, bloom.radius, bloom.threshold) : null;
+  const joined = glow && target();
+
+  const view = {
+    tDepth: { value: picture.depthTexture }, texel: { value: new THREE.Vector2() },
+    projection: { value: camera.projectionMatrix }, projectionInverse: { value: camera.projectionMatrixInverse },
+  };
+  const makeShade = quad(SHADE, view, { RADIUS: contact.radius.toFixed(2), SAMPLES: contact.samples, FAR: contact.far.toFixed(1) });
+  const blurAcross = quad(BLUR, { ...view, tShade: { value: shadeA.texture }, across: { value: new THREE.Vector2() } });
+  const blurDown = quad(BLUR, { ...view, tShade: { value: shadeB.texture }, across: { value: new THREE.Vector2() } });
+  const tScene = { value: picture.texture };
+  const makeMirror = quad(MIRROR, { ...shared, ...view, tScene, cameraWorld: { value: camera.matrixWorld }, haze: { value: new THREE.Vector2() } }, {
+    DETAIL: 2, REACH: mirror.reach.toFixed(1), STEPS: mirror.steps, EDGE: mirror.edge.toFixed(3),
+  });
+  const join = quad(JOIN, {
+    ...view, tScene, tShade: { value: shadeA.texture }, tMirror: { value: mirrored.texture }, mirrorSize: { value: new THREE.Vector2() },
+    shade: { value: 1 }, mirror: { value: 1 }, uGrade: shared.uGrade,
+  }, glow ? {} : { LAST: '' });
+  const finish = glow && quad(FINISH, { tJoined: { value: joined.texture }, uGrade: shared.uGrade });
+
+  const size = new THREE.Vector2();
+  const to = (where, q) => {
+    renderer.setRenderTarget(where);
+    q.render(renderer);
+  };
+
+  return {
+    /** Switch one off to compare. */
+    effects: { shade: true, mirror: true, bloom: Boolean(glow) },
+    resize() {
+      const { x, y } = renderer.getDrawingBufferSize(size);
+      const half = [Math.max(1, Math.round(x * contact.scale)), Math.max(1, Math.round(y * contact.scale))];
+      picture.setSize(x, y);
+      joined?.setSize(x, y);
+      for (const t of [shadeA, shadeB]) t.setSize(...half);
+      mirrored.setSize(Math.max(1, Math.round(x * mirror.scale)), Math.max(1, Math.round(y * mirror.scale)));
+      join.material.uniforms.mirrorSize.value.set(mirrored.width, mirrored.height);
+      view.texel.value.set(1 / x, 1 / y);
+      blurAcross.material.uniforms.across.value.set(1 / half[0], 0);
+      blurDown.material.uniforms.across.value.set(0, 1 / half[1]);
+      glow?.setSize(x, y);
+    },
+    /** Compiles the shaders of the scene and of every pass, without holding up the page. */
+    async compile() {
+      // Without normals, as FullScreenQuad: with them it would be another shader.
+      const plain = new THREE.PlaneGeometry(2, 2).deleteAttribute('normal');
+      const jobs = [];
+      // A shader depends on where it draws to.
+      const make = (where, what) => {
+        renderer.setRenderTarget(where);
+        jobs.push(renderer.compileAsync(what, camera));
+      };
+      make(picture, scene);
+      const passes = [[shadeA, makeShade], [shadeB, blurAcross], [shadeA, blurDown], [mirrored, makeMirror], [joined, join]];
+      if (finish) passes.push([null, finish]);
+      for (const [where, q] of passes) make(where, new THREE.Mesh(plain, q.material));
+      renderer.setRenderTarget(null);
+      await Promise.all(jobs);
+    },
+    render() {
+      const { info } = renderer;
+      info.autoReset = false; // count every pass of this frame together
+      info.reset();
+      renderer.setRenderTarget(picture);
+      renderer.render(scene, camera);
+      if (this.effects.shade) {
+        to(shadeA, makeShade);
+        to(shadeB, blurAcross);
+        to(shadeA, blurDown);
+      }
+      if (this.effects.mirror) {
+        makeMirror.material.uniforms.haze.value.set(scene.fog.near, scene.fog.far);
+        to(mirrored, makeMirror);
+      }
+      join.material.uniforms.mirror.value = this.effects.mirror ? 1 : 0;
+      join.material.uniforms.shade.value = this.effects.shade ? 1 : 0;
+      to(joined, join);
+      if (glow) {
+        if (this.effects.bloom) glow.render(renderer, null, joined);
+        to(null, finish);
+      }
+      renderer.setRenderTarget(null);
+      info.autoReset = true;
+    },
+    dispose() {
+      for (const t of targets) t.dispose();
+      picture.depthTexture.dispose();
+      for (const q of quads) {
+        q.material.dispose();
+        q.dispose();
+      }
+      glow?.dispose();
+    },
+  };
+}

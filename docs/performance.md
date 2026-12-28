@@ -195,10 +195,119 @@ Plugged in, 1920x1080, `load=1`, 20 seconds a run, versions in turn. "Main" is c
   accepted for v0.1.1.
 - It came with the street reflections: with only the tone curve, clouds and softer shadow edge, high was no
   slower than main (10.33 and 10.14 ms against 10.29 ms, four runs each). The cause itself is not tested. It
-  may be the paint of the 30 moving cars, which `tests/gpu-cost.js` does not have.
+  may be the paint of the 30 moving cars, which `tests/gpu-cost.js` does not have. (It is not: next section.)
 - `tests/gpu-cost.js` on medium, worst view, five page loads each: 5.04 ms on main, 5.02 ms new.
 - A third session was disturbed: other work on the laptop raised CPU p95 from 6 to 17 ms on every version.
   Its figures are left out.
+
+### All four levels, round L2
+
+`python tools/bench.py`, plugged in, 1920x1080, 20 seconds a run, commit 20ab75f, bloom off on ultra. Every
+run held 60 fps. GPU p95 / CPU p95 in ms; with load the median of three runs, GPU range in brackets:
+
+| Level | No load | `load=1` | Fast route |
+|---|---|---|---|
+| low | 5.8 / 3.2 | 5.8 (5.8-5.8) / 3.8 | 6.3 / 2.9 |
+| medium | 8.7 / 2.9 | 9.3 (9.2-9.8) / 4.5 | 9.0 / 3.6 |
+| high | 9.7 / 3.1 | 10.6 (10.3-10.7) / 4.3 | 9.9 / 3.7 |
+| ultra | 14.5 / 3.1 | 14.5 (14.1-14.5) / 4.5 | 14.1 / 3.6 |
+
+- Every limit is met but one: a single 50 ms frame on low without load, in the first run (see below).
+- High passes its GPU limit here. It missed it with 12.1 ms in an earlier session, on older code; speeds differ
+  between sessions, so this does not show that the code got faster.
+- In a maximised window on the same screen (1920x912, 125% scaling), `load=1`: high 9.4 ms, ultra 14.1 ms.
+- Ultra holds 60 fps with load, but a frame at 60 has only 16.7 ms: about 2 ms are left. Its slowest single
+  GPU reading was 20.3 ms, without a late frame.
+
+**The single slow frame.** 50 to 67 ms, right after the warm-up, only ever on the first page after Chrome
+starts, whatever the level: three of three batches, and none of the 33 later runs. Tried headless: a new
+Chrome that opened the game at once was slow both times, one that waited 15 seconds on an empty page was not,
+though its profile was just as new. So it most likely comes from Chrome's own start, not from the game.
+The laptop went on battery during the second of these two rounds. `tools/bench.py` now waits first.
+
+**Car paint does not cost the 0.5 ms.** High, `load=1`, cars with the street picture against cars with the
+old calculated sky, five runs each in turn: GPU p95 10.58 against 10.54 ms, average 8.46 against 8.64 ms.
+The cause of the 0.5 ms is still not known.
+
+### Shimmer in the distance
+
+`tests/shimmer.js`, 1920x1080 (low 1536x864), 2026-12-28: how much a distant pixel's error changes per 13 cm of
+walking, in levels of 0 to 255, and the share of distant pixels that jump by more than 8.
+
+| Level | Street before | after | Shore before | after | Boardwalk before | after |
+|---|---|---|---|---|---|---|
+| Low | 2.48, 7.0% | 1.77, 4.8% | 3.40, 9.4% | 2.61, 6.5% | 2.40, 6.2% | 1.82, 4.4% |
+| Medium | 1.98, 4.9% | 1.26, 2.7% | 2.63, 7.6% | 1.67, 4.5% | 1.92, 5.1% | 1.21, 2.9% |
+| High | 1.96, 4.8% | 1.25, 2.7% | 2.60, 7.6% | 1.67, 4.5% | 1.87, 5.0% | 1.18, 2.8% |
+| Ultra | 2.45, 7.3% | 1.31, 2.8% | 3.11, 9.5% | 1.69, 4.5% | 2.25, 6.5% | 1.21, 2.9% |
+
+What is left is mostly leaves and the outlines of thin things. Cost, old and new in turn, plugged in:
+
+| Run | Old | New |
+|---|---|---|
+| High, `gpu-cost.js`, worst view, median of five | 5.10 ms | 5.08 ms |
+| High, `load=1`, GPU p95, median of three | 10.69 ms | 10.45 ms |
+| Medium, the same | 9.44 ms | 9.53 ms |
+| Ultra, the same | 14.43 ms | 15.61 ms |
+
+Ultra's other ways, `load=1`: 4 samples with 16 bits a colour 16.92 ms, with SMAA on top 17.08 ms (and more shimmer
+than without), with 8 bits but a pass of its own for the curve 16.07 ms.
+
+### Medium at full size
+
+Medium draws up to 1.25 pixels for each CSS pixel, never more than 1920x1080 in total. On the reference machine (125%
+scaling) a maximised window is then 1920x912 instead of 1536x730. `load=1`, plugged in, 20 seconds a run: 60 fps, no
+frame over 17.1 ms.
+
+| Picture | GPU p95 | CPU p95 |
+|---|---|---|
+| 1920x1080, three runs | 9.97, 9.71, 9.58 ms | 4.6, 4.0, 4.2 ms |
+| 1920x912, one run | 9.15 ms | 4.5 ms |
+
+### On battery: low with 4 samples, and ultra
+
+`load=1`, 1920x1080, 20 seconds a run, three runs each, commit db56a7d:
+
+| Level | fps | GPU average | GPU p95 | CPU p95 | Worst frame |
+|---|---|---|---|---|---|
+| low, now with 4 samples a pixel | 60 | 12.2, 12.4, 12.5 ms | 14.5, 14.5, 14.7 ms | 7.2, 6.9, 6.8 ms | 18.3 ms |
+| ultra, no limit applies | 60 | 15.0, 15.1, 15.1 ms | 16.8, 17.4, 17.3 ms | 10.8, 10.1, 10.0 ms | 21.1 ms |
+
+Low holds 60 fps, so the 4 samples stay. In play it draws only 0.64 times these pixels. The chip slows down on battery until it
+just keeps up: ultra reads almost a full frame and still had one late frame in three runs. So GPU time alone does not
+tell that a level is too heavy.
+
+### The first 30 seconds: warm-up during loading
+
+A new Chrome with an empty profile for each run, 15 s of rest, then load, look round, walk and drive. Plugged in,
+1920x1080, two runs each, in turn. "Before" is commit 4628670:
+
+| Level | Longest frame before | now | Loading bar gone after | now | First picture after | now |
+|---|---|---|---|---|---|---|
+| medium | 633, 567 ms | 17, 33 ms | 1.29, 1.61 s | 1.76, 1.78 s | 1.91, 2.16 s | 1.77, 1.79 s |
+| ultra | 1000, 1017 ms | 33, 33 ms | 1.11, 1.17 s | 2.16, 1.91 s | 1.98, 2.03 s | 2.16, 1.92 s |
+
+The long frame was always the first one. In all four runs now, no frame after the second one took over 20 ms. The files came from
+this machine, so downloading is not in these times.
+
+### Release checks for v0.1.2
+
+`python tools/bench.py`, plugged in, 1920x1080, 20 seconds a run, commit b87a106. Every run held 60 fps, no frame was
+over 18.8 ms, and every limit is met. GPU p95 / CPU p95 in ms; with load the median of three runs, GPU range in brackets:
+
+| Level | No load | `load=1` | Fast route |
+|---|---|---|---|
+| low | 6.8 / 2.8 | 7.4 (7.3-7.6) / 3.6 | 7.2 / 3.2 |
+| medium | 8.8 / 3.1 | 9.5 (9.3-9.6) / 4.2 | 8.8 / 3.5 |
+| high | 9.8 / 3.2 | 10.8 (10.7-10.9) / 4.8 | 10.0 / 3.5 |
+| ultra | 14.7 / 3.2 | 15.4 (15.4-15.6) / 4.8 | 14.7 / 3.9 |
+
+Shimmer (`tests/shimmer.js`): medium, high and ultra as in "Shimmer in the distance". Low is lower with its 4 samples:
+
+| Low | Street | Shore | Boardwalk |
+|---|---|---|---|
+| one sample a pixel | 1.77, 4.8% | 2.61, 6.5% | 1.82, 4.4% |
+| 4 samples | 1.34, 3.1% | 1.81, 5.2% | 1.36, 3.4% |
 
 ### Reading GPU times
 

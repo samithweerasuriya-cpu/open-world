@@ -495,9 +495,11 @@ export function createProps(scene, materials) {
       loaded.delete(key);
       dirty = true;
     },
-    setReach(factor, viewDistance) {
+    /** @param {boolean} [farShadows] distant trees cast a shadow too */
+    setReach(factor, viewDistance, farShadows = false) {
       reach = factor;
       limit = viewDistance;
+      for (const { far, shadow } of Object.values(types)) if (far) far.castShadow = farShadows && shadow === true;
       dirty = true;
     },
     /** Sort instances into distance levels when chunks changed or the camera moved or turned. */

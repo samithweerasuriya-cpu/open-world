@@ -45,11 +45,12 @@ Open <http://127.0.0.1:8123/open-world/>. The script serves only this repo, on t
 machine only, under the same subpath as GitHub Pages and with caching off.
 Opening `index.html` from disk does not work: ES modules need a server.
 
-URL parameters: `?seed=<int>` picks the city, `?quality=low|medium|high`, `?debug=1`
+URL parameters: `?seed=<int>` picks the city, `?quality=low|medium|high|ultra|auto`,
+`?limit=screen|60|30` sets the frame limit, `?debug=1`
 exposes the game as `openWorld` in the console, `?test=1` runs the in-browser tests,
 `?bench=1` drives a fixed downtown route and
 reports frame times. F3 shows fps, draw calls and
-triangles; F2 cycles quality.
+triangles; F2 cycles quality, without ultra.
 
 Benchmark options, screenshot spots and past results: [docs/performance.md](docs/performance.md).
 
@@ -66,6 +67,9 @@ disk, or if those versions are out of date. Raise `GAME_VERSION` in `config.js` 
 After changing driving, streaming or cameras, also run `measure()`, `safety()` and `vitals()` from
 `tests/drive-check.js` (instructions at the top of that file). `race()` in
 `tests/race-check.js` drives the whole race and leaves the player's records alone.
+
+`python tools/bench.py` times every level and checks the limits below: plugged in, nothing else running,
+its window in front (about 12 minutes; `--levels` and `--runs` choose less).
 
 Measure performance only in a normal, visible browser window with hardware acceleration
 on. Report resolution, average fps and worst frame time.
@@ -149,7 +153,8 @@ Traffic drives on the right.
 `ctx.openMap` and `ctx.closeMap` are the only ways between them.
 
 **Quality.** Only `auto` may change the level by itself, and it says so. A level the player picks
-is never changed. `?quality=` wins for one visit and is not saved.
+is never changed, and `auto` never picks ultra. `?quality=` and `?limit=` win for one visit and are not saved,
+until the player picks something else in the menu. Changing to or from ultra needs a reload.
 
 **Light and weather.** v0.1.5 adds night and rain, so new code must not assume daylight or dry
 roads: take light from `world.atmosphere`, and keep markers unlit.
@@ -175,7 +180,7 @@ unsupported browsers must get their message before anything large is downloaded.
 60 fps at 1080p on a mid-range laptop with integrated graphics.
 
 Limits are times, not counts. Measure with `bench=1` at 1920x1080 on the reference machine
-(Chrome, Intel integrated graphics, plugged in). They apply at every quality level:
+(Chrome, Intel integrated graphics, plugged in). They apply to low, medium and high:
 
 | Run | Limit |
 |---|---|
@@ -188,6 +193,11 @@ Limits are times, not counts. Measure with `bench=1` at 1920x1080 on the referen
 The fast route is judged by its frames only. Record its CPU figures, but the 7.5 and 11 ms CPU
 limits apply to the normal route. Do not combine `route=fast` with `load=1`; use the normal route
 for load.
+
+Ultra starts at 60 fps, and the player can choose an even 30. Its limits, with `load=1`: GPU 95th percentile
+25 ms, no frame over 40 ms. At 60 fps it should stay under 16 ms GPU.
+
+Anything new on high must be paid for with a cut.
 
 There is no GPU limit without load: the chip slows its clock when it has little to do, so that
 figure does not show what a frame costs.

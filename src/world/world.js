@@ -14,7 +14,7 @@ import { createMaterials } from './surfaces.js';
  */
 export function createWorldSystem(ctx) {
   const { scene, physics, events, plan, profiler } = ctx;
-  const materials = createMaterials(plan);
+  const materials = createMaterials(plan, ctx.renderer.getContext().getContextAttributes().antialias);
   const props = createProps(scene, materials);
   const steam = createSteam(scene, plan.vents);
   const visuals = new Map(); // chunk key -> { far, mid, near } groups
@@ -209,8 +209,8 @@ export function createWorldSystem(ctx) {
       layerReach.mid = partReach.mid = quality.mid;
       layerReach.near = partReach.near = quality.near;
       partReach.fine = quality.fine;
-      materials.setDetail(quality.shaderDetail);
-      props.setReach(quality.props, quality.viewDistance);
+      materials.setDetail(quality.shaderDetail, quality.lastPass);
+      props.setReach(quality.props, quality.viewDistance, quality.shadow?.trees);
       atmosphere.setQuality(quality);
     },
   };

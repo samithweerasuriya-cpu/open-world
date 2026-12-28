@@ -9,6 +9,7 @@ export function createProfiler(renderer) {
   const waiting = [];
   let active = null;
   let started = 0;
+  let unread = null;
   /** Milliseconds spent this frame on work that comes in lumps. */
   const marks = { solids: 0, build: 0, show: 0, unload: 0, props: 0, draw: 0 };
   const profiler = {
@@ -19,6 +20,16 @@ export function createProfiler(renderer) {
     },
     gpuMs: null,
     marks,
+    /** Milliseconds this frame spent on building the city and taking it down. */
+    get buildMs() {
+      return marks.solids + marks.build + marks.show + marks.unload;
+    },
+    /** The newest GPU time, once; null when there is nothing new. */
+    takeGpu() {
+      const ms = unread;
+      unread = null;
+      return ms;
+    },
     /** Add the time since `since` to a mark. */
     mark(name, since) {
       marks[name] += performance.now() - since;
@@ -47,6 +58,7 @@ export function createProfiler(renderer) {
       const query = waiting.shift();
       if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) {
         profiler.gpuMs = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+        unread = profiler.gpuMs;
         profiler.onGpu?.(profiler.gpuMs);
       }
       free.push(query);

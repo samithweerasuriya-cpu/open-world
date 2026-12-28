@@ -67,7 +67,10 @@ export function createEffects({ renderer }, scene, camera, corner, weather) {
       const mirrored = o.reflect !== 'sky';
       post.setCascades(o.shadows === 'cascades');
       const street = mirrored ? streetPicture() : null;
+      // Glass sees the sky as bright as the sky that lights everything else.
+      const streetLight = weather.skyLight ? scene.environmentIntensity : 1;
       for (const m of mirrors) {
+        m.envMapIntensity = streetLight;
         if (Boolean(m.envMap) !== mirrored) m.needsUpdate = true;
         m.envMap = street?.light ?? null;
       }
@@ -81,7 +84,7 @@ export function createEffects({ renderer }, scene, camera, corner, weather) {
       const key = JSON.stringify([parts, o.color]);
       if (!direct && !pipelines.has(key)) pipelines.set(key, post.createPipeline(parts));
       pipeline = direct ? null : pipelines.get(key);
-      pipeline?.setStreet?.(street?.cube ?? null);
+      pipeline?.setStreet?.(street?.cube ?? null, streetLight);
     },
     resize: () => post.resize(),
     draw() {

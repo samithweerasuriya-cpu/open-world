@@ -20,6 +20,7 @@ export const WEATHER = {
 const LAMP = { color: 0xffc98a, strength: 260, angle: 1.05, reach: 30 };
 const RAIN = { drops: 2600, width: 26, near: 2.5, height: 12, length: 0.42, speed: 11, thick: 0.006, across: [0.8, -0.6] }; // across: the camera's right
 const SKY = { width: 512, height: 256 };
+const LIGHT_BLUE = 0.4; // a street's walls and haze take most of the blue out of the light in the shade
 const SUN_FULL = 1.5; // strength from which a street's walls give back all of the sun colour
 
 /**
@@ -65,9 +66,13 @@ export function neutralStreet(id) {
   return pictureOfAll((color, dir) => color.fromArray(streetLight(seen, dir.x, dir.y, dir.z, uniforms)));
 }
 
-/** The whole sky. */
-function skyPicture({ sky, clouds, glow, from, night }, cloudNoise) {
-  const [zenith, horizon, ground] = sky.map((hex) => new THREE.Color(hex));
+/** @param {number} [blue] how much of its colour to keep: 1 as seen, less for a sky that only lights */
+function skyPicture({ sky, clouds, glow, from, night }, cloudNoise, blue = 1) {
+  const [zenith, horizon, ground] = sky.map((hex) => {
+    const color = new THREE.Color(hex);
+    const grey = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    return color.lerp(new THREE.Color(grey, grey, grey), 1 - blue);
+  });
   const sun = from ? new THREE.Vector3(...from).normalize() : null;
   const cloud = new THREE.Color();
   return pictureOfAll((color, dir) => {
@@ -122,6 +127,7 @@ function createRain() {
 export function createWeather(scene, corner, shadowMap) {
   const cloudNoise = noise('clouds', 6, 5);
   const pictures = {};
+  const lights = {};
   const sun = new THREE.DirectionalLight();
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 110 });
   sun.target.position.set(-1, 0, -2);
@@ -176,7 +182,7 @@ export function createWeather(scene, corner, shadowMap) {
       for (const light of [...lamps, ...windows]) light.visible = Boolean(w.night);
       pictures[id] ??= skyPicture(w, cloudNoise);
       scene.background = pictures[id];
-      scene.environment = weather.skyLight ? pictures[id] : null;
+      scene.environment = weather.skyLight ? (lights[id] ??= skyPicture(w, cloudNoise, LIGHT_BLUE)) : null;
       scene.environmentIntensity = w.light * 0.75;
       sky.visible = !weather.skyLight;
       sky.color.set(w.sky[0]).lerp(new THREE.Color(w.sky[1]), 0.5);

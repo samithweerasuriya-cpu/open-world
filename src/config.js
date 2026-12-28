@@ -1,7 +1,7 @@
 /** Tuning constants shared across modules. Car handling lives in vehicles/handling.js. */
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.1.1';
+export const GAME_VERSION = '0.1.2';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -94,8 +94,27 @@ export const MAP = {
   offRoute: 28, // metres from the route before it is planned again
 };
 
-/** Steps the quality down when it is on auto and frames stay slow. */
-export const AUTO_QUALITY = { start: 'medium', slowFrameMs: 20, seconds: 4, settle: 5 };
+/**
+ * Steps the quality down when it is on auto and frames stay slow. slowFrameMs: what counts as slow, or
+ * `slack` times the time the frame limit gives a frame, if that is longer. seconds: for how long.
+ * settle: seconds not judged after a change. notice: seconds the suggestion of 30 fps stays on screen.
+ *
+ * Earlier signs, in each of the last `slots` slots of `slotSeconds`. late: this share of slow frames.
+ * lateBusy: this share is enough while the graphics chip needs `busy` of a frame's time.
+ * falling: with this much fewer slow frames in the newer half, wait. buildMs: a frame that built this long on the city, and `afterBuild` after it, do not count.
+ */
+export const AUTO_QUALITY = {
+  start: 'medium', slowFrameMs: 20, slack: 1.2, seconds: 4, settle: 5, notice: 9,
+  slots: 4, slotSeconds: 1, late: 0.1, lateBusy: 0.03, busy: 0.9, falling: 0.2, buildMs: 1, afterBuild: 3,
+};
+
+/**
+ * Measuring the screen's rate for the frame limit, over `samples` refreshes. fastest: the share of them
+ * that is surely not slowed by the game. spread: how far others may be off and still count.
+ * startMs: assumed until measured. lenience: a limit that does not fit the screen gives the nearest rate
+ * that does, the faster one when in doubt: 90 at 90 Hz for 60, 37.5 at 75 Hz for 30.
+ */
+export const FRAME_LIMIT = { samples: 40, fastest: 0.2, spread: 1.4, startMs: 1000 / 60, lenience: 0.55 };
 
 export const CAMERA = {
   fov: 68,
@@ -109,21 +128,45 @@ export const CAMERA = {
 };
 
 /**
- * The square of ground that gets shadows: half its width, and how far ahead its centre lies.
- * soft: metres a shadow's edge fades over to each side, the same on every level.
+ * The same on every level. soft: metres a shadow's edge fades over to each side.
+ * bias: metres toward the sun, normalBias: metres off the surface; both keep walls from shading themselves.
  */
-export const SHADOWS = { reach: 56, ahead: 34, soft: 0.15 };
+export const SHADOWS = { soft: 0.15, bias: 0.2632, normalBias: 0.1 };
+
+const SHADOW_AREA = { reach: 56, ahead: 34, cars: 115, trees: false };
 
 /**
+ * pixelRatio, fullPixels: see core/pixel-ratio.js.
  * shaderDetail: 2 rooms behind windows, 1 blinds and reflections, 0 cheapest.
  * near / mid: metres within which street-level and rooftop detail exists.
  * fine: metres to bars and rungs too thin to see from further away.
  * props: scales how far small props are drawn. cars: metres to full-detail cars.
+ * shadow: one square map, null for none. size: pixels a side. reach: metres from its centre to its
+ * edge. ahead: metres its centre lies in front of the player. cars: metres to the last car that casts
+ * a shadow. trees: distant trees cast one too.
+ * frameLimit: frames per second until the player picks a limit; without it, the screen's own rate.
  */
 export const QUALITY = {
-  low: { pixelRatio: 0.8, shadowMap: 0, viewDistance: 260, antialias: false, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18 },
-  medium: { pixelRatio: 1, shadowMap: 768, viewDistance: 380, antialias: true, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32 },
-  high: { pixelRatio: 1.5, shadowMap: 1536, viewDistance: 540, antialias: true, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50 },
+  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18 },
+  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32 },
+  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50 },
+  // Only when picked in the menu or the address, never by auto or F2; changing to or from it needs a reload.
+  // Draws through render/last-pass.js, which smooths edges itself.
+  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50 },
+};
+
+/**
+ * Ultra's passes. shade: contact shade within `radius` metres, gone at `far` metres, drawn at `scale`
+ * of the picture's size. mirror: reflections of what is on screen up to `reach` metres from the
+ * surface; they fade out over `edge` of the picture's width and height. bloom: glow around light above `threshold`.
+ * Bloom is off until there are lamps at night (v0.1.5): in daylight it costs 1.4 ms and changes almost nothing.
+ * samples: samples a pixel, for smooth edges.
+ */
+export const ULTRA = {
+  samples: 4,
+  shade: { radius: 0.8, samples: 16, scale: 0.5, far: 150 },
+  mirror: { reach: 50, steps: 56, scale: 0.5, edge: 0.16 },
+  bloom: { on: false, strength: 0.12, radius: 0.6, threshold: 1 },
 };
 
 /**

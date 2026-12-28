@@ -91,7 +91,7 @@ async function game(level) {
     pose(spot);
     await pause(5000);
     world.loop.paused = true; // or clouds and water move on between two recordings
-    list.push(await record(`game/${level}/${spot}`, world.renderer.domElement, () => world.renderer.render(world.scene, world.camera)));
+    list.push(await record(`game/${level}/${spot}`, world.renderer.domElement, () => world.draw()));
   }
   return list;
 }

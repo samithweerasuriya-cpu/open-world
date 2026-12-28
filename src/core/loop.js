@@ -3,9 +3,11 @@ import { FIXED_DT, MAX_STEPS_PER_FRAME } from '../config.js';
 /**
  * Fixed-step loop. `render` receives alpha in [0, 1): how far the frame lies between the
  * previous and current physics states.
- * @param {{ fixed: (dt: number) => void, render: (dt: number, alpha: number, rawDt: number) => void }} hooks
+ * `due` is asked at every screen refresh whether it gets a frame. A refresh without one does nothing,
+ * and its time goes to the next frame, so physics misses none.
+ * @param {{ fixed: (dt: number) => void, render: (dt: number, alpha: number, rawDt: number) => void, due?: (now: number) => boolean }} hooks
  */
-export function createLoop({ fixed, render, profiler = null }) {
+export function createLoop({ fixed, render, due = null, profiler = null }) {
   let accumulator = 0;
   let last = 0;
   const loop = {
@@ -29,6 +31,7 @@ export function createLoop({ fixed, render, profiler = null }) {
       last = performance.now();
       const frame = (now) => {
         requestAnimationFrame(frame);
+        if (due && !due(now)) return;
         const dt = Math.max(0, (now - last) / 1000);
         last = now;
         profiler?.beginFrame();

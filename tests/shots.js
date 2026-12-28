@@ -68,7 +68,7 @@ export function filmStrip(state, frames = 8, step = 0.07, game = window.openWorl
     camera.lookAt(feet.x, feet.y + 0.95, feet.z);
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
-    renderer.render(scene, camera);
+    game.draw();
     const { width, height } = renderer.domElement;
     const w = (height * size[0]) / size[1];
     g.drawImage(renderer.domElement, (width - w) / 2, 0, w, height, i * size[0], 0, ...size);

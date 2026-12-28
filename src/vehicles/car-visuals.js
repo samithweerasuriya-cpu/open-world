@@ -15,7 +15,6 @@ const PLATES = 16;
 const REFRESH_STEP = 3; // metres the camera moves before the lists are sorted again
 const CAR_RADIUS = 2.6;
 const KEEP_AROUND = 25; // metres; cars nearer than this are drawn wherever the camera looks
-const SHADOW_RANGE = 115; // metres; the shadow area ends before this
 
 const SHINE = `
   vec3 view = normalize(vWorld - cameraPosition);
@@ -31,14 +30,18 @@ function createCarMaterials() {
       color: `${SHINE}
         float dust = texture2D(uNoise, vWorld.xz * 0.6 + vWorld.y).g;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.08), 0.35 * dust * smoothstep(0.75, 0.2, vWorld.y));
-        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * (0.035 + 0.5 * fresnel) * smoothstep(0.1, 0.6, vWorld.y);
+        float gloss = (0.035 + 0.5 * fresnel) * smoothstep(0.1, 0.6, vWorld.y);
+        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * gloss;
+        MIRROR(gloss)
       `,
     }),
     trim: extend(lambert(), {
       key: 'car-trim',
       color: `${SHINE}
         float bright = smoothstep(0.25, 0.7, max(diffuseColor.r, diffuseColor.g));
-        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * bright * (0.12 + 0.4 * fresnel) + diffuseColor.rgb * bright * 0.25;
+        float gloss = bright * (0.12 + 0.4 * fresnel);
+        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * gloss + diffuseColor.rgb * bright * 0.25;
+        MIRROR(gloss)
       `,
     }),
     glass: extend(lambert({ transparent: true, depthWrite: false }), {
@@ -123,6 +126,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   let dirty = true;
   let reach = 48;
   let limit = 540;
+  let shadowRange = 0;
   const cone = createViewCone(REFRESH_STEP);
 
   const put = (mesh, slot, source = slot.matrix) => {
@@ -161,16 +165,22 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       }
       dirty = true;
     },
-    /** @param {number} metres to full-detail cars @param {number} viewDistance where haze hides everything */
-    setReach(metres, viewDistance) {
+    /**
+     * @param {number} metres to full-detail cars @param {number} viewDistance where haze hides everything
+     * @param {number} [shadows] metres to the last car that casts a shadow
+     */
+    setReach(metres, viewDistance, shadows = 0) {
       reach = metres;
       limit = viewDistance;
+      shadowRange = shadows;
       dirty = true;
     },
     /** @param {number} level as in surfaces.js: above 0, reflections show the street picture */
-    setDetail(level) {
+    setDetail(level, mirrors = false) {
       for (const material of Object.values(materials)) {
         material.defines = { ...material.defines, DETAIL: level };
+        if (mirrors) material.defines.MIRRORS = '';
+        else delete material.defines.MIRRORS;
         material.needsUpdate = true;
       }
     },
@@ -203,7 +213,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         if (distance > limit) continue;
         const type = types[slot.id];
         const seen = cone.sees(e[12], e[14], CAR_RADIUS, KEEP_AROUND);
-        if (!seen && distance > SHADOW_RANGE) continue;
+        if (!seen && distance > shadowRange) continue;
         const { width, length, clearance, hull } = BODIES[slot.id];
         if (seen && distance < reach * 1.6) {
           local.makeScale(width * 0.74, 1, length * 0.62).setPosition(0, -hull / 2 - clearance + 0.045, 0);
@@ -211,7 +221,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         }
         if (!seen || distance > reach || plates.count >= NEAR_CARS || type.trim.count >= type.trim.instanceMatrix.count) {
           if (seen) put(type.far, slot);
-          if (distance < SHADOW_RANGE) put(type.farShadow, slot);
+          if (distance < shadowRange) put(type.farShadow, slot);
           continue;
         }
         put(type.paint, slot);

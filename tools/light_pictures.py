@@ -1,7 +1,7 @@
 """Round L: save pictures of the light test, and of the game as it looks today.
 
 Usage: python tools/light_pictures.py <folder> [--only webgl,game] [--port 8132]
-`game` is all three quality levels; `game-low` is one. Each runs in a Chrome of its own, without a window. Says nothing about speed: use time_light.py for that.
+`game` is all four quality levels; `game-low` is one. Each runs in a Chrome of its own, without a window. Says nothing about speed: use time_light.py for that.
 """
 import argparse
 import functools
@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 import serve
 from time_light import CHROME, PAGE
 
-LEVELS = ("low", "medium", "high")
+LEVELS = ("low", "medium", "high", "ultra")
 
 
 def file_name(name):

@@ -80,15 +80,30 @@ function parts(game) {
     if (o.material) o.material.needsUpdate = true;
   });
   const detail = (level) => () => {
-    const was = materials.walls.defines.DETAIL;
+    const { DETAIL: was, MIRRORS } = materials.walls.defines;
+    const mirrors = MIRRORS !== undefined; // ultra: without it the reflections would stay off
     const set = (to) => {
-      materials.setDetail(to);
-      game.vehicles.visuals.setDetail?.(to); // older versions have none
+      materials.setDetail(to, mirrors);
+      game.vehicles.visuals.setDetail?.(to, mirrors); // older versions have none
     };
     set(level);
     return () => set(was);
   };
+  const effect = (...names) => () => {
+    const { effects } = game.lastPass;
+    const was = { ...effects };
+    for (const name of names) effects[name] = false;
+    return () => Object.assign(effects, was);
+  };
+  // Only ultra has a last pass.
+  const lastPass = game.lastPass && {
+    'contact shade': effect('shade'),
+    'screen reflections': effect('mirror'),
+    ...(game.lastPass.effects.bloom && { bloom: effect('bloom') }),
+    'all effects': effect('shade', 'mirror', 'bloom'),
+  };
   return {
+    ...lastPass,
     'shadow map drawing': () => {
       renderer.shadowMap.autoUpdate = false;
       return () => (renderer.shadowMap.autoUpdate = true);

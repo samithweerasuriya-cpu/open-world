@@ -14,12 +14,26 @@ export function createSave(storage = safeStorage()) {
   }
   return {
     get: (key, fallback) => data[key] ?? fallback,
+    /** @returns {boolean} false when storage is full or blocked; the value then lasts until the page closes */
     set(key, value) {
       data[key] = value;
       try {
-        storage?.setItem(KEY, JSON.stringify(data));
+        if (!storage) return false;
+        storage.setItem(KEY, JSON.stringify(data));
+        return true;
       } catch {
-        // Storage full or blocked: keep the value for this session.
+        return false;
+      }
+    },
+    /** Would the browser store anything? Leaves what is stored as it is. */
+    canStore() {
+      try {
+        const before = storage.getItem(KEY);
+        storage.setItem(KEY, before ?? '{}');
+        if (before === null) storage.removeItem(KEY);
+        return true;
+      } catch {
+        return false;
       }
     },
     toFile: () => writeSaveFile(data),

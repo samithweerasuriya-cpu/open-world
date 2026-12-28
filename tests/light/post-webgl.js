@@ -59,18 +59,23 @@ const BLUR = `${VIEW_POSITION}
     gl_FragColor = vec4(sum / total);
   }`;
 
-/** The scene's alpha holds 1 minus how mirror-like a surface is. */
+/**
+ * The scene's alpha holds 1 minus the share of light a shiny surface mirrors, as its material works
+ * it out. The material leaves that light out; here it comes back from what the ray hits, or else
+ * from the street picture. Wet road must not keep its own: it mirrors open sky and turns white.
+ */
 const REFLECT = `${VIEW_POSITION}
   uniform sampler2D tScene;
   uniform samplerCube street;
   uniform mat4 cameraWorld;
+  uniform float streetLight;
   vec3 toScreen(vec3 p) {
     vec4 c = projection * vec4(p, 1.0);
     return c.xyz / c.w * 0.5 + 0.5;
   }
   void main() {
     float mirror = 1.0 - texture2D(tScene, vUv).a;
-    if (mirror < 0.05 || texture2D(tDepth, vUv).r >= 1.0) { gl_FragColor = vec4(0.0); return; }
+    if (mirror < 0.004 || texture2D(tDepth, vUv).r >= 1.0) { gl_FragColor = vec4(0.0); return; }
     vec3 p = viewAt(vUv), n = normalAt(vUv, p), eye = normalize(p), ray = reflect(eye, n);
     // Start past what one pixel of depth covers, or a far road seen at a flat angle hits itself.
     float start = 0.05 + 4.0 * -p.z * texel.y / projection[1][1] / max(0.01, dot(-eye, n));
@@ -93,18 +98,16 @@ const REFLECT = `${VIEW_POSITION}
       vec2 uv = toScreen(p + ray * found).xy;
       vec2 edge = smoothstep(0.0, 0.08, uv) * smoothstep(0.0, 0.08, 1.0 - uv);
       if (texture2D(tDepth, uv).r < 1.0) cover = edge.x * edge.y * (1.0 - found / DISTANCE);
-      hit = min(texture2D(tScene, uv).rgb, vec3(10.0)) * mirror;
+      hit = min(texture2D(tScene, uv).rgb, vec3(10.0));
     }
-    // Mirrors have left the fixed picture out, so it goes where nothing was hit.
-    vec3 missed = textureCube(street, (cameraWorld * vec4(ray, 0.0)).xyz).rgb * mirror;
-    float fresnel = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(-eye, n)), 5.0);
-    gl_FragColor = vec4(mix(missed, hit, cover) * fresnel, 1.0);
+    vec3 shown = textureCube(street, (cameraWorld * vec4(ray, 0.0)).xyz).rgb * streetLight;
+    gl_FragColor = vec4(mix(shown, hit, cover) * mirror, 1.0);
   }`;
 
 const GRADE = `
   vec3 grade(vec3 c, vec2 uv) {
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = clamp(mix(c * vec3(0.96, 1.0, 1.06), c * vec3(1.04, 1.0, 0.95), smoothstep(0.0, 0.5, luma)), 0.0, 1.0);
+    c = clamp(mix(c * vec3(0.99, 1.0, 1.01), c * vec3(1.04, 1.0, 0.95), smoothstep(0.0, 0.5, luma)), 0.0, 1.0);
     return c * (1.0 - 0.22 * smoothstep(0.35, 1.1, length(uv - 0.5) * 2.0));
   }`;
 
@@ -151,6 +154,8 @@ export function createPost(renderer, scene, camera, corner, weather) {
         #ifdef OPAQUE
           float mirrorShare = marking * (1.0 - smoothstep(0.08, ${SETTINGS.reflect.rough.toFixed(2)}, roughnessFactor));
           outgoingLight -= reflectedLight.indirectSpecular * mirrorShare;
+          vec2 split = material.dfg;
+          mirrorShare *= clamp(dot(material.specularColorBlended, vec3(0.3333)) * split.x + split.y, 0.0, 1.0);
         #endif
         #include <opaque_fragment>
         #ifdef OPAQUE
@@ -219,7 +224,7 @@ export function createPost(renderer, scene, camera, corner, weather) {
       };
       const mirror = reflect && {
         out: target(),
-        make: quad(REFLECT, { ...view, tScene: picture.texture, street: null, cameraWorld: camera.matrixWorld }, { DISTANCE: SETTINGS.reflect.distance.toFixed(1), STEPS: 40 }),
+        make: quad(REFLECT, { ...view, tScene: picture.texture, street: null, streetLight: 1, cameraWorld: camera.matrixWorld }, { DISTANCE: SETTINGS.reflect.distance.toFixed(1), STEPS: 40 }),
       };
       const parts = { ...(ao && { SHADE: '' }), ...(reflect && { REFLECT: '' }) };
       const finish = { FINISH: renderer.toneMapping === THREE.CustomToneMapping ? 'CustomToneMapping' : 'LinearToneMapping', ...(film && { FILM: '' }) };
@@ -241,8 +246,10 @@ export function createPost(renderer, scene, camera, corner, weather) {
       };
 
       const pipeline = {
-        setStreet(cube) {
-          if (mirror) mirror.make.material.uniforms.street.value = cube;
+        setStreet(cube, light) {
+          if (!mirror) return;
+          mirror.make.material.uniforms.street.value = cube;
+          mirror.make.material.uniforms.streetLight.value = light;
         },
         resize() {
           const { x, y } = renderer.getDrawingBufferSize(size);
