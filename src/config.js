@@ -1,7 +1,7 @@
 /** Tuning constants shared across modules. Car handling lives in vehicles/handling.js. */
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.1.2';
+export const GAME_VERSION = '0.1.3';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;

@@ -111,12 +111,13 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `vehicle_stolen` | `{ vehicleId, driverId, position }` | v0.1, first entry to a car the player does not own |
 | `vehicle_collided` | `{ vehicleId, otherId, impulse, position }` | v0.1 |
 | `prop_hit` | `{ type, vehicleId, strength, position }` | v0.1, a prop is knocked loose or broken off; strength is the speed in m/s, `vehicleId` is null for a person or another prop |
+| `prop_landed` | `{ type, strength, position }` | v0.1.3, a loose prop falls onto something or bounces; strength is the speed in m/s it lost, at most 5 a second for each prop |
 | `chunk_loaded`, `chunk_unloaded` | `{ cx, cz }` | v0.1 |
 | `race_started`, `race_checkpoint_passed`, `race_finished` | race state | v0.1 |
 | `game_paused`, `game_resumed` | `{}` | v0.1 |
 | `player_damaged` | `{ playerId, amount, cause, health }` | v0.1, cause is `crash` or `fall` |
 | `player_knocked_out` | `{ playerId, cause, position }` | v0.1, health reached zero |
-| `pedestrian_hit` | `{ pedestrianId, vehicleId, impulse, position }` | reserved, v0.2 |
+| `pedestrian_hit` | `{ pedestrianId, vehicleId, impulse, position }` | reserved, v0.3 |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
 order. Never use `Math.random()` for world generation. A chunk builds its meshes and colliders
@@ -145,7 +146,7 @@ hand must raise its `placements` (`teleport` and `placeCar` do), or it counts as
 **Lane graph.** Built once for the whole map, independent of chunks, with no Three.js dependency.
 Traffic drives on the right.
 
-**Maps.** `ctx.locations` is plain data. They are markers only until v0.5.
+**Maps.** `ctx.locations` is plain data. They are markers only until v0.7.
 
 **Race.** One loop per seed, checkpoints in order. R costs time only.
 
@@ -158,6 +159,13 @@ until the player picks something else in the menu. Changing to or from ultra nee
 
 **Light and weather.** v0.1.5 adds night and rain, so new code must not assume daylight or dry
 roads: take light from `world.atmosphere`, and keep markers unlit.
+
+**Sound.** Generated while loading, from the data in `audio/sounds.js`; no audio files. Play through
+`ctx.audio.play(id, strength, position)`. A new prop type needs a material in `audio/spec.js`, a new
+ground type an answer in `world/underfoot.js`. The game must run the same without audio. What
+lasts (engine, tyres, wind) is a loop from `audio/loops.js`, changed every frame. Sound only reads the car, it
+never drives it. Ambience: what never stops is in `audio/beds.js`, what comes now and then in `audio/around.js`; a loop there
+must hold no swell, or it is recognised. Hear every sound at `tests/sounds/` on the local server.
 
 **Save.** One localStorage key, `open-world:save`, holding `{ version, ... }`. Handle missing,
 corrupt and blocked storage without crashing. Anything new in the save must also be added to
@@ -211,7 +219,7 @@ On battery the processor and graphics chip slow down, so the rule there is only 
 
 Measured results, and where they miss: [docs/performance.md](docs/performance.md).
 
-- `load=1` stands in for v0.2: about 30 moving cars and 40 pedestrians. Another 1.5 ms GPU above
+- `load=1` stands in for v0.3: about 30 moving cars and 40 pedestrians. Another 1.5 ms GPU above
   11 ms is kept for night and rain in v0.1.5. Do not spend either on scenery.
 - One slice of a chunk build stays under 6 ms.
 - Over budget on high: cut distant detail first.
@@ -225,12 +233,16 @@ Measured results, and where they miss: [docs/performance.md](docs/performance.md
 
 Do not build ahead. Leave hooks (events, lane graph, entity components), not stubs.
 
-- **v0.1** seeded district, on foot, cameras, parked cars, HUD, checkpoint race.
-  Driving gate: the user drives all three cars and approves the handling before work
-  starts on the minimap, speedometer, pause menu and race
-- **v0.1.5** day/night and weather
-- **v0.2** traffic and pedestrians that react and flee
-- **v0.3** wanted level (1-5 stars), police chases, evade and busted states
-- **v0.4** combat: melee, a few weapons, health, cover, stylised with no gore
-- **v0.5** missions, money, shops, garage, safehouse
-- **v0.6** radio with original or CC0 audio
+- **v0.1** the first public release: city, on foot, three cars, maps, race, health and stamina
+- **v0.1.1, v0.1.2** light, reflections, the ultra level and a frame limit
+- **v0.1.3** first sounds
+- **Updates before v0.1.5** menus and fonts, surfaces, people and movement, streets, challenge links, phones and tablets
+- **v0.1.5** day, night and weather
+- **v0.2** driving, damage, full car sound and the first music
+- **v0.3** traffic and pedestrians that react and flee
+- **v0.4** a bigger map with more regions, and wildlife
+- **v0.5** wanted level and police
+- **v0.6** combat, stylised with no gore
+- **v0.7** missions, story and economy
+- **v0.8 onward** not announced yet
+- **v1.0** radio and extras

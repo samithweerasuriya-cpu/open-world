@@ -10,8 +10,8 @@ export function createProfiler(renderer) {
   let active = null;
   let started = 0;
   let unread = null;
-  /** Milliseconds spent this frame on work that comes in lumps. */
-  const marks = { solids: 0, build: 0, show: 0, unload: 0, props: 0, draw: 0 };
+  /** Milliseconds spent this frame on single parts. */
+  const marks = { solids: 0, build: 0, show: 0, unload: 0, props: 0, draw: 0, audio: 0 };
   const profiler = {
     hasGpu: Boolean(ext),
     cpuMs: 0,

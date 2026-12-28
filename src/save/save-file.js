@@ -32,8 +32,8 @@ export function readSaveFile(text, version) {
   const data = { version };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, sensitivity, invertY, frameLimit, limitSuggested } = file.settings;
-    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested };
+    const { quality, sensitivity, invertY, frameLimit, limitSuggested, volume, effects, ambience, muted } = file.settings;
+    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested, volume, effects, ambience, muted };
   }
   let times = 0;
   if (file.races !== undefined) {

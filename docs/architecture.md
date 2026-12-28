@@ -47,7 +47,7 @@ src/
                     holds the materials, atlases.js draws signs, decals and leaves,
                     shader-kit.js the shared shader code, atmosphere.js sky, sun and sea,
                     tone-curve.js the last step of every colour, street-picture.js what
-                    windows, cars and puddles reflect
+                    windows, cars and puddles reflect; underfoot.js tells what is underfoot
   render/           last-pass.js: contact shade, reflections and bloom for ultra
   roads/            road grid, lane graph, path queries
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
@@ -63,8 +63,13 @@ src/
   activities/       checkpoint race: race-course.js plans it, race.js runs it, markers.js
   save/             versioned localStorage; settings.js validates the player's settings,
                     save-file.js writes and checks save files
-  debug/            profiler, benchmark, autopilot, stand-in for v0.2 load
-tests/              in-browser tests
+  audio/            sounds.js describes every sound, synth.js makes them, mixer.js plays them,
+                    loops.js and loop-synth.js the same for sounds without an end,
+                    spec.js holds the tuning; audio.js ties them to the game, footsteps.js and
+                    impacts.js, doors.js, breath.js, signals.js, car-sounds.js (with engine.js),
+                    and beds.js and around.js (with places.js) decide what is heard
+  debug/            profiler, benchmark, autopilot, stand-in for v0.3 load
+tests/              in-browser tests; tests/sounds/ is the listening page
 tools/serve.py      local server, 127.0.0.1 only, case-sensitive like GitHub Pages
 tools/bench.py      times the quality levels in Chrome and checks them against the limits
 tools/check_paths.py  exact-case path check
@@ -258,3 +263,42 @@ roads: take light from `world.atmosphere`, and keep markers unlit.
 missing, corrupt and blocked storage without crashing. The menu writes the save to a file and reads one
 back: `readSaveFile` checks the whole file and copies only known parts, the player confirms, then the page
 reloads. A file from a newer version is refused.
+
+**Sound.** Every sound is data in `audio/sounds.js`: layers of noise, ringing modes and grains.
+A worker (`sound-worker.js`), started before anything else, computes them while the city is built, with a fixed seed, so they are the
+same on every start; `make-sounds.js` collects them, or makes them itself where no worker runs.
+A voice goes through its own low-pass, level and pan to a bus (effects or ambience), then the limiter,
+the volume, and a gate that closes for a pause, the map and a hidden tab. All fades run on the audio
+clock. In first person inside a car, one low-pass in front of the limiter makes everything duller
+(`setInside`). The mixer has 32 voices: when all are busy, a new sound takes the quietest one or is dropped.
+Each sound has a `gap`, the least time before it plays again; only a clearly harder one may break it.
+Strength, 0 to 1, sets level, brightness and pitch together. The audio context starts on the first
+click on Play, and without audio everything else runs as usual. `mixer.js` knows nothing of the game,
+so `tests/sounds/` plays through the same code. How loud a sound is to the ear is measured by
+`tests/loudness.js`; the audio tests keep the order of steps, landings and hits, also without bass.
+
+Sounds without an end are loops: `loop-synth.js` makes them so that the end leads into the start, and
+`mixer.createLoops` plays a group of them outside the 32 voices. Every frame `set` gives level, speed and
+brightness, and the audio clock follows smoothly. An engine is three engine speeds, each pulling and
+coasting; all six hold the same number of cycles and start together, so they stay in step and blend
+without beating. `engine.js` invents engine speed and gears from the car's speed and throttle, only for
+the ear; it keeps a gear for a while before going back on a change, so a speed held by touching the key
+does not make it hunt. `car-sounds.js` plays engine, tyres and wind for the car the player sits in and for no other.
+It reads `throttle`, `slip`, `pace`, `locked`, `loose` and `grounded` from the car body, which `driveCar`
+writes and never reads. `doors.js` hears what the climbing animation counts, so it knows no times.
+A collision reports every physics step while it lasts;
+`impacts.js` makes one sound of it. A loose prop that stops falling sends `prop_landed`, at most five times
+a second, and plays the sound of its material again, softer. `underfoot.js` answers from the plan, not from meshes, and
+`tests/world.test.js` compares it with what is drawn: change it together with the ground.
+
+Ambience has two parts. `places.js` says how much of each place is around a point: city, waves, boardwalk,
+wasteland and industry, without hard edges. `beds.js` follows that over a few seconds and plays two or three
+loops for each place. The loops are plain hiss and hum of unequal length; every swell, such as a wave, is
+made while playing, so nothing comes back in time. `around.js` starts single sounds at uneven intervals from
+where they belong: gulls over the water, a horn at sea, a siren in the streets, a yard in the industrial
+strip, and the signs and vents that stand in the plan. Such a sound may carry further than others (`near`,
+`far` in `sounds.js`). `tests/ambience.test.js` keeps the beds 7.5 dB and single sounds 2 dB below a walking step.
+
+Clicks and race signals (`signals.js`) use a third bus that goes round the cabin, the limiter and the gate of
+the pause, so the menu can click while the city is silent. They follow the volume and effects sliders. Sounds
+without highs are kept at half the samples (`coarse`), to stay below 20 MB.

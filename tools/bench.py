@@ -147,6 +147,7 @@ def run(jobs, port=8131, headless=False, save=lambda results: None):
         view = ["--headless=new", "--window-size=1920,1080"] if headless else ["--start-maximized", "--new-window"]
         chrome = subprocess.Popen(
             [CHROME, *view, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+             "--autoplay-policy=no-user-gesture-required",  # the benchmark starts without a click, and sound must be in it
              f"http://{serve.HOST}:{port}{serve.PREFIX}_start"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         raised, heard = headless, time.monotonic()

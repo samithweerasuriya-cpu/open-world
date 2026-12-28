@@ -69,6 +69,10 @@ def check(root=ROOT):
         for block in IMPORT_MAP.findall(html):
             light_bare = json.loads(block)["imports"]
         pages.append((light / "index.html", html, light_bare))
+    # The listening page needs no map: it uses only modules that import by path.
+    sounds = root / "tests" / "sounds" / "index.html"
+    if sounds.is_file():
+        pages.append((sounds, sounds.read_text(encoding="utf-8"), {}))
 
     for page, html, names in pages:
         for ref in names.values():

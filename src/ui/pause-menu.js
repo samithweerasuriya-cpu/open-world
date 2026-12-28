@@ -1,5 +1,5 @@
 import { needsReload } from '../core/reload.js';
-import { FRAME_LIMITS, QUALITY_CHOICES, SENSITIVITY } from '../save/settings.js';
+import { FRAME_LIMITS, QUALITY_CHOICES, SENSITIVITY, VOLUMES } from '../save/settings.js';
 
 const element = (id) => document.getElementById(id);
 const title = (name) => name[0].toUpperCase() + name.slice(1);
@@ -30,6 +30,7 @@ export function createPauseMenu(ctx) {
   const slider = element('sensitivity');
   const shown = element('sensitivity-value');
   const invert = element('invert-y');
+  const mute = element('mute');
 
   let asked = null; // the level waiting for an answer
 
@@ -53,6 +54,17 @@ export function createPauseMenu(ctx) {
     menu.refresh();
   });
   invert.addEventListener('change', () => settings.set('invertY', invert.checked));
+  const setSound = (key, value) => {
+    settings.set(key, value);
+    ctx.audio.setVolumes();
+    menu.refresh();
+  };
+  for (const key of VOLUMES) {
+    const volume = element(key);
+    Object.assign(volume, { min: 0, max: 1, step: 0.05 });
+    volume.addEventListener('input', () => setSound(key, Number(volume.value)));
+  }
+  mute.addEventListener('click', () => setSound('muted', !settings.values.muted));
   element('resume').addEventListener('click', () => ctx.captureMouse());
   element('open-map').addEventListener('click', () => ctx.openMap());
   element('race-restart').addEventListener('click', () => {
@@ -78,6 +90,11 @@ export function createPauseMenu(ctx) {
       slider.value = settings.values.sensitivity;
       shown.textContent = `${Number(settings.values.sensitivity).toFixed(2)}x`;
       invert.checked = settings.values.invertY;
+      for (const key of VOLUMES) {
+        element(key).value = settings.values[key];
+        element(`${key}-value`).textContent = `${Math.round(settings.values[key] * 100)}%`;
+      }
+      mute.setAttribute('aria-pressed', String(settings.values.muted));
       element('race-actions').hidden = ctx.race.phase === 'idle';
       element('race-quit').hidden = !ctx.race.active;
     },

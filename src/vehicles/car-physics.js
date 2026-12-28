@@ -62,7 +62,16 @@ export function createCarBody(physics, id) {
     controller.setWheelMaxSuspensionTravel(i, s.travel);
     controller.setWheelMaxSuspensionForce(i, h.mass * GRAVITY * 3);
   }
-  return { id, rigid, colliders, controller, steer: 0 };
+  return {
+    id, rigid, colliders, controller, steer: 0,
+    // What the last step of driving was like, for sound; nothing here acts on the car.
+    grounded: 0, // wheels on the ground
+    throttle: 0, // -1..1 as held, 0 for an engine under water
+    slip: 0, // degrees between where it points and where it goes
+    pace: 0, // m/s over the ground, in any direction
+    locked: false, // the handbrake holds the rear wheels
+    loose: false, // on dirt, grass or gravel
+  };
 }
 
 const scratch = { velocity: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
@@ -160,5 +169,10 @@ export function driveCar(car, controls) {
     rigid.applyImpulse({ x: 0, y: -push, z: 0 }, false);
   }
   car.grounded = grounded;
+  car.throttle = flooded ? 0 : throttle;
+  car.slip = slip;
+  car.pace = Math.hypot(v.x, v.z);
+  car.locked = handbrake;
+  car.loose = offRoad;
   return speed;
 }

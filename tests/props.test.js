@@ -35,6 +35,8 @@ async function createTrack(type, props) {
   bodies.addChunk('test', chunk, built);
   const hits = [];
   events.on('prop_hit', (hit) => hits.push(hit));
+  const landings = [];
+  events.on('prop_landed', (landing) => landings.push(landing));
   const car = createCarBody(physics, type);
   car.rigid.setEnabled(true);
   car.rigid.setTranslation({ x: 0, y: rideHeight(type), z: 0 }, true);
@@ -49,7 +51,7 @@ async function createTrack(type, props) {
     return speed;
   };
   for (let i = 0; i < 40; i++) step();
-  return { bodies, car, chunk, drawn, hits, step, world, push: (speed) => car.rigid.setLinvel({ x: 0, y: 0, z: -speed }, true) };
+  return { bodies, car, chunk, drawn, hits, landings, step, world, push: (speed) => car.rigid.setLinvel({ x: 0, y: 0, z: -speed }, true) };
 }
 
 /** Drive into a pole and return how upright it is ten seconds later: 1 is standing, 0 is flat. */
@@ -163,6 +165,32 @@ export default async function (test) {
       }
     }
     assert(!standing.length, `${standing.length} still stand\n${standing.join('\n')}`);
+  });
+
+  await test('what falls over is heard landing: seldom, not while it lies or is pushed, and a pole later than its hit', async () => {
+    const seen = [];
+    for (const type of Object.keys(PROP_BEHAVIOUR).filter((name) => ['loose', 'breaks'].includes(PROP_BEHAVIOUR[name].kind))) {
+      const track = await createTrack('saloon', [{ type, x: 0.3, z: -8 }]);
+      track.push(60 / 3.6);
+      let hit = 0;
+      const when = [];
+      for (let i = 0; i < 600; i++) {
+        track.step();
+        if (!hit && track.hits.length) hit = i;
+        while (when.length < track.landings.length) when.push(i - hit);
+      }
+      const { landings } = track;
+      const note = `${type}: after ${when} steps at ${landings.map((l) => l.strength.toFixed(1))} m/s`;
+      seen.push(note);
+      assert(landings.length <= 8 && landings.every((l) => l.type === type && l.strength > 1 && l.strength < 20 && l.position.y < 4), note);
+      assert(when.every((step, i) => i === 0 || step - when[i - 1] >= 12), note);
+      if (PROP_BEHAVIOUR[type].pole) assert(landings.length > 0 && when.at(-1) > 20 && Math.max(...landings.map((l) => l.strength)) > 2, note);
+      const before = landings.length;
+      for (let i = 0; i < 300; i++) track.step();
+      assert(landings.length === before, `${type} lands while it lies`);
+      track.world.free();
+    }
+    assert(seen.length > 8);
   });
 
   await test('fallen props come to rest, are limited in number and go back when the chunk unloads', async () => {

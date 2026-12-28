@@ -113,7 +113,7 @@ const GAP = 0.4; // seconds between frames that mean the window was hidden
  *   seconds=20                length of each run
  *   route=fast                the coupe flat out along the longest avenue, again and again
  *   turns=5                   look behind quickly this many times on the way
- *   load=1                    add stand-ins for v0.2: 30 awake cars and 40 people
+ *   load=1                    add stand-ins for v0.3: 30 awake cars and 40 people
  */
 export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fast = false, turns = 0 }) {
   const { results } = readProgress();
@@ -139,7 +139,7 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
     ctx.world.preload(x, z);
     const id = ctx.player.state.vehicleId;
     ctx.vehicles.placeCar(id, x, 1, z, 0);
-    run = { autopilot: route ? createAutopilot(ctx, id, null, route.course) : createAutopilot(ctx, id, DOWNTOWN_ROUTE), time: 0, turned: 0, turnLeft: 0, topSpeed: 0, settle: 0, power: power(), frames: [], cpu: [], gpu: [], physics: [], calls: 0, triangles: 0, interruptions };
+    run = { autopilot: route ? createAutopilot(ctx, id, null, route.course) : createAutopilot(ctx, id, DOWNTOWN_ROUTE), time: 0, turned: 0, turnLeft: 0, topSpeed: 0, settle: 0, power: power(), frames: [], cpu: [], gpu: [], physics: [], audio: [], calls: 0, triangles: 0, interruptions };
     log.clear(true);
     load?.start();
   };
@@ -209,6 +209,7 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
       log.keep(run.time);
       run.cpu.push(ctx.profiler.cpuMs);
       run.physics.push(ctx.physics.stepMs);
+      run.audio.push(ctx.profiler.marks.audio);
       run.calls = Math.max(run.calls, info.render.calls);
       run.triangles = Math.max(run.triangles, info.render.triangles);
       if (run.time < WARM_UP + seconds) return;
@@ -260,6 +261,7 @@ function summarise(ctx, run) {
     framesOver20Ms: run.frames.filter((f) => f > 20).length,
     cpuMs: spread(run.cpu),
     physicsMs: spread(run.physics),
+    audioMs: spread(run.audio),
     gpuMs: spread(run.gpu),
     slowestBuildMs: +ctx.world.stats.slowestBuildMs.toFixed(1),
     maxDrawCalls: run.calls,

@@ -128,12 +128,15 @@ export default async function (test) {
     const { values } = createSettings(createSave(storage));
     assert(values.quality === 'low' && values.sensitivity === 1.5 && values.invertY === true);
     const broken = createSave(memory());
-    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes' });
+    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes', volume: 'loud', effects: null, ambience: [], muted: 1 });
     assert(JSON.stringify(createSettings(broken).values) === JSON.stringify(createSettings(createSave(memory())).values));
+    broken.set('settings', { volume: 40, effects: -3, ambience: 0 });
+    const { volume, effects, ambience } = createSettings(broken).values;
+    assert(volume === 1 && effects === 0 && ambience === 0, 'volumes stay between 0 and 1');
   });
 
-  await test('every setting survives a save file, and a v0.1.1 save keeps its choices', () => {
-    const chosen = { quality: 'low', sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true };
+  await test('every setting survives a save file, and older saves keep their choices', () => {
+    const chosen = { quality: 'low', sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, volume: 0.25, effects: 0, ambience: 0.7, muted: true };
     const from = createSave(memory());
     const settings = createSettings(from);
     assert(Object.keys(settings.values).sort().join() === Object.keys(chosen).sort().join(), 'a new setting must be added to this test');
@@ -152,6 +155,18 @@ export default async function (test) {
     const kept = createSettings(createSave(storage)).values;
     assert(kept.quality === 'high' && kept.sensitivity === 2 && kept.invertY === true);
     assert(kept.frameLimit === null && kept.limitSuggested === false, 'an old save has made no choice here');
+
+    // v0.1.2, from a file and straight from the browser: everything stays, and sound starts moderate.
+    const before = { settings: { quality: 'ultra', sensitivity: 0.8, invertY: true, frameLimit: 30, limitSuggested: true }, races: { 7: { coupe: 70.5 } } };
+    const browser = memory();
+    browser.setItem('open-world:save', JSON.stringify({ version: 1, ...before }));
+    assert(to.replace(to.checkFile(JSON.stringify({ format: 'open-world-save', version: 1, ...before })).data));
+    for (const save of [createSave(browser), createSave(storage)]) {
+      const now = createSettings(save).values;
+      for (const [key, value] of Object.entries(before.settings)) assert(now[key] === value, `v0.1.2: ${key} was lost`);
+      assert(createRecords(save, 7).best('coupe') === 70.5, 'v0.1.2: the best time was lost');
+      assert(now.volume === 0.5 && now.effects === 1 && now.ambience === 1 && now.muted === false);
+    }
   });
 
   await test('a save file brings settings and best times back', () => {

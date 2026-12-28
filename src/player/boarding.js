@@ -35,16 +35,24 @@ export function createBoarding() {
     seat.set(eye[0], eye[1] - EYE_ABOVE_HIPS - JOINT.hips[1], eye[2] + 0.02);
     beside.set(side * (width / 2 + 0.42), -hull / 2 - clearance, eye[2] - 0.05);
   };
+  // opened, shut: how often the door has begun to open and has fallen shut, for whoever wants to hear it.
+  const view = { seated: 0, crouch: 0, speed: 0, door: 0, opened: 0, shut: 0 };
+  const moveDoor = (visuals, open) => {
+    if (open > 0 && view.door === 0) view.opened += 1;
+    if (open === 0 && view.door > 0) view.shut += 1;
+    view.door = open;
+    visuals.setDoor(slot, side, open);
+  };
   const begin = (next, vehicle, pose, position, yaw) => {
     kind = next;
     time = 0;
     slot = vehicle.slot;
     startYaw = yaw;
+    view.seated = next === 'enter' ? 0 : 1;
     start.copy(position).sub(pose.position).applyQuaternion(inverse.copy(pose.rotation).invert());
     side = next === 'exit' && Math.abs(start.x) < 0.5 ? -1 : start.x < 0 ? -1 : 1;
   };
 
-  const view = { seated: 0, crouch: 0, speed: 0 };
   return {
     view,
     get active() {
@@ -56,6 +64,7 @@ export function createBoarding() {
     cancel(visuals) {
       if (kind) visuals.setDoor(slot, side, 0);
       kind = null;
+      view.door = 0; // broken off: no door falls shut
     },
     /** Sit still in the car. */
     sit(root, type, pose) {
@@ -80,7 +89,7 @@ export function createBoarding() {
         view.speed = 2.4 * (1 - walk) * Math.min(1, start.distanceTo(beside));
         view.seated = span([ENTER.sit[0] + 0.12, ENTER.sit[1]], time);
         view.crouch = Math.sin(Math.PI * sit) * 0.9;
-        visuals.setDoor(slot, side, span(ENTER.doorOpen, time) * (1 - span(ENTER.doorClose, time)));
+        moveDoor(visuals, span(ENTER.doorOpen, time) * (1 - span(ENTER.doorClose, time)));
         p.applyQuaternion(pose.rotation).add(pose.position);
         facing.setFromAxisAngle(UP, startYaw).slerp(carYaw, walk);
         root.quaternion.copy(facing).slerp(pose.rotation, sit);
@@ -93,7 +102,7 @@ export function createBoarding() {
       view.speed = 1.6 * Math.sin(Math.PI * leave);
       view.seated = 1 - span([EXIT.stand[0], EXIT.stand[1] - 0.14], time);
       view.crouch = Math.sin(Math.PI * stand) * 0.9;
-      visuals.setDoor(slot, side, span(EXIT.doorOpen, time) * (1 - span(EXIT.doorClose, time)));
+      moveDoor(visuals, span(EXIT.doorOpen, time) * (1 - span(EXIT.doorClose, time)));
       facing.copy(pose.rotation).slerp(carYaw, stand);
       root.quaternion.copy(facing).slerp(carYaw.setFromAxisAngle(UP, yaw), leave);
       if (time >= EXIT.length) this.cancel(visuals);

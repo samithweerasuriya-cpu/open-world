@@ -22,6 +22,7 @@ const LEAVE_EXTRA = 3;
 const REACH = 5; // metres from a car's centre, on top of what it travels
 const UPRIGHT = 0.5; // how far up a pole's axis points, from 1 standing to 0 flat
 const TOPPLE = 0.9; // radians per second a broken-off pole starts to fall with
+const LANDING = { speed: 1, steps: 12 }; // m/s of fall that end at once; steps until the next one counts
 const MAX_NUDGES = 3; // then it is leaning on something, and may stay
 const CLEAR_OF_ARM = 0.5; // cosine of the least angle between its fall and its own arm
 const UP = new Vector3(0, 1, 0);
@@ -106,6 +107,8 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
     entry.limit = limit;
     entry.still = 0;
     entry.nudges = 0;
+    entry.sinking = 0;
+    entry.landed = 0;
     rigid.setEnabled(true);
     rigid.setTranslation(entry.position, true);
     rigid.setRotation(entry.rotation, true);
@@ -123,6 +126,19 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
   const report = (entry, vehicleId, strength) => {
     const { type, x, y, z } = entry.prop;
     events.emit('prop_hit', { type, vehicleId, strength, position: { x, y, z } });
+  };
+
+  /** Says once that a falling prop met something: `v` is how it moves now, `sinking` how it fell a step ago. */
+  const listenForLanding = (entry) => {
+    entry.landed -= 1;
+    const stopped = v.y - entry.sinking;
+    if (entry.sinking < -LANDING.speed && stopped > LANDING.speed && entry.landed <= 0) {
+      entry.landed = LANDING.steps;
+      entry.body.rigid.worldCom(point);
+      const { x, y, z } = point;
+      events.emit('prop_landed', { type: entry.prop.type, strength: stopped, position: { x, y, z } });
+    }
+    entry.sinking = v.y;
   };
 
   /**
@@ -298,7 +314,7 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
           if (PROP_BEHAVIOUR[other.type].to === prop.type && other.x === prop.x && other.z === prop.z) parts.push(other);
         }
         const entry = {
-          prop, parts, behaviour, fixed: colliders, body: null, resting: false, pace: 0, still: 0, nudges: 0, limit: LEAVE_EXTRA, ghost: false, under: false,
+          prop, parts, behaviour, fixed: colliders, body: null, resting: false, pace: 0, still: 0, nudges: 0, sinking: 0, landed: 0, limit: LEAVE_EXTRA, ghost: false, under: false,
           size: Math.max(...behaviour.shapes[0].box ?? behaviour.shapes[0].cylinder) * prop.scale,
           circles: footprint(prop), cell: cellKey(cellOf(prop.x), cellOf(prop.z)),
           top: prop.y + Math.max(...behaviour.shapes.map((s) => s.at[1] + (s.box?.[1] ?? s.cylinder[0]))) * prop.scale,
@@ -389,6 +405,7 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
         rigid.linvel(v);
         rigid.angvel(w);
         entry.pace = Math.hypot(v.x, v.y, v.z);
+        listenForLanding(entry);
         // Squeezed between a car and something solid, a light thing would shoot off like a pip.
         if (entry.pace > entry.limit && v.y > -entry.limit) {
           const k = entry.limit / entry.pace;
@@ -397,6 +414,7 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
           impulse.z = v.z * k;
           rigid.setLinvel(impulse, true);
           entry.pace = entry.limit;
+          entry.sinking = impulse.y;
         }
         // Pressed through the ground: leave it there, out of sight, until the chunk unloads.
         if (v.y < -FALLING && physics.groundBelow(entry.position.x, entry.position.y, entry.position.z) === null) rigid.setEnabled(false);

@@ -26,7 +26,7 @@ export const DEFAULT_LOOK = {
 
 /**
  * One animated person: a single skinned mesh in one draw call. The player uses it now;
- * pedestrians in v0.2 pass other looks. Feet at the root's origin, facing -z.
+ * pedestrians in v0.3 pass other looks. Feet at the root's origin, facing -z.
  * @param {typeof DEFAULT_LOOK} look
  */
 export function createCharacter(look = DEFAULT_LOOK) {

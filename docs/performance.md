@@ -309,6 +309,27 @@ Shimmer (`tests/shimmer.js`): medium, high and ultra as in "Shimmer in the dista
 | one sample a pixel | 1.77, 4.8% | 2.61, 6.5% | 1.82, 4.4% |
 | 4 samples | 1.34, 3.1% | 1.81, 5.2% | 1.36, 3.4% |
 
+### Release checks for v0.1.3
+
+`python tools/bench.py`, plugged in, 1920x1080, 20 seconds a run, commit 2c75076. Every run held 60 fps, no frame was over
+17.1 ms, and every limit is met. GPU p95 / CPU p95 in ms; with load the median of three runs, GPU range in brackets:
+
+| Level | No load | `load=1` | Fast route |
+|---|---|---|---|
+| low | 7.0 / 2.7 | 7.5 (7.4-7.5) / 3.7 | 7.4 / 3.1 |
+| medium | 8.9 / 3.0 | 9.6 (9.5-9.7) / 4.2 | 8.9 / 3.6 |
+| high | 9.4 / 3.2 | 10.4 (8.4-10.5) / 4.4 | 9.9 / 3.5 |
+| ultra | 15.0 / 3.4 | 15.4 (15.4-15.6) / 5.0 | 14.7 / 4.2 |
+
+A complete run one commit earlier met the limits too, except for one frame of 83 ms on ultra with load. Its cause is not
+known, and it did not come back in the eight runs of ultra with load after it.
+
+| Sound | Measured | Limit |
+|---|---|---|
+| CPU per frame, highest p95 of the 20 runs | 0.2 ms | 0.5 ms |
+| All sounds in memory | 18.6 MB | 20 MB |
+| Longer loading than v0.1.2 (high, median of 9) | 172 ms | 300 ms |
+
 ### Reading GPU times
 
 The graphics chip lowers its clock when it has little to do, so `bench=1` hides savings: halving

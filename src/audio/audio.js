@@ -1,0 +1,174 @@
+import { rideHeight } from '../vehicles/car-physics.js';
+import { groundAt } from '../world/underfoot.js';
+import { createAround } from './around.js';
+import { createBeds, noPlace } from './beds.js';
+import { createBreath } from './breath.js';
+import { createCarSounds } from './car-sounds.js';
+import { createDoors } from './doors.js';
+import { createFootsteps } from './footsteps.js';
+import { createImpacts } from './impacts.js';
+import { createSignals } from './signals.js';
+import { startMakingSounds } from './make-sounds.js';
+import { createMixer } from './mixer.js';
+import { createPlaces } from './places.js';
+import { SOUNDS } from './sounds.js';
+import { AUDIO } from './spec.js';
+
+/**
+ * Begin to make every sound beside the loading, as early as possible; `finish` of what it returns waits for them.
+ * @returns {{ buffers: Record<string, AudioBuffer[]>, finish: Function } | null} null without Web Audio
+ */
+export function prepareSounds() {
+  if (!globalThis.AudioContext) return null;
+  const buffers = {};
+  return { buffers, ...startMakingSounds(buffers) };
+}
+
+/**
+ * Sound in the game. Starts on the first click on Play, since browsers allow none before, and is silent
+ * while the game is paused, the map is open or the tab is hidden. Without Web Audio, or when the browser
+ * blocks it, every call here does nothing and the game runs on.
+ * @param {typeof AudioContext} [Context] tests pass their own
+ * @param {Record<string, AudioBuffer[]>} [buffers] of `prepareSounds`, may still be empty
+ */
+export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffers = {}) {
+  let context = null;
+  let mixer = null;
+  let carSounds = null;
+  let beds = null;
+  let places = null;
+  let singles = null;
+  const around = noPlace();
+  let failed = false;
+  let since = 0;
+
+  const setVolumes = () => {
+    const { volume, effects, ambience, muted } = ctx.settings.values;
+    mixer?.setVolumes({ master: volume, effects, ambience, muted });
+  };
+  const settle = () => mixer?.setOpen(!ctx.loop.paused && !document.hidden);
+  const start = () => {
+    if (!context && !failed) {
+      try {
+        context = new Context({ latencyHint: 'interactive' });
+        mixer = createMixer(context, SOUNDS, buffers);
+        carSounds = createCarSounds(mixer);
+        places = createPlaces(ctx.plan);
+        beds = createBeds(mixer);
+        singles = createAround(ctx.plan, places, play);
+        setVolumes();
+      } catch (error) {
+        failed = true;
+        mixer = null;
+        console.info(`No sound: ${error.message}`);
+      }
+    }
+    if (mixer && context.state !== 'running') context.resume().catch(() => {}); // blocked: the next click tries again
+  };
+  /** @returns {boolean} whether the sound plays */
+  const play = (id, strength, at = null) =>
+    mixer !== null && mixer.open && context.state === 'running' && mixer.play(id, strength, at);
+  /** A click or a signal: also in the menu, where the game is silent, and with the first click of all. */
+  const signal = (id) => {
+    start();
+    if (!mixer || document.hidden) return;
+    if (context.state === 'running') mixer.play(id, 1);
+    else context.resume().then(() => mixer?.play(id, 1)).catch(() => {});
+  };
+  const signals = createSignals(ctx, signal);
+  const breath = createBreath(ctx, play);
+  const footsteps = createFootsteps(ctx, play);
+  const impacts = createImpacts(ctx, play);
+  const doors = createDoors(ctx, play);
+  const driven = { type: '', speed: 0, throttle: 0, grounded: 0, pace: 0, slip: 0, locked: false, surface: 'asphalt' };
+  /** The car the player sits in, or null. */
+  const drivenCar = () => {
+    const { state, seated } = ctx.player;
+    if (!seated) return null;
+    const { type, speed, car } = ctx.entities.get(state.vehicleId, 'vehicle');
+    driven.type = type;
+    driven.speed = speed;
+    driven.throttle = car?.throttle ?? 0;
+    driven.grounded = car?.grounded ?? 0;
+    driven.pace = car?.pace ?? 0;
+    driven.slip = car?.slip ?? 0;
+    driven.locked = car?.locked ?? false;
+    if (since === 0) { // the ground does not change every frame
+      const { x, y, z } = ctx.entities.get(state.vehicleId, 'transform').render.position;
+      const surface = groundAt(ctx.plan, x, z, y - rideHeight(type));
+      driven.surface = car?.loose && surface === 'pavement' ? 'soil' : surface;
+    }
+    return driven;
+  };
+  /** Hits come during the physics steps; their time counts as sound too. */
+  const timed = (handler) => (payload) => {
+    if (!mixer) return;
+    const began = performance.now();
+    handler(payload);
+    ctx.profiler?.mark('audio', began);
+  };
+
+  const stopListening = [
+    ctx.events.on('vehicle_collided', timed(impacts.collided)),
+    ctx.events.on('prop_hit', timed(impacts.propHit)),
+    ctx.events.on('prop_landed', timed(impacts.propLanded)),
+    ctx.events.on('game_paused', settle),
+    ctx.events.on('game_resumed', () => {
+      start();
+      settle();
+    }),
+  ];
+  document.addEventListener('visibilitychange', settle);
+
+  return {
+    /** Call from a click: some browsers start sound only inside one. */
+    start,
+    /** Call after the player changed a volume or muted the sound. */
+    setVolumes,
+    get car() {
+      return carSounds;
+    },
+    /** What the ambience is made of here. */
+    get around() {
+      return around;
+    },
+    get mixer() {
+      return mixer;
+    },
+    /** 'none' before the first click and without Web Audio, else as the browser calls it. */
+    get state() {
+      return mixer ? context.state : 'none';
+    },
+    play,
+    /** Once per frame of play, after the camera has moved. */
+    update(dt) {
+      if (!mixer) return;
+      footsteps.update(dt);
+      impacts.update(dt);
+      doors.update();
+      breath.update(dt);
+      signals.update();
+      const { state, boarding } = ctx.player;
+      mixer.setInside(ctx.cameraRig.view === 'first' && state.vehicleId !== null && !boarding); // the door is open until then
+      since += dt;
+      const passed = since;
+      const move = since >= AUDIO.update;
+      if (move) since = 0;
+      if (context.state === 'running') carSounds.update(dt, drivenCar());
+      if (!move) return;
+      const e = ctx.camera.matrixWorld.elements;
+      mixer.listen(e[12], e[13], e[14], e[0], e[1], e[2]);
+      mixer.update();
+      if (context.state !== 'running') return;
+      beds.update(passed, places.at(e[12], e[14], around));
+      singles.update(passed, e[12], e[13], e[14], around);
+    },
+    dispose() {
+      signals.dispose();
+      for (const stop of stopListening) stop();
+      document.removeEventListener('visibilitychange', settle);
+      context?.close().catch(() => {});
+      mixer = null;
+    },
+  };
+}

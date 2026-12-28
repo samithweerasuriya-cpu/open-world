@@ -10,7 +10,7 @@ const TOPS = [0x454a4c, 0x6e3b34, 0x3c5247, 0x7d7564, 0x34445c, 0x8d8a84];
 const STYLES = ['short', 'crop', 'bob', 'bun', 'beanie', 'bald'];
 
 /**
- * ?bench=1&load=1: the cost of v0.2 before it exists. Thirty extra cars run full physics,
+ * ?bench=1&load=1: the cost of v0.3 before it exists. Thirty extra cars run full physics,
  * shuttling back and forth, and forty animated people walk near the camera.
  */
 export function createCrowdLoad(ctx) {

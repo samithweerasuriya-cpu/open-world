@@ -80,6 +80,18 @@ export function createPlayerSystem(ctx) {
     transform,
     collider,
     character,
+    /** Getting in or out of a car right now. */
+    get boarding() {
+      return boarding.active;
+    },
+    /** What the climbing in or out looks like now; its `opened` and `shut` count what the door does. */
+    get climbing() {
+      return boarding.view;
+    },
+    /** Behind the wheel, the climbing in done. */
+    get seated() {
+      return player.vehicleId !== null && (!boarding.active || boarding.view.seated === 1);
+    },
     teleport,
     /** Turn on the spot, at once. */
     face(yaw) {

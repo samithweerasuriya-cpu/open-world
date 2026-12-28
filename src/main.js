@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAudioSystem, prepareSounds } from './audio/audio.js';
 import { createCameraRig } from './camera/camera-rig.js';
 import { createMarkers } from './activities/markers.js';
 import { createRace } from './activities/race.js';
@@ -69,7 +70,8 @@ async function boot() {
   }
 
   const progress = createBuildProgress((done) => window.gameLoader?.building(done));
-  const ctx = await createGame(await createPhysics(), progress);
+  const sounds = prepareSounds(); // first, so that nothing waits for them in the end
+  const ctx = await createGame(await createPhysics(), progress, sounds);
   window.gameLoader?.finished();
   if (params.has('debug')) window.openWorld = ctx;
   if (params.has('bench')) {
@@ -78,6 +80,7 @@ async function boot() {
   }
   ctx.menu.show(false);
   ctx.captureMouse = async () => {
+    ctx.audio.start();
     try {
       await ctx.canvas.requestPointerLock();
     } catch (error) {
@@ -111,7 +114,7 @@ async function boot() {
 }
 
 /** Builds the game in pieces, so the loading bar can move in between. */
-async function createGame(physics, progress) {
+async function createGame(physics, progress, sounds) {
   const canvas = document.getElementById('view');
   const save = createSave();
   const settings = createSettings(save);
@@ -170,6 +173,7 @@ async function createGame(physics, progress) {
   if (params.has('bench')) ctx.vitals.health.least = 1;
   const panels = [createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx)];
   ctx.safety = createSafetySystem(ctx);
+  ctx.audio = createAudioSystem(ctx, undefined, sounds?.buffers);
   const benchmark = params.has('bench') ? createBenchmark(ctx, {
     qualities: requested?.split(',') ?? [ctx.qualityName],
     seconds: Number(params.get('seconds') ?? 20),
@@ -328,6 +332,11 @@ async function createGame(physics, progress) {
     ctx.world.propBodies.update(alpha);
     ctx.world.update(ctx.loop.paused ? 0 : dt);
     markers.update(dt);
+    if (!ctx.loop.paused) {
+      const mixing = performance.now();
+      ctx.audio.update(dt);
+      ctx.profiler.mark('audio', mixing);
+    }
     ctx.profiler.beginGpu();
     const drawing = performance.now();
     ctx.draw();
@@ -377,7 +386,7 @@ async function createGame(physics, progress) {
   for (const done of ctx.world.preloadSteps(ctx.focus.position.x, ctx.focus.position.z)) await progress.reach(0.3 + done * 0.6);
   physics.world.step(); // builds the query structures before the first ray cast
   await progress.reach(0.9);
-  await warmUp(ctx, progress);
+  await warmUp(ctx, progress, sounds);
   ctx.loop.start();
   return ctx;
 }
@@ -386,7 +395,7 @@ async function createGame(physics, progress) {
  * Everything the first frames would otherwise wait for: all shaders of this level, then the first
  * view's textures, meshes and shadows. The second frame is not like the first: more things show in it.
  */
-async function warmUp(ctx, progress) {
+async function warmUp(ctx, progress, sounds) {
   const { renderer } = ctx;
   await (ctx.lastPass ? ctx.lastPass.compile() : renderer.compileAsync(ctx.scene, ctx.camera));
   for (const done of [0.94, 0.98]) {
@@ -396,6 +405,7 @@ async function warmUp(ctx, progress) {
   // Reading a pixel waits until the graphics chip has finished all of it.
   const gl = renderer.getContext();
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  await sounds?.finish(progress); // last, so the worker has had all this time
 }
 
 boot().catch((error) => {

@@ -1,6 +1,6 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
 
-const DOWNTOWN = { x: -110, z: 20, radius: 260 };
+export const DOWNTOWN = { x: -110, z: 20, radius: 260 };
 const PAVEMENT_WIDTH = 4;
 const FLOOR = 3.5;
 

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Port Calder sounds</title>
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #181b1f; color: #fff; font: 16px/1.45 "Segoe UI", system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 1; background: #181b1f; border-bottom: 1px solid #343a40; padding: 14px 24px; }
+    header .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
+    main { max-width: 1000px; padding: 4px 24px 60px; }
+    h1 { margin: 0 0 10px; font-size: 22px; }
+    h2 { margin: 28px 0 8px; font-size: 18px; }
+    p { margin: 6px 0 12px; color: #c9ccce; max-width: 70ch; }
+    .group { display: flex; align-items: center; gap: 6px; }
+    button { font: inherit; color: #fff; background: #343a40; border: 1px solid #4c545b; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+    button:hover { background: #414950; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #d8a24a; outline-offset: 2px; }
+    button[aria-pressed="true"] { background: #d8a24a; border-color: #d8a24a; color: #181b1f; font-weight: 600; }
+    input { accent-color: #d8a24a; }
+    .sound { display: grid; grid-template-columns: 250px 1fr; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid #2a2f34; }
+    .sound small { display: block; color: #a9adb0; }
+    .sound .group { flex-wrap: wrap; }
+    .options { flex-wrap: wrap; gap: 8px 28px; margin-bottom: 10px; }
+    select { font: inherit; color: #fff; background: #343a40; border: 1px solid #4c545b; border-radius: 6px; padding: 5px 8px; }
+    .slider { display: grid; grid-template-columns: 70px 140px 76px; align-items: center; gap: 8px; }
+    .slider output { font-variant-numeric: tabular-nums; }
+    #cars .group { gap: 6px 20px; }
+    #drives { margin: 4px 0 12px; }
+    #now { min-height: 1.5em; color: #d8a24a; }
+    @media (max-width: 640px) { .sound { grid-template-columns: 1fr; gap: 6px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Port Calder sounds</h1>
+    <div class="row">
+      <div class="group" role="group" aria-label="Strength" id="strengths"></div>
+      <label class="group">Volume <input type="range" id="volume" min="0" max="1" step="0.05"> <output id="volume-value"></output></label>
+      <div id="now" role="status"></div>
+    </div>
+  </header>
+  <main>
+    <p>Each number is one variant. The game picks one by itself, never the same twice in a row, and changes pitch and level a little,
+      so a button sounds slightly different each time. Equal sounds keep a short pause, as in the game, so a very quick second
+      click can be silent. The volume starts where the game starts.</p>
+    <section>
+      <h2>Walking over every surface</h2>
+      <p>Eight steps on each surface, one after the other. The jump scene jumps and lands once on each.</p>
+      <div class="group" id="scenes"></div>
+    </section>
+    <section>
+      <h2>Driving</h2>
+      <p>The sliders start an engine and keep it running until Stop. A speed below 0 is reverse.
+        The game itself works out the gears. With one press, a car pulls away hard, cruises, and brakes.</p>
+      <div class="group options">
+        <label class="group">Ground <select id="surface"></select></label>
+        <label class="group"><input type="checkbox" id="inside"> Heard from inside, as in first person</label>
+      </div>
+      <div class="group" id="drives"></div>
+      <div id="cars"></div>
+    </section>
+    <section>
+      <h2>Places</h2>
+      <p>The ambience of each place alone, at its strongest, until Stop. It is meant to be quiet: set the volume as you would
+        for the game. The walks go straight through the real city, with the single sounds that would be heard on the way,
+        and blend one place into the next.</p>
+      <div class="group options">
+        <label class="group">Ambience <input type="range" id="ambience" min="0" max="1" step="0.05"> <output id="ambience-value"></output></label>
+        <label class="group"><input type="checkbox" id="steps" checked> With footsteps on the walks</label>
+      </div>
+      <div class="group options" id="strolls"></div>
+      <div id="beds"></div>
+    </section>
+    <div id="sounds"></div>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
