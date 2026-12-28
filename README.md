@@ -73,10 +73,31 @@ The controls, cars, race and city layout are the same as in 0.1.
 | <kbd>R</kbd> | Reset the car |
 | <kbd>Esc</kbd> | Pause and settings |
 
-## Coming next
+## Roadmap
 
-First sounds, better menus, better surfaces, more natural people and movement, then day and night, weather,
-traffic and pedestrians.
+What is planned, in this order. Plans can change, and there are no dates.
+
+**Next updates**
+
+| | |
+|---|---|
+| **First sounds** | Footsteps, engines, tyres, crashes, and a city you can hear |
+| **Menus** | A start screen, a clearer menu and new lettering |
+| **Surfaces** | More realistic walls, roads and ground |
+| **People** | More natural characters and movement, also getting in and out of cars |
+| **Streets** | Bends, alleys, a square and a park instead of a plain grid, with market stalls and café tables |
+| **Challenges** | Send a friend a link with your race time to beat, and race the ghost of your own best run |
+| **Phones and tablets** | Touch controls, and basic gamepad support |
+
+**After that**
+
+1. **Day, night and weather:** street lamps and lit windows, rain, storms and fog, wet roads, and a photo mode.
+2. **Driving and damage:** gears, skid marks, dents, broken glass, and the first music.
+3. **A living city:** traffic and pedestrians that react to what you do.
+4. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+5. **Police:** a wanted level, chases and ways to get away.
+6. **Combat:** stylised, with no gore.
+7. **Missions and a story:** side jobs, money, a garage and a safehouse.
 
 ## How it is made
 
