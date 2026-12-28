@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.1.2 is released. More updates come next, then v0.1.5. Build only what the current round lists.
+v0.1.3 is released. More updates come next, then v0.1.5. Build only what the current round lists.
 
 ## Sessions
 
