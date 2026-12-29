@@ -308,5 +308,5 @@ export default async function (test) {
     for (const v of data) most = Math.max(most, Math.abs(v));
     assert(most > 0.02 && most < LIMITER.ceiling * 0.7, `reaches ${most.toFixed(2)}`);
   });
-  assert(Object.keys(ENGINES).join() === Object.keys(ENGINE).join());
+  assert(Object.keys(ENGINE).every((type) => (ENGINE[type].recording ?? type) in ENGINES) && Object.keys(ENGINES).every((type) => type in ENGINE));
 }

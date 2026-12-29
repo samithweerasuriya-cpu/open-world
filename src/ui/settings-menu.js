@@ -1,12 +1,12 @@
-import { SINGLE_COST } from '../config.js';
+import { CAMERA, SINGLE_COST } from '../config.js';
 import { needsReload, PHONE_CHOICES } from '../core/reload.js';
-import { SINGLES, singleOfLevel } from '../core/single-settings.js';
-import { DAY_LENGTHS, FRAME_LIMITS, QUALITY_CHOICES, SENSITIVITY, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
+import { PHONE_CROWDS, SINGLES, singleOfLevel } from '../core/single-settings.js';
+import { DAY_LENGTHS, FIELD_OF_VIEW, FRAME_LIMITS, QUALITY_CHOICES, SENSITIVITY, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
 
 const element = (id) => document.getElementById(id);
 const title = (name) => name[0].toUpperCase() + name.slice(1);
 const TOUCH_SWITCHES = ['left', 'gas', 'vibrate'];
-const LABELS = { shadows: { low: 'Off' }, reflections: { low: 'Off' } };
+const LABELS = { shadows: { low: 'Off' }, reflections: { low: 'Off' }, crowd: { off: 'None' } };
 
 /** One button for each value. */
 function addChoices(row, values, label, pick) {
@@ -29,6 +29,7 @@ export function createSettingsMenu(ctx) {
   const { settings } = ctx;
   const question = element('reload-confirm');
   const slider = element('sensitivity');
+  const view = element('fov');
   const invert = element('invert-y');
   const stats = element('show-stats');
   const mute = element('mute');
@@ -54,16 +55,24 @@ export function createSettingsMenu(ctx) {
   addChoices(element('limit-choices'), FRAME_LIMITS, (limit) => (limit === 'screen' ? 'Screen rate' : `${limit} fps`), (limit) => ctx.chooseLimit(limit));
 
   const rows = {};
+  const choicesOf = (key) => (key !== 'crowd' ? SINGLES[key] : ctx.phone ? PHONE_CROWDS : SINGLES.crowd.filter((value) => value !== 'few'));
   for (const key in SINGLES) {
     rows[key] = element(`${key}-choices`);
-    addChoices(rows[key], SINGLES[key], (value) => LABELS[key]?.[value] ?? title(value), (value) => {
+    addChoices(rows[key], choicesOf(key), (value) => LABELS[key]?.[value] ?? title(value), (value) => {
       if (key === 'edges' && !ctx.quality.lastPass && value !== (ctx.singles.edges ?? 'on')) ask('Smooth edges', () => ctx.reloadWithSingle(key, value));
       else ctx.chooseSingle(key, value);
     });
   }
   element('graphics-defaults').addEventListener('click', () => {
-    if (needsReload(ctx.qualityName, 'auto') || ctx.singles.edges === 'off') ask('Restoring the defaults', () => ctx.reloadWithDefaults());
-    else ctx.restoreGraphics();
+    if (needsReload(ctx.qualityName, 'auto') || ctx.singles.edges === 'off') ask('Restoring the defaults', () => {
+      settings.set('fov', CAMERA.fov);
+      ctx.reloadWithDefaults();
+    });
+    else {
+      settings.set('fov', CAMERA.fov);
+      ctx.restoreGraphics();
+      menu.refresh();
+    }
   });
 
   const tabs = [...element('tabs').children];
@@ -83,6 +92,11 @@ export function createSettingsMenu(ctx) {
   Object.assign(slider, { min: SENSITIVITY.min, max: SENSITIVITY.max, step: 0.05 });
   slider.addEventListener('input', () => {
     settings.set('sensitivity', Number(slider.value));
+    menu.refresh();
+  });
+  Object.assign(view, { ...FIELD_OF_VIEW, step: 1 });
+  view.addEventListener('input', () => {
+    settings.set('fov', Number(view.value));
     menu.refresh();
   });
   element('pad-vibrate').addEventListener('change', (event) => settings.set('padVibrate', event.target.checked));
@@ -117,7 +131,8 @@ export function createSettingsMenu(ctx) {
     range.addEventListener('input', () => setTouch(key, Number(range.value)));
   }
   for (const key of TOUCH_SWITCHES) element(`touch-${key}`).addEventListener('change', (event) => setTouch(key, event.target.checked));
-  element('singles').hidden = ctx.phone;
+  // A phone has only this one of them.
+  if (ctx.phone) for (const row of element('singles').children) row.hidden = row.id !== 'crowd-row';
   mute.addEventListener('click', () => setSound('muted', !settings.values.muted));
 
   const menu = {
@@ -133,19 +148,21 @@ export function createSettingsMenu(ctx) {
       element('limit-note').textContent = { address: 'Set by the address of this page.', level: `${title(qualityName)} starts at this limit.` }[ctx.limitFrom] ?? '';
       let own = false;
       for (const key in SINGLES) {
-        const value = singles[key] ?? singleOfLevel(key, qualityName);
-        own ||= key in singles;
+        const value = key === 'crowd' && ctx.crowdSent ? 'off' : singles[key] ?? singleOfLevel(key, qualityName, ctx.phone);
+        own ||= key in singles && !ctx.phone;
         showChoice(rows[key], value);
         const cost = element(`${key}-cost`);
         cost.textContent = SINGLE_COST[key][value] ?? '';
         cost.dataset.cost = cost.textContent;
       }
       element('effects-row').hidden = element('blur-row').hidden = !ctx.quality.lastPass;
-      element('edges-row').hidden = Boolean(ctx.quality.lastPass);
+      element('edges-row').hidden = ctx.phone || Boolean(ctx.quality.lastPass);
       element('quality-note').textContent = [
         qualityMode === 'auto' ? `Now ${qualityName}. Steps down by itself if the game runs slowly.` : '',
         own ? 'With your own changes below. Picking a level clears them.' : '',
       ].filter(Boolean).join(' ');
+      view.value = settings.values.fov;
+      element('fov-value').textContent = `${Math.round(settings.values.fov)}°`;
       slider.value = settings.values.sensitivity;
       element('sensitivity-value').textContent = `${Number(settings.values.sensitivity).toFixed(2)}x`;
       const { touch } = settings.values;

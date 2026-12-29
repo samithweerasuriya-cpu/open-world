@@ -1,4 +1,4 @@
-import { AUTO_QUALITY, TOO_SLOW } from '../config.js';
+import { AUTO_QUALITY, CROWD_GUARD, TOO_SLOW } from '../config.js';
 
 const LEVELS = ['phone', 'low', 'medium', 'high'];
 const IGNORE = 0.25; // seconds; a hidden window, not a slow frame
@@ -113,6 +113,53 @@ export function createAutoQuality({ level, lower, lowest = 'low', target = () =>
     },
   };
   return auto;
+}
+
+/**
+ * For phones: sends the traffic and the people away while the game still runs well enough, so before it stutters. Two signs, each for some seconds
+ * in a row: the work of a frame leaves hardly any time, or the first frames come late.
+ * @param {{ wanted: () => boolean, target: () => number, stop: () => void }} hooks
+ *   wanted: there is a crowd that the player did not pick; target: milliseconds the frame limit gives a frame, 0 without a limit
+ */
+export function createCrowdGuard({ wanted, target, stop }) {
+  let settling = AUTO_QUALITY.settle;
+  let [seconds, frames, late, work, heavy, sinceBuild] = [0, 0, 0, 0, 0, Infinity];
+  const clear = () => {
+    seconds = frames = late = work = 0;
+  };
+  return {
+    reset() {
+      settling = AUTO_QUALITY.settle;
+      heavy = 0;
+      clear();
+    },
+    /** @param {number} dt seconds since the last frame @param {number} workMs of this frame @param {number} buildMs of it spent on pieces of the city */
+    update(dt, workMs, buildMs = 0) {
+      if (!wanted()) return;
+      if (dt > IGNORE) {
+        heavy = 0;
+        clear();
+        return;
+      }
+      if (settling > 0) {
+        settling -= dt;
+        return;
+      }
+      sinceBuild = buildMs >= AUTO_QUALITY.buildMs ? 0 : sinceBuild + 1;
+      if (sinceBuild < AUTO_QUALITY.afterBuild) return;
+      const time = Math.max(FRAME_MS, target());
+      seconds += dt;
+      frames += 1;
+      work += workMs;
+      if (dt * 1000 > time * AUTO_QUALITY.slack) late += 1;
+      if (seconds < 1) return;
+      heavy = work / frames > time * CROWD_GUARD.work || late / frames > CROWD_GUARD.late ? heavy + 1 : 0;
+      clear();
+      if (heavy < CROWD_GUARD.seconds) return;
+      heavy = 0;
+      stop();
+    },
+  };
 }
 
 /** Tells once when a device cannot hold `TOO_SLOW.fps` on its lowest level. @param {() => void} tell */

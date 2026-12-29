@@ -333,11 +333,26 @@ const CRY = [1, 0.75, 0.55, 0.3, 0.16, 0.08];
     layers: calls.map((call) => ({ overtones: CRY, tremble: [31, 0.22], rasp: 0.5, level: 0.8, ...call })),
   },
 }));
+/** People in the street, without words: a shout in two or three beats, and a breath caught in fright. low and high: the voice. */
+for (const [voice, pitch] of [['low', 1], ['high', 1.72]]) {
+  const call = (from, top, to, at, long) => ({
+    glide: [[0, from * pitch], [long * 0.25, top * pitch], [long, to * pitch]], swell: [[0, 0], [long * 0.15, 0.9], [long * 0.6, 1], [long, 0]],
+    overtones: voice === 'low' ? [0.6, 0.9, 1, 0.8, 0.5, 0.42, 0.2, 0.1] : [0.8, 1, 0.7, 0.35, 0.2, 0.1], tremble: [6, 0.08], rasp: 0.28, at, level: 0.8,
+  });
+  SOUNDS[`shout-${voice}`] = {
+    bus: 'effects', level: 0.075, variants: 2, near: 5, far: 70,
+    make: { seconds: 0.95, vary: 0.12, drive: 1.1, coarse: 4, echo: [[0.09, 0.14, 1500]], layers: [call(150, 235, 180, 0, 0.26), call(175, 250, 135, 0.34, 0.5)] },
+  };
+  SOUNDS[`gasp-${voice}`] = {
+    bus: 'effects', level: 0.05, variants: 2, near: 4, far: 45,
+    make: { seconds: 0.45, vary: 0.12, coarse: 2, layers: [call(190, 310, 240, 0.02, 0.3), { noise: [700, 3200], attack: 0.05, decay: 0.09, level: 0.35 }] },
+  };
+}
 /** Two notes that do not quite fit, over open water. */
 ambient('ship-horn', {
   level: 0.062, variants: 1, near: 220, far: 1100,
   make: {
-    seconds: 4.6, vary: 0.02, drive: 1.2, coarse: 2, echo: [[0.55, 0.3, 500], [1.15, 0.18, 350]],
+    seconds: 4.6, vary: 0.02, drive: 1.2, coarse: 4, echo: [[0.55, 0.3, 500], [1.15, 0.18, 350]],
     layers: [
       { glide: [[0, 116], [0.35, 124], [2.6, 124], [3.1, 118]], swell: [[0, 0], [0.45, 0.8], [1.2, 1], [2.5, 0.9], [3.2, 0]], overtones: [0.8, 1, 0.8, 0.55, 0.4, 0.25, 0.14, 0.08], level: 0.8 },
       { glide: [[0, 146], [0.4, 156], [2.5, 156], [3, 149]], swell: [[0, 0], [0.6, 0.7], [1.2, 1], [2.4, 0.9], [3.1, 0]], overtones: [0.7, 1, 0.6, 0.4, 0.25, 0.12], level: 0.6 },
@@ -356,7 +371,7 @@ ambient('far-siren', {
 ambient('far-clank', {
   level: 0.045, variants: 3, near: 60, far: 420,
   make: {
-    seconds: 1.5, vary: 0.12, coarse: 2, echo: [[0.13, 0.5, 900], [0.31, 0.35, 700], [0.52, 0.2, 500]],
+    seconds: 1.5, vary: 0.12, coarse: 4, echo: [[0.13, 0.5, 900], [0.31, 0.35, 700], [0.52, 0.2, 500]],
     layers: [
       { modes: [[143, 0.1, 0.8], [262, 0.13, 1], [411, 0.1, 0.8], [688, 0.07, 0.5], [1130, 0.05, 0.25]], attack: 0.004, level: 0.8 },
       { modes: [[151, 0.08, 0.8], [282, 0.1, 1], [453, 0.08, 0.6]], at: 0.17, attack: 0.004, level: 0.35 },

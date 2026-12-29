@@ -1,7 +1,7 @@
 import RAPIER from 'rapier';
 import { FIXED_DT, GRAVITY } from '../config.js';
 
-const GROUP = { WORLD: 1, VEHICLE: 2, PLAYER: 4, WALL: 8, POLE: 16, LOOSE: 32 };
+const GROUP = { WORLD: 1, VEHICLE: 2, PLAYER: 4, WALL: 8, POLE: 16, LOOSE: 32, PERSON: 64 };
 const ALL = 0xffff;
 const groups = (member, mask) => ((member << 16) | mask) >>> 0;
 
@@ -18,6 +18,7 @@ export const COLLISION = {
   wall: groups(GROUP.WALL, ALL),
   vehicle: groups(GROUP.VEHICLE, ALL),
   player: groups(GROUP.PLAYER, ALL),
+  person: groups(GROUP.PERSON, GROUP.PLAYER), // people in the street: only the player on foot bumps into them
   castGround: groups(ALL, GROUP.WORLD),
   castSolid: groups(ALL, GROUP.WORLD | GROUP.VEHICLE | GROUP.POLE),
   castBody: groups(ALL, GROUP.WORLD | GROUP.VEHICLE | GROUP.POLE | GROUP.LOOSE), // room for a person

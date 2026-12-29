@@ -56,8 +56,22 @@ export default async function drivingTests(test) {
       events.emit('vehicle_collided', { vehicleId, otherId: null, impulse: lost * HANDLING.saloon.mass, position, point: { x: position.x + x, y: 0.6, z: -BODIES.saloon.length / 2 } });
     };
     const wait = (seconds) => { for (let i = 0; i < seconds * 60; i++) damage.fixedUpdate(1 / 60); };
-    return { cars, damage, crash, wait, puffs, of: (id) => cars.get(id).vehicle };
+    return { cars, events, damage, crash, wait, puffs, of: (id) => cars.get(id).vehicle };
   };
+
+  await test('two cars that meet are both dented, but not in the same step', () => {
+    const { damage, wait, of, events, cars } = garage();
+    const { position } = cars.get(0).transform.current;
+    events.emit('vehicle_collided', { vehicleId: 0, otherId: 1, impulse: 10 * HANDLING.saloon.mass, position, point: { x: position.x, y: 0.6, z: position.z - 2 } });
+    assert(of(0).slot.wreck && !of(1).slot.wreck && of(1).damage, 'both at once, or the second one is not hurt');
+    damage.fixedUpdate(1 / 60);
+    assert(of(1).slot.wreck, 'the second one was forgotten');
+    wait(1);
+    events.emit('vehicle_collided', { vehicleId: 2, otherId: 3, impulse: 10 * HANDLING.saloon.mass, position: cars.get(2).transform.current.position });
+    damage.mend(3);
+    wait(0.1);
+    assert(of(2).slot.wreck && !of(3).slot.wreck, 'a repaired car got its dent afterwards');
+  });
 
   await test('a car that makes room for a newer wreck is whole again in every way, and stops smoking', () => {
     const { crash, wait, puffs, of } = garage();

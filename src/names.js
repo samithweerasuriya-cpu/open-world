@@ -5,6 +5,7 @@ export const CAR_NAMES = {
   saloon: 'Marlow 4',
   coupe: 'Corvane S',
   offroader: 'Brant X',
+  towtruck: 'Haskin Tow',
 };
 
 export const SHOP_NAMES = [

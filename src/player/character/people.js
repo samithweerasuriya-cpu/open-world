@@ -65,6 +65,12 @@ export function createPeople(renderer) {
     return made;
   };
 
+  const tints = new Map();
+  const tinted = (color) => {
+    if (!tints.has(color)) tints.set(color, createPeopleMaterial(new THREE.Color(...color)));
+    return tints.get(color);
+  };
+
   const people = {
     /** 'off', 'loading', 'on' or 'missing' */
     state: 'off',
@@ -122,16 +128,17 @@ export function createPeople(renderer) {
         if (this.state !== 'on') this.state = 'missing';
       });
     },
-    /** Give a character the body of a person, now or once it is there. */
-    dress(character, id) {
-      waiting.push([character, id]);
+    /** Give a character the body of a person, now or once it is there. tint: one of a few lists of three numbers, times the clothes. */
+    dress(character, id, tint = null) {
+      waiting.push([character, id, tint]);
     },
     /** At most one thing a frame. */
     update() {
       if (queue.length) queue.shift()();
       else if (this.state === 'on' && waiting.length) {
         const next = waiting.shift();
-        next[0].wear(figure(next[1]));
+        const body = figure(next[1]);
+        next[0].wear(next[2] ? { ...body, material: tinted(next[2]) } : body);
         dressed.push(next);
       }
     },

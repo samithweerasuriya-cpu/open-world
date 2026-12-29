@@ -10,16 +10,20 @@ const PARTS = {
   distance: ['viewDistance', 'near', 'mid', 'fine', 'props', 'cars'],
   life: ['life'],
   textures: ['photos', 'people'],
+  crowd: ['crowd'],
 };
 const SWITCH = ['off', 'on'];
+const CROWDS = ['off', 'few', ...LEVELS]; // few: what phones begin with
+export const PHONE_CROWDS = ['off', 'few', 'low', 'medium'];
 const BLUR = ['off', 'soft', 'strong']; // never part of a level: only who wants it gets it
 
 export const SINGLES = {
-  resolution: LEVELS, shadows: [...LEVELS, 'ultra'], reflections: LEVELS, distance: LEVELS, life: LEVELS, textures: ['off', ...LEVELS, 'ultra'], edges: SWITCH, effects: SWITCH, blur: BLUR,
+  resolution: LEVELS, shadows: [...LEVELS, 'ultra'], reflections: LEVELS, distance: LEVELS, life: LEVELS, textures: ['off', ...LEVELS, 'ultra'], crowd: CROWDS, edges: SWITCH, effects: SWITCH, blur: BLUR,
 };
 
-/** What a level has when nothing is picked. Ultra shares most parts with high; phone has parts of its own. */
-export function singleOfLevel(key, level) {
+/** What a level has when nothing is picked. Ultra shares most parts with high; phone has parts of its own. Phones have few people and cars on every level. */
+export function singleOfLevel(key, level, phone = false) {
+  if (key === 'crowd' && (phone || level === 'phone')) return 'few';
   if (SINGLES[key] === SWITCH) return 'on';
   if (SINGLES[key] === BLUR) return 'off';
   return SINGLES[key].includes(level) || level === 'phone' ? level : 'high';
@@ -32,20 +36,28 @@ export function readSingles(stored) {
   return singles;
 }
 
+/** The stored settings that count on this device: a phone has only the crowd, and a computer has no 'few'. */
+export function singlesFor(stored, phone) {
+  const { crowd, ...others } = stored;
+  const offered = phone ? PHONE_CROWDS : CROWDS.filter((value) => value !== 'few');
+  return { ...(phone ? {} : others), ...(offered.includes(crowd) ? { crowd } : {}) };
+}
+
 /**
  * @param {Record<string, object>} levels QUALITY
  * @param {string} level
  * @param {Record<string, string>} singles only what the player picked
+ * @param {boolean} [phone] a device with touch and nothing else
  * @returns {object} a level of its own, or the very same one when nothing was picked
  */
-export function withSingles(levels, level, singles) {
+export function withSingles(levels, level, singles, phone = false) {
   const base = levels[level];
   let own = base;
   for (const key in PARTS) {
-    const pick = singles[key];
+    const pick = singles[key] ?? (phone ? singleOfLevel(key, level, phone) : undefined);
     if (!pick || pick === singleOfLevel(key, level)) continue;
     if (own === base) own = { ...base };
-    for (const part of PARTS[key]) own[part] = pick === 'off' ? null : levels[pick][part];
+    for (const part of PARTS[key]) own[part] = pick === 'off' ? null : levels[pick === 'few' ? 'phone' : pick][part];
   }
   return own;
 }

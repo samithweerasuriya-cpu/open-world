@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY, SINGLE_COST } from '../src/config.js';
-import { readSingles, SINGLES, singleOfLevel, smoothsEdges, withSingles } from '../src/core/single-settings.js';
+import { readSingles, SINGLES, singleOfLevel, singlesFor, smoothsEdges, withSingles } from '../src/core/single-settings.js';
 import { createEntityStore } from '../src/core/entities.js';
 import { createEventBus } from '../src/core/events.js';
 import { createFrameLimit } from '../src/core/frame-limit.js';
@@ -184,7 +184,7 @@ export default async function (test) {
   });
 
   await test('a single setting changes only its own part of a level', () => {
-    const parts = { resolution: 'pixelRatio,fullPixels', shadows: 'shadow', reflections: 'shaderDetail', distance: 'viewDistance,near,mid,fine,props,cars', life: 'life', textures: 'photos,people' };
+    const parts = { resolution: 'pixelRatio,fullPixels', shadows: 'shadow', reflections: 'shaderDetail', distance: 'viewDistance,near,mid,fine,props,cars', life: 'life', textures: 'photos,people', crowd: 'crowd' };
     for (const level of Object.keys(QUALITY)) {
       assert(withSingles(QUALITY, level, {}) === QUALITY[level], 'nothing picked: the level itself');
       for (const key in parts) {
@@ -192,7 +192,7 @@ export default async function (test) {
         for (const pick of SINGLES[key]) {
           const own = withSingles(QUALITY, level, { [key]: pick });
           for (const part of new Set([...Object.keys(QUALITY[level]), ...Object.keys(own)])) {
-            const from = parts[key].split(',').includes(part) && own !== QUALITY[level] ? pick : level;
+            const from = parts[key].split(',').includes(part) && own !== QUALITY[level] ? (pick === 'few' ? 'phone' : pick) : level;
             assert(own[part] === (from === 'off' ? null : QUALITY[from][part]), `${key} ${pick} on ${level}: ${part}`);
           }
           assert(SINGLE_COST[key][pick], `${key} ${pick} has no cost label`);
@@ -202,6 +202,21 @@ export default async function (test) {
     }
     assert(JSON.stringify(readSingles({ shadows: 'high', distance: 'far', other: 1 })) === '{"shadows":"high"}');
     assert(JSON.stringify(readSingles('high')) === '{}' && JSON.stringify(readSingles(undefined)) === '{}');
+  });
+
+  await test('phones begin with few cars and people on every level, and have only that single setting', () => {
+    const few = QUALITY.phone.crowd;
+    assert(few.cars === 5 && few.people === 6);
+    for (const level of ['phone', 'low', 'medium']) {
+      const own = withSingles(QUALITY, level, {}, true);
+      assert(own.crowd === few && own.viewDistance === QUALITY[level].viewDistance, level);
+      assert(withSingles(QUALITY, level, { crowd: 'off' }, true).crowd === null, `${level}: none`);
+      assert(singleOfLevel('crowd', level, true) === 'few');
+    }
+    const stored = readSingles({ shadows: 'high', crowd: 'off', edges: 'off' });
+    assert(JSON.stringify(singlesFor(stored, true)) === '{"crowd":"off"}');
+    assert(JSON.stringify(singlesFor(stored, false)) === '{"shadows":"high","edges":"off","crowd":"off"}');
+    assert(!('crowd' in singlesFor({ crowd: 'high' }, true)) && !('crowd' in singlesFor({ crowd: 'few' }, false)));
   });
 
   await test('one part of the address changes and the others stay as written', () => {

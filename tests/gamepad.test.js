@@ -44,6 +44,23 @@ export default async function gamepadTests(test) {
       g.input.clear();
       assert(g.input.axis('back', 'forward') === 0 && g.input.axis('left', 'right') === 0, 'not cleared');
     });
+    await test('in a car the pad hooks and winds the winch, on foot it does not', () => {
+      const g = setup();
+      g.ctx.player.state.vehicleId = 3;
+      g.poll();
+      g.press(4);
+      g.press(12);
+      g.poll();
+      assert(g.input.wasPressed('hook') && g.input.isHeld('winch_in') && !g.input.isHeld('winch_out'), 'in');
+      g.press(12, 0);
+      g.press(14);
+      g.poll();
+      assert(!g.input.isHeld('winch_in') && g.input.isHeld('winch_out'), 'out');
+      g.ctx.player.state.vehicleId = null;
+      g.poll();
+      assert(!g.input.isHeld('winch_out'), 'on foot');
+      assert(g.input.label('hook') === 'Left shoulder' && g.input.label('winch_in') === 'D-pad up', 'labels');
+    });
     await test('a button acts once each time it goes down', () => {
       const g = setup();
       let times = 0;

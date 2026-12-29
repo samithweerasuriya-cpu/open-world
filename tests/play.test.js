@@ -140,7 +140,7 @@ export default async function (test) {
   });
 
   await test('every setting survives a save file, and older saves keep their choices', () => {
-    const chosen = { quality: 'low', sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, muted: true, dayLength: 48, hours24: false, weather: 'fog', padVibrate: false };
+    const chosen = { quality: 'low', fov: 61, sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, muted: true, dayLength: 48, hours24: false, weather: 'fog', padVibrate: false };
     const from = createSave(memory());
     const settings = createSettings(from);
     assert(Object.keys(settings.values).sort().join() === Object.keys(chosen).sort().join(), 'a new setting must be added to this test');

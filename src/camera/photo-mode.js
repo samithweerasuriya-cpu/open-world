@@ -3,6 +3,7 @@ import { CAMERA, PHOTO } from '../config.js';
 import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
 import { damp } from '../core/transform.js';
 import { CITY_NAME } from '../names.js';
+import { standBack } from './camera-rig.js';
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -69,7 +70,7 @@ export function createPhotoMode(ctx) {
       yaw = ctx.cameraRig.yaw;
       pitch = ctx.cameraRig.pitch;
       if (inside) { // from the player's own eyes: start behind instead
-        const back = body ? CAMERA.car.distance : CAMERA.foot.distance;
+        const back = (body ? CAMERA.car.distance : CAMERA.foot.distance) * standBack(ctx.settings.values.fov);
         camera.position.copy(middle);
         slide('y', 0.8);
         slide('x', Math.sin(yaw) * back);
@@ -100,8 +101,9 @@ export function createPhotoMode(ctx) {
       slide('x', wanted.x);
       slide('z', wanted.z);
       slide('y', wanted.y);
-      if (Math.abs(camera.fov - CAMERA.fov) > 0.02) {
-        camera.fov = CAMERA.fov;
+      const { fov } = ctx.settings.values;
+      if (Math.abs(camera.fov - fov) > 0.02) {
+        camera.fov = fov;
         camera.updateProjectionMatrix();
       }
       camera.updateMatrixWorld();

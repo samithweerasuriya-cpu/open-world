@@ -10,8 +10,9 @@ const OPEN = 15000; // Hz, a low-pass that takes nothing
 /** One engine as it is heard: three speeds of it, each pulling and coasting, blended. */
 function createEngineSound(mixer, type) {
   const { idle, redline, level, low, bright } = ENGINE[type];
-  const { speeds } = ENGINES[type];
-  const loops = mixer.createLoops([...engineLoops(type), 'gear-whine']);
+  const recording = ENGINE[type].recording ?? type;
+  const { speeds } = ENGINES[recording];
+  const loops = mixer.createLoops([...engineLoops(recording), 'gear-whine']);
   const engine = createEngine(type);
   const whine = speeds.length * 2;
   return {
@@ -113,7 +114,7 @@ function createRoadSound(mixer) {
  * @param {ReturnType<typeof import('./mixer.js').createMixer>} mixer
  */
 export function createCarSounds(mixer) {
-  const engines = Object.fromEntries(Object.keys(ENGINES).map((type) => [type, createEngineSound(mixer, type)]));
+  const engines = Object.fromEntries(Object.keys(ENGINE).map((type) => [type, createEngineSound(mixer, type)]));
   const all = Object.values(engines);
   const road = createRoadSound(mixer);
   let current = null; // the engine that runs or is being started

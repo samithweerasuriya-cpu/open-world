@@ -75,7 +75,9 @@ src/
                     spec.js holds the tuning; audio.js ties them to the game, footsteps.js and
                     impacts.js, doors.js, breath.js, signals.js, car-sounds.js (with engine.js),
                     and beds.js and around.js (with places.js) decide what is heard
-  debug/            profiler, benchmark, autopilot, stand-in for v0.3 load
+  traffic/          cars that drive by themselves: routes, ways, drivers, looks
+  walkers/          people in the street: pavements and places, what they do, how they look
+  debug/            profiler, benchmark, autopilot, full traffic and people for load=1, labels over cars and people
 tests/              in-browser tests; tests/sounds/ is the listening page
 tools/serve.py      local server, 127.0.0.1 only, case-sensitive like GitHub Pages
 tools/bench.py      times the quality levels in Chrome and checks them against the limits
@@ -264,7 +266,7 @@ routes read it now; traffic and police AI will use it later.
 
 **Maps.** `drawCity` draws the city once to a canvas; the maps only move, turn and scale it.
 `ctx.locations` is plain data, `{ id, type, name, x, z }`, planned in `world/locations.js` from
-the shops and landmarks that already exist. They are markers only until v0.5. Routes use
+the shops and landmarks that already exist. They are markers only until v0.7. Routes use
 `findPath` on a copy of the lane graph with lane changes added (`createRouteGraph`), and are
 planned again only when the player leaves the route.
 
@@ -333,7 +335,15 @@ over 45 seconds; the ground gets wet and dries by itself, more slowly. It knows 
 and the bed `rain` and the sound `thunder` are in `audio/`. `wetGrip` in handling.js is the grip on wet streets; loose ground
 keeps `looseGrip`. In a race streets count as dry, and wet grip comes back over 4 seconds after it (`wetFelt` in vehicles.js).
 Thunder has loudness limits of its own in `tests/ambience.test.js`: a near one lies between a footstep and a crash. `cloudy` is the usual sky, unchanged; benchmarks and driving checks stand still in it.
-Lamps mirrored in the ground know nothing of walls.
+Lamps mirrored in the ground know nothing of walls. At night streets and pavements carry a thin film that mirrors the lamps softly, dry nights too.
+
+**Car bodies.** `vehicles/car-body.js` describes a body as a skin: an outline seen from above, and for every height how far the panel lies inside it. `STYLES`
+holds what makes each type look different; sizes, wheels and colliders stay in `BODIES`. Lamps, seams, grilles and the swinging door are laid on that skin (`patch`, `strip`,
+`side`), so they follow any change of shape. `car-parts.js` adds them, the deck of the tow truck and the wheels, one kind of rim for each type. Three meshes by distance:
+full detail within the reach of the level, `far` up to 110 m, `low` beyond and for shadows. `tests/cars.test.js` holds the limits.
+
+**Field of view.** The setting `fov` counts degrees up and down. The distances in `CAMERA` are for 68; `standBack` moves the camera back for a narrower view, so
+people and cars keep their size. From the player's own eyes it is at least `CAMERA.first`, and at top speed `CAMERA.fast` more.
 
 **Photographed surfaces.** Two array textures, colours and relief (normal in red and green, roughness in blue), hold eleven surfaces, a layer for each; the
 sizes by level are in `PHOTOS` in config.js. `tools/make-surfaces.py` makes them. Colours are divided by their average, so the plan's colour of a wall
@@ -451,3 +461,31 @@ strip, and the signs and vents that stand in the plan. Such a sound may carry fu
 Clicks and race signals (`signals.js`) use a third bus that goes round the cabin, the limiter and the gate of
 the pause, so the menu can click while the city is silent. They follow the volume and effects sliders. Sounds
 without highs are kept at half the samples (`coarse`), to stay below 20 MB.
+
+**Traffic.** `roads/junction-rules.js` knows the lamps, which ways across a junction touch, and who gives way; `signals` is one clock for the
+lamps that are drawn, for drivers and for people who cross. `traffic/routes.js` finds the way from street to street, `way.js` turns it into one line with
+steps to the side (a lane change, a parking space, round something in the way), and `traffic.js` drives cars along it. A driver decides ten times a second:
+how fast for the bend, what is ahead in its corridor, whether it may cross, when to sound the horn, when to go round what does not move. Within
+68 m of the player a car has a body that follows its line, further away only a place. A car that is hit stops, and drives on after a while. It belongs to the
+player once they take it. Cars come and go only where `world/sight.js` says that nobody can see it.
+How many there are is `quality.crowd` (`TRAFFIC` in `config.js` has the share for each hour). Races close their streets (`traffic.close`), small activities
+ask for an empty city (`traffic.empty`). Anything else drivers should see goes in with `traffic.addOther`. `?crowd=off` leaves traffic and people out, and so does `bench=1` without
+`load=1`. With `?debug=1`, F4 writes over every car what it does and why.
+
+**People in the street.** `walkers/pavements.js` makes a line along every pavement and joins them at the crossings; `places.js` lists real benches, tables, shop
+windows, stalls and bus stops beside them. `walkers.js` is data only: each person has a role (`CROWD.roles`), picks a place that suits the hour, the weather
+and the role, walks there, waits for the light or for a gap, does what one does there and goes on. Eight times a second one looks a few metres ahead and picks the
+side of the pavement with most room. Some walk in pairs: the second keeps beside the first. How many are out is `outAt` times `quality.crowd.people`;
+they come and go out of sight, like cars. On a crossing they are in `traffic.others`, and so is the player on foot, so drivers brake.
+`look.js` gives each a character, made when first needed and kept, with the clothes in one of a few tints, and draws umbrellas and phones. Close to the player people are solid for the player only.
+
+**Tow truck.** `WORLD.workhorse` takes the kerb place nearest to the start that is not along the race. `vehicles/towing.js` offers the nearest car end behind the boom,
+and joins it with a Rapier rope joint, made anew at each step while the winch winds. Wound in all the way, a ball joint takes over and
+holds that end under the tip, so the car follows like a trailer without swinging. The towed car gets controls of its own (`setDriver`): it rolls,
+and turns its front wheels to the cable. The joint goes when either car is set somewhere by hand, driven by the player, or loses its ground.
+Cars with somebody at the wheel cannot be hooked. Its engine is the recording of the off-roader (`recording` in `audio/spec.js`), as the sounds are near their limit.
+
+**Reactions and falls.** `walkers/reactions.js` listens to events with a place (horn, near miss, crash, theft, somebody hit) and lets everybody near enough
+answer after a moment: `answer()` picks look, step back, shout, flee, film or help from the temperament, the distance and how wary they already are, which fades in
+`REACT.forget` seconds. Somebody in the way of the player's car jumps aside, or not in time: then they fall, lie, sit up and get up, and badly hurt ones stay sitting until helped.
+At most `REACT.fall.most` lie at once, the rest are only pushed. Taking a car that somebody drives puts the driver on the ground beside it (`driver_pulled_out`) and lets a passenger run.

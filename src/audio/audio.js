@@ -7,7 +7,9 @@ import { createBreath } from './breath.js';
 import { createCarSounds } from './car-sounds.js';
 import { createDoors } from './doors.js';
 import { createFootsteps } from './footsteps.js';
+import { createTrafficSounds } from './traffic-sounds.js';
 import { createHorn } from './horn.js';
+import { createWinch } from './winch.js';
 import { createImpacts } from './impacts.js';
 import { createSignals } from './signals.js';
 import { startMakingSounds } from './make-sounds.js';
@@ -15,7 +17,7 @@ import { createMixer } from './mixer.js';
 import { createPlaces } from './places.js';
 import { SOUNDS } from './sounds.js';
 import { createTowerBell } from './tower-bell.js';
-import { AUDIO } from './spec.js';
+import { AUDIO, WINCH } from './spec.js';
 
 /**
  * Begin to make every sound beside the loading, as early as possible; `finish` of what it returns waits for them.
@@ -39,6 +41,8 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let mixer = null;
   let carSounds = null;
   let horn = null;
+  let winch = null;
+  let passing = null;
   let beds = null;
   let places = null;
   let singles = null;
@@ -60,6 +64,8 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
         mixer = createMixer(context, SOUNDS, buffers);
         carSounds = createCarSounds(mixer);
         horn = createHorn(mixer);
+        winch = createWinch(mixer);
+        passing = createTrafficSounds(ctx, mixer);
         places = createPlaces(ctx.plan);
         beds = createBeds(mixer);
         singles = createAround(ctx.plan, places, play);
@@ -120,6 +126,9 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     ctx.events.on('vehicle_collided', timed(impacts.collided)),
     ctx.events.on('prop_hit', timed(impacts.propHit)),
     ctx.events.on('prop_landed', timed(impacts.propLanded)),
+    ctx.events.on('car_hooked', timed(({ position }) => mixer.play('hit-iron', WINCH.hook.car_hooked, position))),
+    ctx.events.on('car_unhooked', timed(({ position }) => mixer.play('hit-iron', WINCH.hook.car_unhooked, position))),
+    ctx.events.on('person_called', timed(({ sound, strength, position }) => mixer.play(sound, strength, position))),
     ctx.events.on('game_paused', settle),
     ctx.events.on('game_resumed', () => {
       start();
@@ -175,6 +184,8 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
       if (context.state === 'running') {
         carSounds.update(dt, car);
         horn.update(car && ctx.input.isHeld('horn') ? car.type : null);
+        winch.update(ctx.towing?.state.winding ?? 0);
+        if (ctx.traffic) passing.update(dt);
       }
       if (!move) return;
       const e = ctx.camera.matrixWorld.elements;

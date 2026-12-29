@@ -8,10 +8,12 @@ import { createCarSounds } from '../../src/audio/car-sounds.js';
 import { makeLoops } from '../../src/audio/loops.js';
 import { createMixer } from '../../src/audio/mixer.js';
 import { createPlaces } from '../../src/audio/places.js';
+import { makeMusic, MUSIC } from './music.js';
 import { makeSounds, SOUNDS } from '../../src/audio/sounds.js';
 import { AROUND, BEDS, FEET } from '../../src/audio/spec.js';
 import { PLAYER } from '../../src/config.js';
 import { CAR_NAMES } from '../../src/names.js';
+import { RATE } from '../../src/audio/synth.js';
 import { createSettings } from '../../src/save/settings.js';
 import { HANDLING } from '../../src/vehicles/handling.js';
 import { createCityPlan } from '../../src/world/city-plan.js';
@@ -28,6 +30,8 @@ const GROUPS = {
   breath: ['Out of breath', 'In and out take turns while stamina is low. Soft is when it starts, Hard with nothing left.'],
   interface: ['Clicks and race signals', 'Always the same, so the strength changes nothing in the game: it plays them at Hard.'],
   ambience: ['Now and then', 'Each plays from as far away as in the game, a little to the left. Soft and Normal are the quietest the game uses.'],
+  shout: ['Shouts', 'People in the street, from 9 m away.'],
+  gasp: ['Fright', 'Somebody who jumps aside or falls, from 5 m away.'],
   hit: ['Hits', 'Soft is walking into it or a slow touch, Hard is a car at full speed. A prop that lands plays the same sound, softer.'],
 };
 const NAMES = {
@@ -41,6 +45,10 @@ const NAMES = {
   'gull-0': ['Gull, long cry', 'near the shore'],
   'gull-1': ['Gull, two short cries', 'near the shore'],
   'gull-2': ['Gull, mewing', 'near the shore'],
+  'shout-low': ['Shout, low voice', 'somebody in the street, without words'],
+  'shout-high': ['Shout, high voice', 'somebody in the street, without words'],
+  'gasp-low': ['Fright, low voice', 'jumping aside'],
+  'gasp-high': ['Fright, high voice', 'jumping aside'],
   'ship-horn': ["Ship's horn", 'out at sea, every 3 to 7 minutes'],
   'far-siren': ['Far siren', 'streets away, every 4 to 10 minutes'],
   'far-clank': ['Yard', 'distant industry in the wasteland'],
@@ -69,7 +77,7 @@ const NAMES = {
 };
 
 /** Metres from which each is usually heard. */
-const AWAY = { gull: 22, ship: 300, 'far-siren': 380, 'far-clank': 110, sign: 4, steam: 3, thunder: 0, 'tower-bell': 45 };
+const AWAY = { shout: 9, gasp: 5, gull: 22, ship: 300, 'far-siren': 380, 'far-clank': 110, sign: 4, steam: 3, thunder: 0, 'tower-bell': 45 };
 const spotOf = (id) => {
   const away = Object.entries(AWAY).find(([start]) => id.startsWith(start))[1];
   return { x: -away * 0.5, y: 0, z: -away * 0.87 };
@@ -384,7 +392,7 @@ const startDrive = (type) => {
   live = false;
   play((going) => drive(type, going));
 };
-const ABOUT = { saloon: 'four cylinders, smooth', coupe: 'six cylinders, bright', offroader: 'eight cylinders, deep and uneven' };
+const ABOUT = { saloon: 'four cylinders, smooth', coupe: 'six cylinders, bright', offroader: 'eight cylinders, deep and uneven', towtruck: 'the same eight cylinders, slower and heavier' };
 for (const type of Object.keys(HANDLING)) {
   const { made, small } = row(CAR_NAMES[type], ABOUT[type],
     slider(type, 'Throttle', 'throttle', [0, 100, 1], '%'),
@@ -441,3 +449,48 @@ for (const [kind, [heading, note]] of Object.entries(GROUPS)) {
 showStrength();
 setVolume();
 window.soundPage = { get car() { return car; }, get carSounds() { return carSounds; }, get mixer() { return mixer; }, get beds() { return beds; }, get context() { return context; } };
+
+// Music: made when first asked for, one piece at a time.
+{
+  const made = new Map();
+  let context = null;
+  let playing = null;
+  const stop = () => {
+    playing?.source.stop();
+    playing?.button.setAttribute('aria-pressed', 'false');
+    playing = null;
+  };
+  for (const [id, { title, about }] of Object.entries(MUSIC)) {
+    const row = document.createElement('div');
+    row.className = 'sound';
+    const name = document.createElement('div');
+    name.append(title, Object.assign(document.createElement('small'), { textContent: about }));
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Play' });
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-label', `Play ${title}`);
+    button.addEventListener('click', () => {
+      const same = playing?.button === button;
+      stop();
+      if (same) return;
+      context ??= new AudioContext();
+      if (!made.has(id)) {
+        const data = makeMusic(id);
+        const buffer = context.createBuffer(1, data.length, RATE);
+        buffer.copyToChannel(data, 0);
+        made.set(id, buffer);
+      }
+      const source = new AudioBufferSourceNode(context, { buffer: made.get(id) });
+      const level = new GainNode(context, { gain: Number(document.querySelector('#volume').value) ** 2 });
+      source.connect(level).connect(context.destination);
+      source.start();
+      source.onended = () => playing?.source === source && stop();
+      playing = { source, button };
+      button.setAttribute('aria-pressed', 'true');
+    });
+    const group = document.createElement('div');
+    group.className = 'group';
+    group.append(button);
+    row.append(name, group);
+    document.querySelector('#music').append(row);
+  }
+}

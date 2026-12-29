@@ -1,6 +1,9 @@
 import { planCourse } from '../src/activities/race-course.js';
 import * as exact from '../src/core/exact-math.js';
 import { createRng } from '../src/core/rng.js';
+import { createRoutes } from '../src/traffic/routes.js';
+import { createPavements } from '../src/walkers/pavements.js';
+import { createPlaces } from '../src/walkers/places.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { planLocations } from '../src/world/locations.js';
 import { planRuns } from '../src/activities/side-runs.js';
@@ -40,16 +43,29 @@ function cityOf(seed) {
   const chunks = [...plan.chunks.values()];
   const ground = [];
   for (let x = -500; x < 520; x += 37) for (let z = -500; z < 520; z += 41) ground.push(plan.terrain.height(x, z));
+  const routes = createRoutes(plan.network);
+  const pavements = createPavements(plan);
+  const things = createPlaces(plan, pavements);
+  const drives = [];
+  const strolls = [];
+  for (let i = 1; i <= 30; i++) {
+    const [from, to] = [(i * 37) % routes.lanes.length, (i * 101) % routes.lanes.length];
+    drives.push(routes.find(from, to, () => true, (way) => 1 + 0.35 * Math.abs(exact.sin(way * 12.9898 + i))));
+    const [a, b] = [things[(i * 53) % things.length], things[(i * 211) % things.length]];
+    strolls.push(pavements.route(a, b)?.map((leg) => (leg.walk ? [leg.walk.id, pavements.cut(leg.walk, leg.from, leg.length, leg.back)] : leg.crossing.id)));
+  }
   return {
+    drives, strolls, kerbs: routes.kerbPlaces(plan.parking).map(({ lane, ...spot }) => [lane.id, spot]),
+    pavements: [pavements.walks.map((walk) => [walk.points, walk.length]), pavements.crossings.map((c) => c.line)], things: things.map(({ type, x, z, dirX, dirZ, s }) => [type, x, z, dirX, dirZ, s]),
     buildings: chunks.map((c) => [c.buildings, c.structures, c.markings, c.decals]), props: chunks.map((c) => c.props),
     parking: [plan.parking, plan.spawn], places, activities: planRuns(plan, places), course, lanes: graph, streets: [blocks, segments, junctions], ground,
   };
 }
 
-/** The code that decides a city, found by following the imports. A race only reads it, and the others draw it. */
+/** The code that decides a city, found by following the imports. A race only reads it, of the props only the sizes count, and the others draw it. */
 async function sources(start) {
   const [found, open] = [new Map(), start.map((path) => new URL(path, import.meta.url).href)];
-  const OUTSIDE = /\/(activities\/race|config|names|world\/geo-builder|world\/shader-kit)\.js$|\/lib\/|\/core\/exact-math\.js$/;
+  const OUTSIDE = /\/(activities\/race|config|names|world\/geo-builder|world\/shader-kit|world\/prop-behaviour)\.js$|\/lib\/|\/core\/exact-math\.js$/;
   while (open.length) {
     const url = open.pop().split('?')[0];
     if (found.has(url) || OUTSIDE.test(url)) continue;
@@ -78,8 +94,8 @@ export default async function (test) {
   });
 
   await test('code that decides the city uses no maths a browser may round its own way', async () => {
-    const files = await sources(['../src/world/city-plan.js', '../src/world/locations.js', '../src/activities/race-course.js', '../src/activities/side-runs.js', '../src/roads/nearest-road.js']);
-    for (const name of ['city-plan', 'plan-blocks', 'plan-places', 'polygon', 'terrain', 'road-network', 'street-plan', 'lane-graph', 'polyline', 'race-course', 'side-runs', 'locations']) assert([...files.keys()].some((url) => url.endsWith(`/${name}.js`)), `${name} was not looked at`);
+    const files = await sources(['../src/world/city-plan.js', '../src/world/locations.js', '../src/activities/race-course.js', '../src/activities/side-runs.js', '../src/roads/nearest-road.js', '../src/roads/junction-rules.js', '../src/traffic/routes.js', '../src/walkers/pavements.js', '../src/walkers/places.js']);
+    for (const name of ['city-plan', 'plan-blocks', 'plan-places', 'polygon', 'terrain', 'road-network', 'street-plan', 'lane-graph', 'polyline', 'race-course', 'side-runs', 'locations', 'routes', 'pavements', 'places']) assert([...files.keys()].some((url) => url.endsWith(`/${name}.js`)), `${name} was not looked at`);
     const wrong = new RegExp(`Math\\.(${LOOSE.join('|')}|random)\\b|\\*\\*`);
     for (const [url, text] of files) {
       const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*$/gm, '');

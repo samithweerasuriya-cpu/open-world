@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.1.6';
+export const GAME_VERSION = '0.3.0';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -74,6 +74,7 @@ export const PLAYER = {
   jumpSpeed: 6.6,
   eyeHeight: 0.72, // above capsule centre
   enterReach: 2.4, // metres from the bodywork
+  pullOut: 2.6, // m/s up to which somebody can be pulled out of a car
 };
 
 /** Shares of a full bar, and seconds. */
@@ -120,6 +121,8 @@ export const RACE = {
  */
 export const TOUCH = { stick: 56, deadZone: 0.1, sprint: 0.95, split: 0.45, look: 2.2, tap: 12, crash: 2500, crashMs: 60 };
 /** A device too slow for the lowest level: seconds with fewer than `fps`. */
+/** When a phone sends traffic and people away by itself: share of a frame's time that work may take, share of frames that may be late, seconds in a row. */
+export const CROWD_GUARD = { work: 0.7, late: 0.04, seconds: 3 };
 export const TOO_SLOW = { fps: 20, seconds: 10 };
 
 /** Dead zone and outer edge of the sticks; look in mouse pixels a second at full tilt; repeat: seconds between steps in the menu. */
@@ -179,8 +182,24 @@ export const PHOTO = { speed: 5, reach: 14, room: 0.3 };
 /** Behind the start menu. height in metres, travel: share of the street to each side, period: seconds there and back, swing and pitch in radians. */
 export const MENU_CAMERA = { height: 11, travel: 0.32, period: 150, swing: 0.32, pitch: -0.02 };
 
+/**
+ * The winch of the tow truck. Metres, seconds. reach: from the tip of the boom to the car. behind: cosine of how far beside the truck it may stand.
+ * still: m/s, faster than that nothing is hooked. low: how far under its middle the hook goes in, as a share of the hull.
+ * lift: how far that end of the car would come up, if the back of the truck did not sink under it. strain: how far the cable may be pulled beyond its length before the winch stalls, snaps: before it breaks.
+ * drag, standing: m/s² with which the car rolls out, and holds while nothing pulls. camera: how much further back it goes.
+ */
+export const TOWING = {
+  reach: 5.5, behind: 0.5, still: 1.5, low: 0.3, look: 0.15,
+  lift: 0.65, longest: 12, speed: 0.75, strain: 0.25, snaps: 1.6, drag: 0.15, standing: 2.5,
+  thick: 0.017, sag: 0.9, idle: 0.6, seen: 90, blink: 0.9, camera: 4.5,
+};
+
+/**
+ * fov: degrees up and down until the player picks another; first: at least so much from the player's own eyes. fast: more at top speed.
+ * The distances are for `sized` degrees: a narrower view stands further back, so that people and cars stay as large on the screen.
+ */
 export const CAMERA = {
-  fov: 68,
+  fov: 50, first: 64, sized: 68, fast: 9,
   near: 0.12,
   far: 1400,
   mouseSensitivity: 0.0022,
@@ -224,7 +243,7 @@ export const PHOTO_SURFACES = {
   tile: { asphalt: 3.1, worn: 4.2, pavement: 2.3, concrete: 2.7, old: 3.4, rust: 1.6, grass: 2.1, dirt: 2.6, gravel: 1.9, bark: 1.3 },
   bricks: [2.4, 1.2],
   relief: { near: 9, far: 20 },
-  strength: { ground: 0.85, wall: 0.8 },
+  strength: { ground: 0.85, wall: 0.8, brick: 0.6 },
   fade: 0.8,
   wide: [10, 18], // metres between which the small picture gives way to the large one
   gone: [55, 90], // and where the photograph ends: it is an even tone by then
@@ -239,13 +258,13 @@ const PHOTOS = {
 
 export const QUALITY = {
   // Phones and tablets only: no live shadows, a short view, and about 1280 x 600 pixels.
-  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 20, mid: 55, fine: 15, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, people: { color: 256, relief: 0 } },
-  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, people: { color: 256, relief: 0 } },
-  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, people: { color: 512, relief: 0 } },
-  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, people: { color: 1024, relief: 512 } },
+  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 20, mid: 55, fine: 15, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, crowd: { cars: 5, people: 6 }, people: { color: 256, relief: 0 } },
+  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, crowd: { cars: 14, people: 16 }, people: { color: 256, relief: 0 } },
+  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, crowd: { cars: 22, people: 28 }, people: { color: 512, relief: 0 } },
+  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
   // Only when picked in the menu or the address, never by auto or F2; changing to or from it needs a reload.
   // Draws through render/last-pass.js, which smooths edges itself.
-  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, people: { color: 1024, relief: 512 } },
+  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
 };
 
 /**
@@ -259,6 +278,7 @@ export const SINGLE_COST = {
   distance: { low: 'Low', medium: 'Low', high: 'Low' },
   life: { low: 'Low', medium: 'Low', high: 'Low' },
   textures: { off: 'None', low: 'Low', medium: 'Low', high: 'Low', ultra: 'Low' },
+  crowd: { off: 'None', few: 'Low', low: 'Low', medium: 'Medium', high: 'Medium' },
   edges: { off: 'Low', on: 'High' },
   effects: { off: 'Low', on: 'Medium' },
   blur: { off: 'None', soft: 'Low', strong: 'Low' },
@@ -419,15 +439,73 @@ export const NEON = {
  * beam: the player's headlamps. lift: how much light on the ground also reaches walls and people.
  */
 export const CITY_LIGHTS = {
-  size: 256, span: 512, step: 24, seen: 540, glows: 1000,
+  size: 256, span: 512, step: 24, seen: 540, glows: 1000, carGlows: 220,
   lamp: { height: 6.8, arm: 2, radius: 17, spread: 7.5, color: [1, 0.62, 0.28], light: [1.25, 0.72, 0.33], glow: 2.6 },
-  // Glows of the car being driven: colour, and width in metres.
+  // Glows of cars: colour, and width in metres. carGlows: at most so many at once.
   car: {
     head: { color: [1, 0.94, 0.8], glow: 1.1 }, tail: { color: [0.5, 0.03, 0.02], glow: 0.5 },
-    brake: { color: [1.3, 0.1, 0.05], glow: 0.9 }, reverse: { color: [0.8, 0.8, 0.75], glow: 0.55 },
+    brake: { color: [1.3, 0.1, 0.05], glow: 0.9 }, reverse: { color: [0.8, 0.8, 0.75], glow: 0.55 }, turn: { color: [1.2, 0.5, 0.06], glow: 0.6 },
   },
   beam: { reach: 70, light: [2.3, 2.12, 1.75], down: 0.05 },
 };
 
 /** The sky. Pass changes to `atmosphere.set()`; light, clouds, haze and reflections all follow. */
 export const ATMOSPHERE = WORLD.sky;
+
+/**
+ * Cars on the move, see traffic/traffic.js. most: made when the game loads. reach: metres round the player they keep to. body: metres
+ * within which they have a body, and the distance at which they lose it again. think: steps between two decisions of one car.
+ * busy: share of the cars out at each hour, from midnight; the values between are blended. close: never closer than this when they come or go.
+ */
+export const TRAFFIC = {
+  most: 30, reach: 190, body: [68, 80], think: 6, close: 45,
+  busy: [0.22, 0.14, 0.1, 0.1, 0.14, 0.3, 0.6, 0.95, 1, 0.8, 0.65, 0.68, 0.78, 0.74, 0.7, 0.8, 0.95, 1, 0.92, 0.72, 0.58, 0.5, 0.4, 0.3],
+  park: { share: 0.3, seconds: [20, 75] },
+  horn: { least: 5, seconds: [0.25, 0.9] },
+  // People at the wheel are drawn to `reach` metres; light on the road ahead of the headlamps, in metres.
+  figure: { reach: 45 },
+  pool: { width: 7, length: 17, light: [0.34, 0.31, 0.25], reach: 150 },
+};
+
+/**
+ * People in the street, see walkers/walkers.js. most: at once; spare: kept back for drivers and passengers who are pulled out. reach: metres round the player they live in; seen: metres
+ * from which they are drawn. think: steps between two decisions of one person. solid: metres within which the player bumps into them.
+ * busy: share of them out at each hour, from midnight. rain: share that stays out in heavy rain, umbrella: how many of those carry one.
+ * pace: m/s of a walk. keep: metres left to others. stay: seconds at each kind of place.
+ */
+export const CROWD = {
+  most: 40, spare: 4, reach: 92, seen: 110, think: 8, solid: 14, solids: 8, close: 22,
+  stop: { room: 0.45, brake: 10 }, // on a crossing beside a passing car: metres kept to it, m/s2
+  busy: [0.12, 0.08, 0.05, 0.05, 0.08, 0.18, 0.42, 0.8, 0.95, 0.75, 0.7, 0.85, 1, 0.95, 0.8, 0.8, 0.9, 1, 0.95, 0.8, 0.62, 0.48, 0.34, 0.2],
+  rain: 0.55, umbrella: 0.75, wetLeast: 0.12,
+  pace: [1.15, 1.65], hurry: 1.25, keep: 0.38, turn: 5.5,
+  // What each kind of person likes, times the wish for a place; pace times the pace, phone: times a minute they stop and look at it.
+  roles: {
+    worker: { pace: 1.12, phone: 0.35, stop: 1.6, window: 0.4, bench: 0.6 },
+    shopper: { pace: 0.95, phone: 0.15, window: 1.7, stall: 1.6, stop: 0.6 },
+    stroller: { pace: 0.86, phone: 0.1, bench: 1.8, table: 1.2, stall: 1.2, stop: 0.3 },
+    regular: { pace: 1, phone: 0.25, table: 1.8, window: 0.8 },
+  },
+  pairs: 0.3, height: [0.95, 1.05],
+  stay: { window: [7, 20], bench: [25, 90], table: [30, 100], stall: [8, 25], stop: [20, 70], talk: [15, 45], phone: [6, 18] },
+};
+
+/**
+ * What people do about what happens, see walkers/reactions.js. reach: metres within which something is noticed. delay: seconds before anybody answers.
+ * memory: how wary one of these makes, 1 at most; forget: seconds until that is gone. crash: smallest blow that turns heads.
+ * fall: most people on the ground at once; least and push in m/s; lies, sits, hurt in seconds. player: a car of the traffic hits from this speed, health for each m/s above it.
+ */
+export const REACT = {
+  reach: { horn: 16, near: 9, reckless: 13, crash: 34, theft: 24, hit: 34 },
+  delay: [0.15, 0.6],
+  memory: { horn: 0.05, near: 0.4, reckless: 0.2, crash: 0.25, theft: 0.35, hit: 0.5 },
+  forget: 150,
+  crash: 2500,
+  look: { seconds: [1.5, 4] }, back: { seconds: [1.6, 3] }, shout: { seconds: [2, 3.5] }, film: { seconds: [7, 16] }, help: { seconds: [14, 24] },
+  flee: { seconds: [7, 13], speed: 4.4 },
+  dodge: { seconds: 0.7, speed: 4.2 },
+  // room: metres round a car that count as touching; speed: m/s somebody is pushed aside at; apart: seconds until it can touch the same person again.
+  touch: { room: 0.18, speed: 2.2, apart: 1 },
+  fall: { most: 4, least: 2.4, push: 7, lies: [2, 5], sits: [2, 6], hurt: 60 },
+  player: { least: 2.5, each: 6 },
+};

@@ -12,13 +12,13 @@ const NUMBERS = ['sunIntensity', 'cloudCover', 'ambientIntensity', 'daylight', '
 
 const DAYTIME = { ...ATMOSPHERE, night: 0, windows: 0.13 };
 const NIGHT = {
-  sunColor: 0x9fb4d6, sunIntensity: 0.34, cloudCover: 0.42, cloudLight: 0x2b3038, cloudDark: 0x14181f,
-  zenith: 0x0b1019, horizon: 0x272a31, ambientSky: 0x7f93b8, ambientGround: 0x5c5a60, ambientIntensity: 0.72,
-  daylight: 0.55, exposure: 0.8, saturation: 1, shadows: 0.12, night: 1, windows: 0.2,
+  sunColor: 0x9fb4d6, sunIntensity: 0.34, cloudCover: 0.42, cloudLight: 0x2c3650, cloudDark: 0x182138,
+  zenith: 0x111d3a, horizon: 0x2b3650, ambientSky: 0x8a9cc4, ambientGround: 0x66636c, ambientIntensity: 1.15,
+  daylight: 0.55, exposure: 0.8, saturation: 1.04, shadows: 0.15, night: 1, windows: 0.13,
 };
 const DUSK = {
   ...NIGHT, sunIntensity: 0, cloudLight: 0x5b5a68, cloudDark: 0x2a2f3c, zenith: 0x1e2c46, horizon: 0x5b5660,
-  ambientSky: 0x8b9cc0, ambientGround: 0x66646a, ambientIntensity: 1.05, daylight: 0.7, shadows: 0.14, windows: 0.44,
+  ambientSky: 0x8b9cc0, ambientGround: 0x66646a, ambientIntensity: 1.35, daylight: 0.7, shadows: 0.16, windows: 0.34,
 };
 const LOW_SUN = {
   ...DAYTIME, sunColor: 0xffa15e, sunIntensity: 1.1, cloudLight: 0xe0b79c, cloudDark: 0x6a6678, zenith: 0x5a6f94,
@@ -34,8 +34,8 @@ const SKIES = [
   [17.6, DAYTIME],
   [19.3, LOW_SUN],
   [20.3, DUSK],
-  [21.3, { ...NIGHT, windows: 0.46 }],
-  [23, { ...NIGHT, windows: 0.36 }],
+  [21.3, { ...NIGHT, windows: 0.32 }],
+  [23, { ...NIGHT, windows: 0.24 }],
   [24, NIGHT],
 ].map(([hour, sky]) => {
   const stop = { hour };

@@ -2,7 +2,9 @@ import { createRecords, formatPair, formatTime, RACE_RULES, roundTime } from '..
 import { createRunRecords, RUN_RULES } from '../src/activities/side-runs.js';
 import { createPath } from '../src/activities/ghost-path.js';
 import { createSave } from '../src/save/save.js';
-import { createSettings } from '../src/save/settings.js';
+import { createSettings, FIELD_OF_VIEW } from '../src/save/settings.js';
+import { standBack } from '../src/camera/camera-rig.js';
+import { CAMERA } from '../src/config.js';
 import { createEventBus } from '../src/core/events.js';
 import { createWaterJets } from '../src/world/water-jets.js';
 import { assert } from './run.js';
@@ -182,6 +184,22 @@ export default async function (test) {
       same(now.races[rules], races, `${rules}: best times`);
       if (rules === '1.1') assert(storage.getItem('open-world:save-v1') === text, 'the untouched copy');
     }
+  });
+
+  await test('the field of view stays in its range and travels with the save', () => {
+    const save = createSave(storageOf());
+    const settings = createSettings(save);
+    assert(settings.values.fov === CAMERA.fov, 'default');
+    settings.set('fov', 68);
+    assert(createSettings(save).values.fov === 68, 'kept');
+    for (const [wrong, right] of [[5, FIELD_OF_VIEW.min], [500, FIELD_OF_VIEW.max], ['wide', CAMERA.fov], [null, CAMERA.fov]]) {
+      save.set('settings', { fov: wrong });
+      assert(createSettings(save).values.fov === right, `${wrong}`);
+    }
+    // A narrower view stands further back, so that the player stays as tall on the screen.
+    const tall = (fov) => 1 / (standBack(fov) * Math.tan((fov * Math.PI) / 360));
+    for (const fov of [40, 50, 68, 75]) assert(Math.abs(tall(fov) / tall(CAMERA.sized) - 1) < 1e-9, `${fov}`);
+    assert(standBack(CAMERA.sized) === 1);
   });
 
   await test('putting props back shuts only the hydrants among them', () => {

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { CAMERA, PLAYER } from '../config.js';
+import { CAMERA, PLAYER, TOWING } from '../config.js';
 import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
 import { damp } from '../core/transform.js';
 import { HANDLING } from '../vehicles/handling.js';
 
 const SLIDE = 0.55; // seconds
+/** How much further back the camera stands for a view of `fov` degrees. */
+export const standBack = (fov) => Math.tan((CAMERA.sized * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360);
 const ease = (t) => (t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -22,7 +24,9 @@ export function createCameraRig(ctx) {
   const heading = new THREE.Vector3();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const lookRotation = new THREE.Quaternion();
-  let distance = CAMERA.foot.distance;
+  let distance = CAMERA.foot.distance * standBack(ctx.settings.values.fov);
+  let towed = 0; // metres further back while a car is on the hook
+  const notTowed = (collider) => collider.parent() !== vehicles.bodyOf(ctx.towing?.state.vehicleId);
   let mouseIdle = 10;
   let lastVehicle = null;
   let sinceSwitch = 10;
@@ -74,7 +78,9 @@ export function createCameraRig(ctx) {
         mouseIdle = 10;
       }
       const first = rig.view === 'first';
-      let fov = CAMERA.fov;
+      const picked = ctx.settings.values.fov;
+      let fov = first ? Math.max(picked, CAMERA.first) : picked;
+      const back = standBack(picked);
 
       if (vehicleId === null) {
         rig.yaw = wrap(rig.yaw - dx);
@@ -86,8 +92,8 @@ export function createCameraRig(ctx) {
           rig.hidesPlayer = true;
         } else {
           target.set(p.x, p.y + CAMERA.foot.height, p.z);
-          follow(dt, CAMERA.foot.distance, CAMERA.foot.shoulder, null);
-          rig.hidesPlayer = distance < CAMERA.hidePlayerBelow;
+          follow(dt, CAMERA.foot.distance * back, CAMERA.foot.shoulder, null);
+          rig.hidesPlayer = distance < CAMERA.hidePlayerBelow * back;
         }
         vehicles.setInteriorView(false);
       } else {
@@ -96,7 +102,7 @@ export function createCameraRig(ctx) {
         heading.set(0, 0, -1).applyQuaternion(render.rotation);
         const carYaw = Math.atan2(-heading.x, -heading.z);
         const pace = Math.min(1, Math.abs(vehicle.speed) / (HANDLING[vehicle.type].topSpeed / 3.6));
-        fov += pace * 10;
+        fov += pace * CAMERA.fast;
         if (first) {
           if (mouseIdle > CAMERA.car.recentreDelay && Math.abs(vehicle.speed) > 3) {
             lookYaw *= 1 - damp(4, dt);
@@ -118,7 +124,8 @@ export function createCameraRig(ctx) {
           }
           target.copy(render.position);
           target.y += CAMERA.car.height;
-          follow(dt, CAMERA.car.distance + pace * 1.2, 0, vehicles.bodyOf(vehicleId));
+          towed += ((ctx.towing?.state.vehicleId == null ? 0 : TOWING.camera) - towed) * damp(2, dt);
+          follow(dt, (CAMERA.car.distance + pace * 1.2 + towed) * back, 0, vehicles.bodyOf(vehicleId));
         }
         rig.hidesPlayer = first;
         vehicles.setInteriorView(first);
@@ -143,7 +150,7 @@ export function createCameraRig(ctx) {
     offset.divideScalar(length);
     const hit = physics.world.castShape(
       target, IDENTITY_ROTATION, offset, probe, 0, length, true, undefined, COLLISION.castCamera,
-      player.collider, ignoreBody ?? undefined,
+      player.collider, ignoreBody ?? undefined, ctx.towing?.state.vehicleId == null ? undefined : notTowed,
     );
     const free = hit ? Math.max(0, hit.time_of_impact - 0.02) : length;
     // Pull in at once, ease back out.

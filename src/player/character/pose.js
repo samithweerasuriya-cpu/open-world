@@ -109,6 +109,26 @@ export function gaitPose(out, phase, speed) {
   }
 }
 
+/** On a bench or a chair whose seat is `height` metres up. hands: where they lie, 0 in the lap, 1 on a table. */
+export function sitPose(out, height, hands = 0, time = 0) {
+  out.fill(0);
+  const breath = Math.sin(time * 1.6);
+  out[P.rise] = height + 0.1 - HIP;
+  out[P.lean] = 0.1 - hands * 0.22 + breath * 0.008;
+  out[P.nod] = 0.06 + hands * 0.05;
+  out[P.look] = Math.sin(time * 0.37) * 0.35 * ease(Math.sin(time * 0.19) * 2);
+  for (const [s, k] of [[-1, 0], [1, 1]]) {
+    const leg = LEG + k * 5;
+    reachLeg(out, leg, k ? 0.4 : 0.46, ANKLE, 0, out[P.rise]);
+    out[leg + 1] = 0.1;
+    const arm = ARM + k * 5;
+    out[arm] = mix(0.42, 0.72, hands) + s * 0.03;
+    out[arm + 1] = 0.05;
+    out[arm + 2] = 0.42;
+    out[arm + 3] = mix(1.0, 1.05, hands);
+  }
+}
+
 /** rising: 1 going up, -1 coming down. */
 export function airPose(out, rising) {
   out.fill(0);

@@ -81,8 +81,9 @@ const scratch = { velocity: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, ro
 
 /**
  * Apply one step of driving.
- * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number }} controls
+ * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number, slow?: number }} controls
  *   throttle and steer are -1..1; steer > 0 is right. Pass null for a parked car.
+ *   slow: only from traffic, how hard to slow down in m/s², in place of the brake pedal's all or nothing
  * @returns {number} forward speed in m/s
  */
 export function driveCar(car, controls) {
@@ -103,6 +104,10 @@ export function driveCar(car, controls) {
   let brake = 0;
   if (parked) brake = h.brake;
   else if (flooded) brake = h.engineBraking * 3;
+  else if (controls.slow !== undefined && throttle >= 0) {
+    brake = Math.min(h.brake, controls.slow);
+    engine = h.acceleration * throttle * clamp01(1 - (speed / top) ** 2);
+  }
   else if (throttle > 0) {
     if (speed < -0.5) brake = h.brake;
     else engine = h.acceleration * throttle * clamp01(1 - (speed / top) ** 2);

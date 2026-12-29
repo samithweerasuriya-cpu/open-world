@@ -73,12 +73,13 @@ export const HITS = {
 /**
  * Engine speeds in turns a minute. gears: km/h of each at the redline. lazy: seconds the engine takes to follow;
  * a heavy one is slow. level: pulling and coasting at the redline. low: share of it left at idle. bright: Hz of the
- * low-pass coasting at idle, and pulling at the redline.
+ * low-pass coasting at idle, and pulling at the redline. recording: plays the engine of another car, slower.
  */
 export const ENGINE = {
   saloon: { idle: 780, redline: 6000, gears: [48, 82, 118, 150, 230], lazy: 0.09, level: { pull: 0.36, coast: 0.2 }, low: 0.4, bright: [900, 6500] },
   coupe: { idle: 950, redline: 7400, gears: [62, 98, 135, 172, 202, 300], lazy: 0.05, level: { pull: 0.18, coast: 0.105 }, low: 0.45, bright: [1200, 9500] },
   offroader: { idle: 620, redline: 4500, gears: [40, 72, 108, 133, 200], lazy: 0.14, level: { pull: 0.34, coast: 0.19 }, low: 0.6, bright: [700, 5000] },
+  towtruck: { recording: 'offroader', idle: 540, redline: 3400, gears: [32, 52, 76, 100, 168], lazy: 0.16, level: { pull: 0.36, coast: 0.16 }, low: 0.62, bright: [500, 4600] },
 };
 
 /**
@@ -99,9 +100,21 @@ export const GEARBOX = {
 
 /** The horn of each car: pitch against the recording, level, and Hz of the low-pass. on, off: seconds. */
 export const HORN = {
-  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 },
+  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 },
   on: 0.015, off: 0.06,
 };
+
+/** The winch of the tow truck, from the whine of the reverse gear. in, out: pitch, level, and Hz of the low-pass. hook: strengths of taking hold and letting go. */
+export const WINCH = {
+  in: { rate: 0.46, level: 0.075, cutoff: 1900 }, out: { rate: 0.55, level: 0.05, cutoff: 1700 }, on: 0.08, off: 0.12,
+  hook: { car_hooked: 0.45, car_unhooked: 0.3 },
+};
+
+/**
+ * Other people's cars. voices: how many are heard at once. near: metres within which one is at full level, far: silent from here on;
+ * the horn carries further. engine, roll: levels.
+ */
+export const PASSING = { voices: { phone: 2, other: 4 }, near: 5, far: 70, hornNear: 10, hornFar: 160, engine: 0.16, roll: 0.13 };
 
 /** The whine of the reverse gear, made as it sounds at `speed` km/h. */
 export const REVERSE = { speed: 25, level: 0.02 };

@@ -113,6 +113,7 @@ export function createRace(ctx, course) {
       const yaw = yawOf(start.dirX, start.dirZ);
       ctx.cameraRig.face(yaw);
       ctx.hud.flash();
+      ctx.traffic?.close(ctx.traffic.waysOf(course.points));
       vehicles.holdStill(RACE.countdown);
       Object.assign(race, {
         runs: race.runs + 1, phase: 'countdown', time: 0, index: 0, countdown: RACE.countdown, vehicleId: id, car: type, best: records.best(type), record: false,
@@ -125,6 +126,7 @@ export function createRace(ctx, course) {
     /** End it without a message. */
     stop() {
       vehicles.holdStill(0);
+      ctx.traffic?.close(null);
       race.phase = 'idle';
       race.vehicleId = null;
     },
@@ -163,6 +165,7 @@ export function createRace(ctx, course) {
       race.phase = 'finished';
       race.time = roundTime(race.time);
       race.before = records.best(race.car);
+      ctx.traffic?.close(null);
       race.record = records.submit(race.car, race.time);
       race.best = records.best(race.car);
       race.result = { car: race.car, time: race.time };

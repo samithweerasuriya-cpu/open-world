@@ -217,7 +217,7 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
         run.topSpeed = Math.max(run.topSpeed, ctx.entities.get(vehicleId, 'vehicle').speed);
         if (ctx.entities.get(vehicleId, 'transform').current.position.z < route.to + FAST_BRAKING) restartRoute();
       }
-      load?.fixedUpdate(dt);
+      load?.fixedUpdate?.(dt);
     },
     update(rawDt) {
       if (this.done || !run) return;

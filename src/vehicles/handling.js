@@ -112,4 +112,36 @@ export const HANDLING = {
     bodyPitch: 1.2,
     suspension: { stiffness: 17, compression: 1.7, relaxation: 2.2, restLength: 0.6, travel: 0.5 },
   },
+
+  towtruck: {
+    mass: 3900,
+
+    acceleration: 4.2,
+    topSpeed: 115,
+    reverseSpeed: 25,
+    brake: 7.5,
+    engineBraking: 1.6,
+    hillAssist: 1,
+    drive: 'rear',
+
+    steerLow: 36,
+    steerHigh: 5.5,
+    steerSpeed: 2,
+
+    frontGrip: 0.84,
+    rearGrip: 0.96,
+    handbrakeGrip: 0.5,
+    handbrake: 5,
+    slideLimit: 38,
+    downforce: 0.1,
+
+    looseGrip: 0.75,
+    wetGrip: 0.84,
+    looseDrag: 1.8,
+
+    centreOfMass: -0.4,
+    bodyRoll: 0.6,
+    bodyPitch: 1,
+    suspension: { stiffness: 24, compression: 2.3, relaxation: 3, restLength: 0.56, travel: 0.42 },
+  },
 };

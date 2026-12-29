@@ -1,5 +1,5 @@
 import { QUALITY } from '../src/config.js';
-import { createAutoQuality, createSlowNotice } from '../src/core/auto-quality.js';
+import { createAutoQuality, createCrowdGuard, createSlowNotice } from '../src/core/auto-quality.js';
 import { createEventBus } from '../src/core/events.js';
 import { levelOf, PHONE_CHOICES } from '../src/core/reload.js';
 import { createInput } from '../src/input/input.js';
@@ -20,8 +20,9 @@ function withTouch(own, body) {
   const done = [];
   const race = { phase: 'idle', atStart: false };
   const runs = { active: false, atStart: null };
+  const tow = { vehicleId: null, truckId: null, offered: null };
   const touch = createTouch({
-    runs, input, settings: { values: { touch: readTouch(own) } }, events: createEventBus(), race,
+    towing: { state: tow }, runs, input, settings: { values: { touch: readTouch(own) } }, events: createEventBus(), race,
     player: { state, transform: { current: { position: null } } }, vehicles: { nearest: () => null }, stopPlay: () => done.push('pause'),
   });
   const fire = (target, type, pointerId, clientX = 0, clientY = 0) => target.dispatchEvent(new PointerEvent(type, { pointerId, clientX, clientY, pointerType: 'touch', bubbles: true, cancelable: true }));
@@ -33,7 +34,7 @@ function withTouch(own, body) {
   try {
     input.use('touch');
     touch.update();
-    body({ race, runs, input, state, touch, done, button, fire: (...args) => fire(root(), ...args), on: fire });
+    body({ tow, race, runs, input, state, touch, done, button, fire: (...args) => fire(root(), ...args), on: fire });
   } finally {
     delete root().setPointerCapture;
     root().replaceChildren(...kept);
@@ -58,6 +59,28 @@ export default async function touchTests(test) {
       assert(look.x < 0 && look.y === 0, JSON.stringify(look));
       fire('pointerup', 1);
       assert(input.axis('back', 'forward') === 0 && !input.isHeld('sprint'), 'still walking');
+    });
+  });
+  await test('the tow truck shows its hook beside a car, and the winch while one hangs on it', () => {
+    withTouch({}, ({ input, state, tow, touch, on, button }) => {
+      const shown = () => ['hook', 'winch-in', 'winch-out'].filter((id) => !button(id).hidden).join();
+      state.vehicleId = 4;
+      touch.update();
+      assert(shown() === '', shown());
+      tow.offered = 7;
+      touch.update();
+      assert(shown() === 'hook' && button('hook').textContent === 'Hook', shown());
+      on(button('hook'), 'pointerdown', 1);
+      assert(input.wasPressed('hook'), 'not pressed');
+      Object.assign(tow, { offered: null, vehicleId: 7, truckId: 4 });
+      touch.update();
+      assert(shown() === 'hook,winch-in,winch-out' && button('hook').textContent === 'Unhook', shown());
+      on(button('gas'), 'pointerdown', 2);
+      on(button('winch-in'), 'pointerdown', 3);
+      assert(input.isHeld('winch_in') && input.isHeld('forward'), 'both at once');
+      Object.assign(tow, { vehicleId: null, truckId: null });
+      touch.update();
+      assert(shown() === '' && !input.isHeld('winch_in') && input.isHeld('forward'), 'the winch goes on, or the gas went too');
     });
   });
   await test('in a car the thumb only steers, and gas, brake and handbrake hold', () => {
@@ -166,6 +189,25 @@ export default async function touchTests(test) {
     assert(told === 0, 'told for hitches');
     for (let i = 0; i < 900; i++) notice(1 / 15);
     assert(told === 1, `told ${told} times`);
+  });
+  await test('a phone sends the crowd away before it stutters, once, and never one the player picked', () => {
+    // [seconds of a frame by number, work in ms, goes?]
+    const cases = [
+      [() => 1 / 30, 12, false], // easy
+      [() => 1 / 30, 27, true], // still even, but with hardly any time left
+      [(i) => (i % 12 ? 1 / 30 : 0.06), 14, true], // the first late frames; on average still 28 fps
+      [(i) => (i % 150 ? 1 / 30 : 0.2), 12, false], // a hitch now and then
+      [(i) => (i % 20 ? 1 / 30 : 0.4), 12, false], // a hidden window
+    ];
+    for (const [frame, work, goes] of cases) {
+      let [stops, wanted] = [0, true];
+      const guard = createCrowdGuard({ wanted: () => wanted, target: () => 1000 / 30, stop: () => ((stops += 1), (wanted = false)) });
+      for (let i = 1; i < 1200; i++) guard.update(frame(i), work);
+      assert(stops === Number(goes), `${frame} with ${work} ms: ${stops}`);
+      const picked = createCrowdGuard({ wanted: () => false, target: () => 1000 / 30, stop: () => (stops = 99) });
+      for (let i = 1; i < 1200; i++) picked.update(0.1, 60);
+      assert(stops !== 99, 'the player picked it');
+    }
   });
   await test('damaged touch settings fall back', () => {
     const read = readTouch({ controls: 'maybe', size: 99, opacity: NaN, left: 1, gas: true });

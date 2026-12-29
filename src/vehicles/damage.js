@@ -55,6 +55,8 @@ export function createDamage(ctx) {
   const smoking = []; // ids of cars with a hot engine
   let time = 0;
   let due = 0;
+  let drawn = false; // a dent was made in this step already
+  const waiting = []; // dents for the next steps: one takes 3 to 5 ms, and two cars that meet would lose a frame
 
   const mend = (id) => {
     const vehicle = entities.get(id, 'vehicle');
@@ -64,6 +66,14 @@ export function createDamage(ctx) {
     vehicles.visuals.mend(vehicle.slot);
     const at = smoking.indexOf(id);
     if (at >= 0) smoking.splice(at, 1);
+  };
+
+  const dent = (id, at, strength) => {
+    drawn = true;
+    const vehicle = entities.get(id, 'vehicle');
+    const lost = vehicles.visuals.dent(vehicle.slot, at, strength, vehicle.damage);
+    if (lost) for (const [other, { slot }] of entities.all('vehicle')) if (slot === lost) mend(other);
+    vehicle.stale = true;
   };
 
   const hurt = (id, at, strength, crash) => {
@@ -80,9 +90,8 @@ export function createDamage(ctx) {
     local.y = Math.max(-hull * 0.35, Math.min(hull * 0.5, local.y));
     vehicle.damage ??= soundCar();
     const { side, glass } = takeHit(vehicle.damage, vehicle.type, local, strength, crash);
-    const lost = vehicles.visuals.dent(vehicle.slot, local, strength, vehicle.damage);
-    if (lost) for (const [other, { slot }] of entities.all('vehicle')) if (slot === lost) mend(other);
-    vehicle.stale = true;
+    if (drawn) waiting.push({ id, damage: vehicle.damage, at: local.clone(), strength });
+    else dent(id, local, strength);
     if (side === 'front' && vehicle.damage.bruise.front >= DAMAGE.smoke.from && !smoking.includes(id)) smoking.push(id);
     if (glass) shatter(vehicle, position, rotation, glass);
   };
@@ -134,6 +143,11 @@ export function createDamage(ctx) {
     /** Smoke from under the bonnet. Only near the camera, and few cars ever get there. */
     fixedUpdate(dt) {
       time += dt;
+      drawn = false;
+      while (!drawn && waiting.length) {
+        const { id, damage, at, strength } = waiting.shift();
+        if (entities.get(id, 'vehicle')?.damage === damage) dent(id, at, strength); // not when it was repaired in between
+      }
       if (smoking.length === 0 || (due += dt) < DAMAGE.smoke.every) return;
       due = 0;
       for (const id of smoking) {

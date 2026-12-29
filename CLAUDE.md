@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.1.6 is released. Build only what the current round lists.
+v0.3.0 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -114,13 +114,20 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `prop_hit` | `{ type, vehicleId, strength, position }` | v0.1, a prop is knocked loose or broken off; strength is the speed in m/s, `vehicleId` is null for a person or another prop |
 | `prop_landed` | `{ type, strength, position }` | v0.1.3, a loose prop falls onto something or bounces; strength is the speed in m/s it lost, at most 5 a second for each prop |
 | `props_restored` | `{}` | v0.2, fallen props were put back in their places at once, as before a smash run |
+| `horn_sounded` | `{ vehicleId, reason, seconds, position }` | v0.3, a horn starts; reason is `player`, `blocked` or `close` |
 | `chunk_loaded`, `chunk_unloaded` | `{ cx, cz }` | v0.1 |
 | `run_started`, `run_step`, `run_finished` | state of a small activity | v0.2 |
 | `race_started`, `race_checkpoint_passed`, `race_finished` | race state | v0.1 |
 | `game_paused`, `game_resumed` | `{}` | v0.1 |
-| `player_damaged` | `{ playerId, amount, cause, health }` | v0.1, cause is `crash` or `fall` |
+| `player_damaged` | `{ playerId, amount, cause, health }` | v0.1, cause is `crash`, `fall` or `car` |
 | `player_knocked_out` | `{ playerId, cause, position }` | v0.1, health reached zero |
-| `pedestrian_hit` | `{ pedestrianId, vehicleId, impulse, position }` | reserved, v0.3 |
+| `pedestrian_hit` | `{ pedestrianId, vehicleId, impulse, position }` | v0.3, a car touches somebody in the street |
+| `near_miss` | `{ pedestrianId, vehicleId, speed, position }` | v0.3, the player's car passes somebody closely and fast |
+| `driver_pulled_out` | `{ vehicleId, driverId, passenger, position }` | v0.3, before `vehicle_entered`, when somebody sat at the wheel; `driverId` is who takes the car |
+| `person_called` | `{ pedestrianId, sound, strength, position }` | v0.3, somebody shouts or gasps |
+| `car_hooked` | `{ truckId, vehicleId, position }` | v0.3, the tow truck takes a car on its hook |
+| `car_unhooked` | `{ truckId, vehicleId, reason, position }` | v0.3, reason is `player`, `snapped`, or `gone`: set elsewhere, driven by the player, or without ground |
+| `player_hit` | `{ vehicleId, speed, position }` | v0.3, a car of the traffic hits the player on foot |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
 order and the browser. Never use `Math.random()` for world generation, nor `Math.sin`, `hypot`, `**` and the like:
@@ -147,6 +154,9 @@ under them is solid.
 only it can spin on the handbrake.
 
 **Recovery.** Rules for falling, water, R and the map edge live in `player/safety.js`.
+
+**Tow truck.** `WORLD.workhorse`, one in the city, not in the traffic. Its winch is in `vehicles/towing.js`; take the car off the hook
+before either body goes back to its pool.
 
 **Damage.** Changes how a car looks, never how it drives.
 
@@ -235,7 +245,7 @@ On battery the processor and graphics chip slow down, so the rule there is only 
 
 Measured results, and where they miss: [docs/performance.md](docs/performance.md).
 
-- `load=1` stands in for v0.3: about 30 moving cars and 40 pedestrians. Another 1.5 ms GPU above
+- `load=1` is a full street of v0.3: about 30 moving cars and 40 pedestrians. Another 1.5 ms GPU above
   11 ms is kept for night and rain. Do not spend either on scenery.
 - One slice of a chunk build stays under 6 ms.
 - Over budget on high: cut distant detail first.
@@ -254,10 +264,12 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.1.3** first sounds
 - **v0.1.5** day, night and weather, menus and fonts, streets, challenge links, gamepad, phones and tablets
 - **v0.1.6** photographed surfaces, people with recorded movement, damage, two small activities, the same city in every browser
-- **v0.2** driving, damage, full car sound and the first music
-- **v0.3** traffic and pedestrians that react and flee
-- **v0.4** a bigger map with more regions, and wildlife
-- **v0.5** wanted level and police
+- **v0.3.0** traffic and people that react and flee, the tow truck, a calmer view, new cars
+- **More driving** what is left of v0.2: gears, weight transfer, damage that slows the car, the first music
+- **Look rounds** finer view, light, cars, buildings, trees and water
+- **v0.3.5** more to do in the city: races, time trials, taxi rides, hidden things
+- **v0.4** wanted level and police
+- **v0.5** a bigger map with more regions, and wildlife
 - **v0.6** combat, stylised with no gore
 - **v0.7** missions, story and economy
 - **v0.8 onward** not announced yet

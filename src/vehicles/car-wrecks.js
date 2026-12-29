@@ -55,6 +55,7 @@ export function pushIn(position, whole, count, at, strength, worn = null) {
   const way = [-at.x / flat, (-at.z * 0.5) / flat];
   let moved = false;
   for (let i = 0; i < count * 3; i += 3) {
+    if (Math.abs(whole[i + 2] - at.z) >= reach || Math.abs(whole[i] - at.x) >= reach) continue; // most of the car
     const far = Math.hypot(whole[i] - at.x, (whole[i + 1] - at.y) * 0.8, whole[i + 2] - at.z);
     if (far >= reach) continue;
     moved = true;
@@ -74,6 +75,8 @@ const [ab, ac, facing] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Ve
 /** New normals for the faces that moved; the others keep their smooth ones. */
 function turnFaces(normal, position, whole, count) {
   for (let i = 0; i < count * 3; i += 9) {
+    // Whatever moves also sinks a little.
+    if (position[i + 1] === whole[i + 1] && position[i + 4] === whole[i + 4] && position[i + 7] === whole[i + 7]) continue;
     let moved = 0;
     for (let k = 0; k < 9; k++) moved = Math.max(moved, Math.abs(position[i + k] - whole[i + k]));
     if (moved < 0.004) continue;
@@ -135,7 +138,11 @@ export function createWrecks(scene, parts, materials) {
 
   const write = (mesh, count) => {
     mesh.geometry.setDrawRange(0, count);
-    for (const attribute of Object.values(mesh.geometry.attributes)) attribute.needsUpdate = true;
+    for (const attribute of Object.values(mesh.geometry.attributes)) {
+      attribute.clearUpdateRanges(); // the buffers have room for the largest car: send only this one
+      attribute.addUpdateRange(0, count * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
   };
   /** @returns {object | null} the slot of the car that had it */
   const begin = (wreck, slot) => {
@@ -152,6 +159,8 @@ export function createWrecks(scene, parts, materials) {
     }
     return before;
   };
+
+  let warming = false;
 
   const system = {
     wrecks,
@@ -173,14 +182,20 @@ export function createWrecks(scene, parts, materials) {
         const { position, normal, worn, color } = mesh.geometry.attributes;
         const { count, position: rest } = from[name];
         pushIn(position.array, rest, count, at, strength, name === 'paint' ? worn.array : null);
-        if (name === 'trim') {
+        if (name !== 'glass') {
           for (const [end, z] of [['front', -1], ['back', 1]]) {
-            // A bumper hangs down on the side that was hit.
+            // A bumper hangs down on the side that was hit: part of the body on the cars, and whatever is fixed to it.
             const loose = damage.bruise[end] >= DAMAGE.bumper.from;
             const [, y] = from.lamps[end];
+            if (!loose && (name === 'paint' || damage.lamps[end].every(Boolean))) continue;
             for (let i = 0; i < count * 3; i += 3) {
-              if (rest[i + 2] * z < length / 2 - 0.16) continue;
-              if (loose && rest[i + 1] < y - 0.16) position.array[i + 1] = rest[i + 1] - DAMAGE.bumper.drop * (0.5 + (rest[i] / width) * (at.x < 0 ? -1 : 1));
+              const along = rest[i + 2] * z - length / 2 + 0.5;
+              if (along < 0) continue;
+              if (loose && rest[i + 1] < y - 0.1) {
+                const much = Math.min(1, along / 0.3) * Math.min(1, (y - 0.1 - rest[i + 1]) / 0.05);
+                position.array[i + 1] = rest[i + 1] - DAMAGE.bumper.drop * much * (0.5 + (rest[i] / width) * (at.x < 0 ? -1 : 1));
+              }
+              if (name === 'paint' || along < 0.05) continue;
               for (let side = 0; side < 2; side++) {
                 if (damage.lamps[end][side]) continue;
                 const [lx, ly] = from.lamps[end];
@@ -189,7 +204,7 @@ export function createWrecks(scene, parts, materials) {
               }
             }
           }
-        } else if (name === 'glass') {
+        } else {
           for (let i = 0; i < count; i++) worn.array[i] = damage.panes[PANES[from.pane[i]]];
         }
         turnFaces(normal.array, position.array, rest, count);
@@ -204,7 +219,23 @@ export function createWrecks(scene, parts, materials) {
       Object.assign(wreck, { slot: null, hit: -1 });
     },
     hide() {
+      if (warming) return;
       for (const { meshes } of wrecks) for (const name of PARTS) meshes[name].visible = false;
+    },
+    /**
+     * Before the first picture: all of them are drawn once with nothing in them, so that their buffers and programs are
+     * ready. Otherwise the first crash of two cars takes longer than a frame. Call the returned function after it.
+     */
+    warm() {
+      warming = true;
+      for (const { meshes } of wrecks) for (const name of PARTS) {
+        meshes[name].geometry.setDrawRange(0, 0);
+        meshes[name].visible = true;
+      }
+      return () => {
+        warming = false;
+        system.hide();
+      };
     },
     /** Draw one where its car is. */
     show({ matrix, wreck, hideGlass }) {

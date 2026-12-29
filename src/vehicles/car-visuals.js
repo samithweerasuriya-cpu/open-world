@@ -15,6 +15,7 @@ const NEAR_CARS = 40; // most cars drawn in full detail at once
 const PLATES = 16;
 const REFRESH_STEP = 3; // metres the camera moves before the lists are sorted again
 const CAR_RADIUS = 2.6;
+const LOW_FROM = 110; // metres to where the simplest shape is enough
 const KEEP_AROUND = 25; // metres; cars nearer than this are drawn wherever the camera looks
 
 const SHINE = `
@@ -28,8 +29,9 @@ function createCarMaterials() {
   const paint = (key, worn = '', more = {}) => extend(lambert(), { key, ...more, color: `${SHINE}
         ${worn}
         float dust = texture2D(uNoise, vWorld.xz * 0.6 + vWorld.y).g;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.08), 0.35 * dust * smoothstep(0.75, 0.2, vWorld.y));
-        float gloss = (0.035 + 0.5 * fresnel) * smoothstep(0.1, 0.6, vWorld.y) SCRAPED;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.08), 0.3 * dust * smoothstep(0.7, 0.2, vWorld.y));
+        diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.12, 0.8, vWorld.y + 0.35 * n.y)); // the street below gives less light than the sky
+        float gloss = (0.055 + 0.6 * fresnel) * smoothstep(0.1, 0.6, vWorld.y) SCRAPED;
         totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * gloss;
         MIRROR(gloss)
       `.replace('SCRAPED', worn ? '* (1.0 - 0.8 * bare)' : '') });
@@ -37,7 +39,7 @@ function createCarMaterials() {
         // Tinted from straight on; at low angles the sky takes over.
         float low = 1.0 - clamp(-dot(view, n), 0.0, 1.0);
         float mirror = 0.12 + 0.86 * low * low * low;
-        diffuseColor.a = 0.7 + 0.27 * mirror;
+        diffuseColor.a = 0.78 + 0.2 * mirror;
         vec3 sky = mix(envColor(reflect(view, n)), uHorizon, 0.35 * low);
         totalEmissiveRadiance += sky * uDaylight * mirror / diffuseColor.a;
         diffuseColor.rgb *= 0.22;
@@ -51,6 +53,11 @@ function createCarMaterials() {
   };
   return {
     paint: paint('car-paint'),
+    // One mesh for the whole car: only its white parts take the colour of the car, lamps and glass keep their own.
+    whole: paint('car-whole', '', { vertexBody: `
+        #ifdef USE_INSTANCING_COLOR
+          vColor.rgb = mix(color.rgb, color.rgb * instanceColor.rgb, step(0.98, min(color.r, min(color.g, color.b))));
+        #endif` }),
     // Down to the primer and bare metal along the scratches.
     paintWorn: paint('car-paint-worn', `
         vec2 along = vec2(vOwn.x + vOwn.z, vOwn.y);
@@ -110,15 +117,19 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   const types = {};
   const shapes = {};
   for (const [id, count] of Object.entries(counts)) {
-    const { paint, trim, glass, far, lamps, wipers: wiper } = buildCarGeometry(id);
+    const { paint, trim, glass, far, low, lamps, wipers: wiper } = buildCarGeometry(id);
     shapes[id] = { paint, trim, glass, lamps };
     const near = Math.min(count, NEAR_CARS);
     types[id] = {
       paint: tinted(make(paint, materials.paint, near, true)),
       trim: make(trim, materials.trim, near),
       glass: make(glass, materials.glass, near),
-      far: tinted(make(far, materials.paint, count)),
-      farShadow: makeShadow(far, count),
+      far: tinted(make(far, materials.whole, count)),
+      low: tinted(make(low, materials.whole, count)),
+      farShadow: makeShadow(low, count),
+      wheels: make(buildWheelGeometry(id), materials.trim, near * 4, true),
+      twins: BODIES[id].boom ? make(buildWheelGeometry(id, true), materials.trim, near * 2, true) : null,
+      door: buildDoorGeometry(id),
       plate: plateSpot(id),
       lamps,
       wiper,
@@ -126,14 +137,13 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     types[id].glass.renderOrder = 3; // after the sea and ground decals
   }
   const wrecks = createWrecks(scene, shapes, { paint: materials.paintWorn, trim: materials.trim, glass: materials.glassWorn });
-  const wheels = make(buildWheelGeometry(), materials.trim, NEAR_CARS * 4, true);
   const wipers = make(buildWiperGeometry(), materials.trim, NEAR_CARS * 2);
   const blobs = make(createBlobGeometry(), decalMaterial, total);
   const plates = make(createPlates(), createPlateMaterial(), NEAR_CARS);
   const plateIndex = plates.geometry.getAttribute('plate');
-  const all = [wheels, wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.farShadow])];
+  const all = [wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.low, t.farShadow, t.wheels, t.twins].filter(Boolean))];
 
-  const door = new THREE.Mesh(buildDoorGeometry(), extend(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'car-door' }));
+  const door = new THREE.Mesh(Object.values(types)[0].door, extend(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'car-door' }));
   const doorway = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.L * 0.94, 0.48), new THREE.MeshBasicMaterial({ color: 0x0a0b0c }));
   door.visible = doorway.visible = false;
   door.castShadow = true;
@@ -167,7 +177,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     /** Reserve a place for one car. */
     allocate(id, hex) {
       const slot = {
-        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false, wipe: 0, wreck: null,
+        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false, hidden: false, wipe: 0, wreck: null,
         wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (cars.length * 7) % PLATES,
       };
       cars.push(slot);
@@ -189,6 +199,12 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         if (!(i % 2)) local.multiply(FLIP); // hub caps face outward
         slot.wheels[i].multiplyMatrices(slot.matrix, local);
       }
+      dirty = true;
+    },
+    /** Take a car out of the picture, or bring it back in another colour. */
+    setHidden(slot, hidden, hex = null) {
+      slot.hidden = hidden;
+      if (hex !== null) slot.color.set(hex);
       dirty = true;
     },
     /** Turn both wipers. @param {number} angle from lying along the foot of the windscreen */
@@ -221,6 +237,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       door.visible = doorway.visible = open > 0.01;
       if (!door.visible) return;
       const { width, cabin, hull } = BODIES[slot.id];
+      door.geometry = types[slot.id].door;
       door.material.color.copy(slot.color);
       local.makeRotationY(side * open * DOOR.swing).scale(scale.set(side, 1, 1));
       local.setPosition(side * (width / 2 + 0.012), hull * 0.08, cabin.z0 + DOOR.hinge);
@@ -240,6 +257,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       wrecks.mend(slot);
       dirty = true;
     },
+    warmWrecks: () => wrecks.warm(),
     /** Sort cars into near and far lists around the camera. @param {THREE.PerspectiveCamera} view */
     flush(view) {
       const camera = view.position;
@@ -250,6 +268,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       for (const mesh of all) mesh.count = 0;
       wrecks.hide();
       for (const slot of cars) {
+        if (slot.hidden) continue;
         const e = slot.matrix.elements;
         const distance = Math.hypot(e[12] - camera.x, e[14] - camera.z);
         if (distance > limit) continue;
@@ -262,7 +281,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
           put(blobs, slot, matrix.multiplyMatrices(slot.matrix, local));
         }
         if (!seen || distance > reach || plates.count >= NEAR_CARS || type.trim.count >= type.trim.instanceMatrix.count) {
-          if (seen) put(type.far, slot);
+          if (seen) put(distance > LOW_FROM ? type.low : type.far, slot);
           if (distance < shadowRange) put(type.farShadow, slot);
           continue;
         }
@@ -272,7 +291,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
           put(type.trim, slot);
           if (!slot.hideGlass) put(type.glass, slot);
         }
-        for (const wheel of slot.wheels) put(wheels, slot, wheel);
+        for (let i = 0; i < 4; i++) put(i > 1 && type.twins ? type.twins : type.wheels, slot, slot.wheels[i]);
         const { pivots, y, z, up, out } = type.wiper;
         const cos = Math.cos(slot.wipe);
         const sin = Math.sin(slot.wipe);

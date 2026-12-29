@@ -55,8 +55,8 @@ export function readSaveFile(text) {
   const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate } = file.settings;
-    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate };
+    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate } = file.settings;
+    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate };
   }
   if (file.world !== undefined) {
     if (!isObject(file.world)) return damaged;

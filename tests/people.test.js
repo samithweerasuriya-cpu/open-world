@@ -163,7 +163,7 @@ export default async function (test) {
         let far = 0;
         let held = 0;
         let through = 0;
-        climb(type, side, 'enter', ({ character, boarding, visuals, inCar }) => {
+        const look = ({ character, boarding, visuals, inCar }) => {
           const k = side < 0 ? 1 : 0;
           if (visuals.open > 0.02 && visuals.open < 0.98 && !boarding.view.seated && boarding.view.limbs.hands[k].weight > 0.99) {
             doorPoint(target, type, side, visuals.open, 'handle');
@@ -172,8 +172,10 @@ export default async function (test) {
           }
           const head = inCar(new THREE.Vector3(0, 0.2, 0).applyMatrix4(character.skeleton.bones[BONES.head].matrixWorld));
           if (Math.abs(head.x) < cabin.topWidth / 2) through = Math.max(through, head.y - (hull / 2 + cabin.height));
-        });
-        assert(held > 5 && far < 0.03, `${type}, side ${side}: ${far.toFixed(3)} m from the handle in ${held} frames`);
+        };
+        // Everybody starts at another moment of standing about, and that moves the shoulder: several, not one by chance.
+        for (let n = 0; n < 6; n++) climb(type, side, 'enter', look);
+        assert(held > 30 && far < 0.04, `${type}, side ${side}: ${far.toFixed(3)} m from the handle in ${held} frames`);
         assert(through < 0.03, `${type}, side ${side}: the head is ${through.toFixed(2)} m through the roof`);
       }
     }

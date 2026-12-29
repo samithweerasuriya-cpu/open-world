@@ -7,6 +7,7 @@ import { STREET_GLSL } from './street-picture.js';
 /** Uniforms every world shader shares. atmosphere.js owns the sky values. */
 export const shared = {
   uTime: { value: 0 },
+  uSignals: { value: 0 }, // where the traffic lights are in their cycle, 0 to 1
   uNoise: { value: null },
   uGrain: { value: null },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -91,12 +92,12 @@ vec3 nightLight(vec3 at, vec3 n) {
   return light;
 }
 /** Street lamps mirrored in wet ground: where a ray from it reaches the height of the lamps, there is one or not. */
-vec3 lampMirror(vec3 at, vec3 ray) {
+vec3 lampMirror(vec3 at, vec3 ray, float spread) {
   float up = max(ray.y, 0.03);
   vec2 spot = (at.xz + ray.xz * (${lamp.height.toFixed(1)} - at.y) / up - uCityArea.xy) * uCityArea.z;
   float near = min(1.0, texture2D(uCityLight, spot).r * 2.0);
   vec2 rim = step(abs(spot - 0.5), vec2(0.5));
-  near *= near;
+  near = mix(near * near, near, 0.6 * spread);
   return ${vec3(lamp.light)} * near * near * uNight * rim.x * rim.y;
 }
 `;

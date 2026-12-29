@@ -7,7 +7,7 @@ import { createGhostSystem } from './activities/ghost.js';
 import { createRace } from './activities/race.js';
 import { planCourse } from './activities/race-course.js';
 import { AUTO_QUALITY, CAMERA, QUALITY } from './config.js';
-import { createAutoQuality, createSlowNotice } from './core/auto-quality.js';
+import { createAutoQuality, createCrowdGuard, createSlowNotice } from './core/auto-quality.js';
 import { createClock } from './core/clock.js';
 import { createEntityStore } from './core/entities.js';
 import { createPhotoMode } from './camera/photo-mode.js';
@@ -19,9 +19,10 @@ import { createLoop } from './core/loop.js';
 import { createPhysics } from './core/physics.js';
 import { pixelRatioFor } from './core/pixel-ratio.js';
 import { levelOf, PHONE_CHOICES, withParam } from './core/reload.js';
-import { singleOfLevel, smoothsEdges, withSingles } from './core/single-settings.js';
+import { singleOfLevel, singlesFor, smoothsEdges, withSingles } from './core/single-settings.js';
 import { createBenchmark, readProgress } from './debug/benchmark.js';
 import { createCrowdLoad } from './debug/crowd-load.js';
+import { createCrowdView } from './debug/crowd-view.js';
 import { createProfiler } from './debug/profiler.js';
 import { createGamepad } from './input/gamepad.js';
 import { createTouch, fillScreen } from './input/touch.js';
@@ -48,8 +49,17 @@ import { createSpeedometer } from './ui/speedometer.js';
 import { createStreetSign } from './ui/street-sign.js';
 import { createVitalsBars } from './ui/vitals-bars.js';
 import { HANDLING } from './vehicles/handling.js';
+import { createTowing } from './vehicles/towing.js';
 import { createCarLights } from './vehicles/car-lights.js';
 import { createTyreEffects } from './vehicles/tyre-effects.js';
+import { createSignalClock } from './roads/junction-rules.js';
+import { createTraffic } from './traffic/traffic.js';
+import { createTrafficLooks } from './traffic/looks.js';
+import { createWalkers } from './walkers/walkers.js';
+import { createWalkerLooks } from './walkers/look.js';
+import { createReactions } from './walkers/reactions.js';
+import { createSight } from './world/sight.js';
+import { shared } from './world/shader-kit.js';
 import { createWipers } from './vehicles/wipers.js';
 import { createVehicleSystem } from './vehicles/vehicles.js';
 import { createCityPlan } from './world/city-plan.js';
@@ -177,7 +187,9 @@ async function createGame(physics, progress, sounds) {
     qualityMode: phone && !PHONE_CHOICES.includes(mode) ? 'auto' : mode,
     qualityName: levelOf(mode, phone),
     /** Single settings on top of the level, and the two together. */
-    singles: phone || fromAddress || params.has('bench') ? {} : { ...settings.values.graphics },
+    singles: fromAddress || params.has('bench') ? {} : singlesFor(settings.values.graphics, phone),
+    /** A phone that got slow has sent the traffic and the people away, for this visit. */
+    crowdSent: false,
     /** `?edges=off`: for one visit, also on phones, and never saved. */
     edgesOff: params.get('edges') === 'off',
     quality: null,
@@ -186,7 +198,7 @@ async function createGame(physics, progress, sounds) {
     entities: createEntityStore(),
     input: createInput(canvas),
     scene: new THREE.Scene(),
-    camera: new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far),
+    camera: new THREE.PerspectiveCamera(settings.values.fov, 1, CAMERA.near, CAMERA.far),
     plan: createCityPlan(Number.parseInt(params.get('seed') ?? '1', 10) || 1),
     /** What streaming and shadows follow: the player, or the car being driven. */
     focus: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), renderPosition: new THREE.Vector3() },
@@ -219,8 +231,18 @@ async function createGame(physics, progress, sounds) {
   ctx.people = createPeople(ctx.renderer);
   ctx.world.showTime();
   await progress.reach(0.2);
+  ctx.course = planCourse(ctx.plan);
   ctx.vehicles = createVehicleSystem(ctx);
   ctx.player = createPlayerSystem(ctx);
+  ctx.sight = createSight(ctx.plan);
+  ctx.signals = createSignalClock(shared.uSignals);
+  ctx.traffic = createTraffic(ctx, { sight: ctx.sight, signals: ctx.signals });
+  const trafficLooks = createTrafficLooks(ctx, ctx.traffic);
+  ctx.walkers = createWalkers(ctx, { sight: ctx.sight, signals: ctx.signals, traffic: ctx.traffic });
+  ctx.reactions = createReactions(ctx, ctx.walkers, { traffic: ctx.traffic });
+  ctx.walkers.setMind(ctx.reactions);
+  const walkerLooks = (ctx.walkerLooks = createWalkerLooks(ctx, ctx.walkers));
+  ctx.towing = createTowing(ctx);
   const carLights = createCarLights(ctx);
   const wipers = createWipers(ctx);
   ctx.marks = createGroundMarks(ctx);
@@ -230,7 +252,6 @@ async function createGame(physics, progress, sounds) {
   ctx.cameraRig = createCameraRig(ctx);
   ctx.photo = createPhotoMode(ctx);
   ctx.hud = createHud(ctx);
-  ctx.course = planCourse(ctx.plan);
   ctx.locations = planLocations(ctx.plan, ctx.course);
   ctx.navigation = createNavigation(ctx);
   ctx.race = createRace(ctx, ctx.course);
@@ -333,18 +354,33 @@ async function createGame(physics, progress, sounds) {
       },
     },
   });
+  const crowdGuard = createCrowdGuard({
+    wanted: () => phone && !params.has('bench') && !ctx.singles.crowd && !ctx.crowdSent,
+    target: () => ctx.frameLimit.target,
+    stop() {
+      ctx.crowdSent = true;
+      ctx.setQuality(ctx.qualityName);
+      ctx.menu.refresh();
+      ctx.hud.toast('To keep the game smooth, traffic and people are off now. Change it in the menu under Graphics.', AUTO_QUALITY.notice);
+    },
+  });
   ctx.frameLimit = createFrameLimit();
   const updateLimit = () => {
     const chosen = params.has('bench') ? null : settings.values.frameLimit;
     const ofLevel = ctx.quality.frameLimit;
     const limit = askedLimit ?? chosen ?? ofLevel ?? 'screen';
     ctx.limitFrom = askedLimit ? 'address' : chosen ? 'player' : ofLevel ? 'level' : null;
-    if (limit !== ctx.frameLimit.limit) auto.reset();
+    if (limit !== ctx.frameLimit.limit) {
+      auto.reset();
+      crowdGuard.reset();
+    }
     ctx.frameLimit.limit = limit;
   };
+  // The benchmark drives through empty streets, or with everybody out: never by the hour.
+  const withoutCrowd = params.get('crowd') === 'off' || (params.has('bench') && !params.has('load'));
   ctx.setQuality = (name) => {
     ctx.qualityName = name;
-    const quality = withSingles(QUALITY, name, ctx.singles);
+    const quality = withSingles(QUALITY, name, ctx.crowdSent ? { ...ctx.singles, crowd: 'off' } : ctx.singles, phone);
     ctx.quality = quality;
     if (quality.lastPass) {
       ctx.lastPass ??= createLastPass(renderer, ctx.scene, ctx.camera);
@@ -357,6 +393,8 @@ async function createGame(physics, progress, sounds) {
     }
     renderer.shadowMap.enabled = quality.shadow !== null;
     ctx.world.setQuality(quality);
+    ctx.traffic.setAmount(withoutCrowd ? 0 : quality.crowd?.cars ?? 0);
+    ctx.walkers.setAmount(withoutCrowd ? 0 : quality.crowd?.people ?? 0);
     ctx.people.setQuality(quality.people);
     ctx.vehicles.visuals.setReach(quality.cars, quality.viewDistance, quality.shadow?.cars);
     ctx.vehicles.visuals.setDetail(quality.shaderDetail, quality.lastPass);
@@ -384,7 +422,9 @@ async function createGame(physics, progress, sounds) {
   };
   const rememberSingles = (singles) => {
     ctx.singles = singles;
-    remember('graphics', 'graphics', singles);
+    // A phone changes only its own setting and leaves the others in the save alone.
+    const { crowd, ...others } = settings.values.graphics;
+    remember('graphics', 'graphics', phone ? { ...others, ...singles } : singles);
   };
   /**
    * The player's choice, which clears the single settings. Only 'auto' lets the game change the level by itself.
@@ -393,7 +433,7 @@ async function createGame(physics, progress, sounds) {
   ctx.chooseQuality = (name) => {
     ctx.menu.closeQuestion();
     ctx.qualityMode = name;
-    rememberSingles({});
+    rememberSingles(phone ? ctx.singles : {}); // on a phone there is only the crowd, and it stays
     remember('quality', 'quality', name);
     auto.enabled = name === 'auto';
     auto.reset();
@@ -408,12 +448,14 @@ async function createGame(physics, progress, sounds) {
   /** One setting on top of the level; the level's own value takes it away again. The level is kept with it. */
   const pickSingle = (key, value) => {
     const singles = { ...ctx.singles, [key]: value };
-    if (value === singleOfLevel(key, ctx.qualityName)) delete singles[key];
+    // On a phone the pick itself counts: only a crowd nobody picked is sent away by itself.
+    if (!phone && value === singleOfLevel(key, ctx.qualityName)) delete singles[key];
     rememberSingles(singles);
     remember('quality', 'quality', ctx.qualityMode);
   };
   ctx.chooseSingle = (key, value) => {
     ctx.menu.closeQuestion();
+    if (key === 'crowd') ctx.crowdSent = false;
     pickSingle(key, value);
     auto.reset();
     ctx.setQuality(ctx.qualityName);
@@ -425,6 +467,8 @@ async function createGame(physics, progress, sounds) {
   };
   ctx.restoreGraphics = () => {
     askedLimit = null;
+    ctx.crowdSent = false;
+    rememberSingles({});
     remember('frameLimit', 'limit', null);
     ctx.chooseQuality('auto');
   };
@@ -458,6 +502,8 @@ async function createGame(physics, progress, sounds) {
     ctx.hud.toast(`Graphics: ${next}`);
   });
   ctx.input.onPress('toggle_stats', () => ctx.hud.toggleStats());
+  const crowdView = params.has('debug') ? createCrowdView(ctx) : null;
+  ctx.input.onPress('toggle_crowd_view', () => crowdView?.toggle());
   ctx.input.onPress('toggle_camera', () => {
     if (!ctx.loop.paused) ctx.cameraRig.toggle();
   });
@@ -473,7 +519,12 @@ async function createGame(physics, progress, sounds) {
     ctx.ghosts.fixedUpdate();
     ctx.navigation.fixedUpdate(dt);
     ctx.world.fixedUpdate();
+    ctx.signals.advance(dt);
+    ctx.traffic.fixedUpdate(dt);
+    ctx.walkers.fixedUpdate(dt);
+    walkerLooks.fixedUpdate();
     ctx.player.fixedUpdate(dt);
+    ctx.towing.fixedUpdate(dt);
     ctx.vehicles.fixedUpdate(dt);
     ctx.world.propBodies.fixedUpdate();
     physics.step();
@@ -491,8 +542,14 @@ async function createGame(physics, progress, sounds) {
     clockFace.update();
     if (ctx.cityMap.open) return; // it covers the whole window
     const atStart = ctx.menu.screen === 'main' && !overlay.hidden;
+    if (atStart) {
+      ctx.signals.advance(dt);
+      ctx.traffic.idle(dt);
+      ctx.walkers.idle(dt);
+    }
     ctx.player.update(dt, alpha);
-    ctx.vehicles.update(dt, alpha);
+    ctx.vehicles.update(dt, atStart ? 1 : alpha);
+    ctx.towing.update(dt);
     ctx.ghosts.update(alpha);
     if (atStart) menuCamera.update(dt, ctx.quality.shadow === null);
     else if (ctx.photo.open) ctx.photo.update(dt);
@@ -505,6 +562,9 @@ async function createGame(physics, progress, sounds) {
     const { vehicleId } = ctx.player.state;
     const shown = vehicleId === null ? ctx.player.transform : ctx.entities.get(vehicleId, 'transform');
     carLights.update();
+    ctx.towing.draw();
+    trafficLooks.update(ctx.loop.paused && !atStart ? 0 : dt);
+    walkerLooks.update(ctx.loop.paused && !atStart ? 0 : dt, atStart ? 1 : alpha);
     ctx.focus.renderPosition.copy(shown.render.position);
     ctx.world.propBodies.update(alpha);
     ctx.world.update(ctx.loop.paused && !atStart ? 0 : dt);
@@ -520,6 +580,7 @@ async function createGame(physics, progress, sounds) {
     ctx.draw();
     ctx.profiler.mark('draw', drawing);
     ctx.profiler.endGpu();
+    crowdView?.update();
     ctx.hud.update(rawDt);
     minimap.update(dt);
     ctx.touch?.update();
@@ -527,6 +588,7 @@ async function createGame(physics, progress, sounds) {
       for (const panel of panels) panel.update(dt);
       if (ctx.qualityName === 'phone') slowNotice(rawDt);
       auto.update(rawDt, ctx.profiler.takeGpu(), ctx.profiler.buildMs);
+      crowdGuard.update(rawDt, ctx.profiler.cpuMs, ctx.profiler.buildMs);
     }
     benchmark?.update(rawDt);
   };
@@ -606,11 +668,13 @@ async function createGame(physics, progress, sounds) {
  */
 async function warmUp(ctx, progress, sounds) {
   const { renderer } = ctx;
+  const wrecksReady = ctx.vehicles.visuals.warmWrecks();
   await (ctx.lastPass ? ctx.lastPass.compile() : renderer.compileAsync(ctx.scene, ctx.camera));
   for (const done of [0.94, 0.98]) {
     await progress.reach(done);
     ctx.renderFrame(0, 1, 0);
   }
+  wrecksReady();
   ctx.world.warmUp();
   if (new URLSearchParams(window.location.search).has('bench')) {
     // Or the first seconds would be measured without them.

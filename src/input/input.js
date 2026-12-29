@@ -12,18 +12,22 @@ const BINDINGS = {
   KeyF: 'start_race',
   KeyT: 'restart_race',
   KeyH: 'horn',
+  KeyG: 'hook', // of the tow truck
+  KeyC: 'winch_in',
+  KeyX: 'winch_out',
   KeyM: 'toggle_map',
   KeyP: 'photo', // opens photo mode, and takes the picture there
   KeyQ: 'lower', // the camera in photo mode
   F2: 'cycle_quality',
   F3: 'toggle_stats',
+  F4: 'toggle_crowd_view', // with ?debug=1
 };
 
 /** What the prompts call an action, by what the player uses now. */
 const LABELS = {
-  keys: { interact: 'E', start_race: 'F', restart_race: 'T', reset: 'R', pause: 'Esc' },
-  touch: { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', pause: 'Pause' },
-  pad: { interact: 'Y', start_race: 'B', restart_race: 'D-pad down', reset: 'X', pause: 'Menu' },
+  keys: { interact: 'E', start_race: 'F', restart_race: 'T', reset: 'R', pause: 'Esc', hook: 'G', winch_in: 'C', winch_out: 'X' },
+  touch: { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', pause: 'Pause', hook: 'Hook', winch_in: 'Wind in', winch_out: 'Wind out' },
+  pad: { interact: 'Y', start_race: 'B', restart_race: 'D-pad down', reset: 'X', pause: 'Menu', hook: 'Left shoulder', winch_in: 'D-pad up', winch_out: 'D-pad left' },
 };
 
 /** @param {HTMLElement} canvas */

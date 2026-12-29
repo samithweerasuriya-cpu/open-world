@@ -40,8 +40,8 @@ export function createAtmosphere(scene, plan) {
   const haze = () => {
     const { haze: share = 0 } = settings;
     const { fog } = scene;
-    fog.near = view * 0.3 * (1 - share) + SHOWN_IN_FOG.near * share;
-    fog.far = view * 0.98 * (1 - share) + Math.min(view * 0.98, SHOWN_IN_FOG.far) * share;
+    fog.near = view * -0.08 * (1 - share) + SHOWN_IN_FOG.near * share;
+    fog.far = view * 0.92 * (1 - share) + Math.min(view * 0.98, SHOWN_IN_FOG.far) * share;
   };
   const apply = () => {
     const { sunAzimuth, sunElevation } = settings;

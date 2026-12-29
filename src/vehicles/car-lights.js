@@ -15,7 +15,7 @@ export function lampsOn(out, car, speed) {
   return out;
 }
 
-/** Lamps of the car being driven: headlamps by themselves in the dark, brake and reversing lamps always. */
+/** Lamps of every car somebody drives: headlamps by themselves in the dark, brake and reversing lamps always. */
 export function createCarLights(ctx) {
   const { vehicles, world, camera, entities } = ctx;
   const { uBeam, uBeamDir, uNight } = shared;
@@ -33,8 +33,34 @@ export function createCarLights(ctx) {
     if (s > 0.01) world.lights.addCarGlow(at.x, at.y, at.z, color[0] * s, color[1] * s, color[2] * s, metres);
   };
 
+  /** Traffic: brake lamps when it slows down or stands, and indicators. */
+  const showTraffic = (car, dark, blink) => {
+    const { render } = car.transform;
+    if (car.state === 'away' || car.state === 'taken' || car.state === 'parked') return;
+    if (Math.abs(render.position.x - camera.position.x) > 260 || Math.abs(render.position.z - camera.position.z) > 260) return;
+    const { front, back } = vehicles.visuals.lampsOf(car.vehicle.type);
+    const { damage } = car.vehicle;
+    ahead.set(0, 0, -1).applyQuaternion(render.rotation);
+    const brake = car.state === 'drive' && (car.push < -0.7 || Math.abs(car.v) < 0.3);
+    for (const side of [-1, 1]) {
+      const lamp = side < 0 ? 0 : 1;
+      const turning = blink && (car.blink === side || car.state === 'stunned');
+      if (damage?.lamps.front[lamp] ?? true) {
+        if (dark) glow(render, front, side, SPEC.head, dark);
+        if (turning) glow(render, front, side, SPEC.turn, 1);
+      }
+      if (!(damage?.lamps.back[lamp] ?? true)) continue;
+      if (turning) glow(render, back, side, SPEC.turn, 1);
+      else if (brake) glow(render, back, side, SPEC.brake, 1);
+      else if (dark) glow(render, back, side, SPEC.tail, dark);
+    }
+    if (car.reverse > 0) glow(render, back, 1, SPEC.reverse, 1);
+  };
+
   return {
     update() {
+      const night = Math.min(1, uNight.value * 2);
+      if (ctx.traffic) for (const other of ctx.traffic.active) showTraffic(other, night, (ctx.traffic.time * 1.45 + other.id * 0.37) % 1 < 0.52);
       uBeam.value.w = 0;
       const { vehicleId } = ctx.player.state;
       const car = vehicleId === null ? null : vehicles.carOf(vehicleId);

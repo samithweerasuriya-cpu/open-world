@@ -3,7 +3,7 @@ import { BODY } from '../../config.js';
 import { damp } from '../../core/transform.js';
 import { buildCharacterGeometry } from './body.js';
 import { createCharacterMaterial } from './material.js';
-import { airPose, applyPose, blend, crouchPose, drivePose, ease, gaitPose, idlePose, POSE_SIZE, strideLength } from './pose.js';
+import { airPose, applyPose, blend, crouchPose, drivePose, ease, gaitPose, idlePose, POSE_SIZE, sitPose, strideLength } from './pose.js';
 import { holdLimbs } from './limbs.js';
 import { applyFrame, createFrame } from './motion.js';
 import { reach, turnTo } from './reach.js';
@@ -162,9 +162,10 @@ export function createCharacter(look = DEFAULT_LOOK) {
      *   groundAt?: (x: number, y: number, z: number) => number | null }} state
      *   seated and crouch are blend weights 0..1; rise is vertical speed; turn is how far the body still has to turn, tired is 0..1, bend how far the back is bent to reach something low,
      *   groundAt gives the height under a foot, limbs holds hands and feet somewhere, see limbs.js
+     *   seat is the height of a bench or chair, 0 in a car; atTable 1 puts the hands on a table
      * @param {number} distance metres to the camera
      */
-    update(dt, { speed = 0, grounded = true, rise = 0, seated = 0, crouch = 0, steer = 0, turn = 0, tired = 0, bend = 0, groundAt = null, limbs = null }, distance = 0) {
+    update(dt, { speed = 0, grounded = true, rise = 0, seated = 0, crouch = 0, steer = 0, turn = 0, tired = 0, bend = 0, groundAt = null, limbs = null, seat = 0, atTable = 0 }, distance = 0) {
       mesh.geometry = body.geometries[distance > BODY.meshes[1] ? 2 : distance > (body.motion ? BODY.meshes[0] : FAR_LOD) ? 1 : 0];
       mesh.castShadow = distance < SHADOW_REACH;
       owed += dt;
@@ -200,7 +201,8 @@ export function createCharacter(look = DEFAULT_LOOK) {
           blend(pose, other, bent);
         }
         if (seated > 0) {
-          drivePose(other, steer);
+          if (seat) sitPose(other, seat, atTable, time);
+          else drivePose(other, steer);
           blend(pose, other, ease(seated));
         }
         applyPose(skeleton.bones, pose, body.hips);

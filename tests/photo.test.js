@@ -30,7 +30,7 @@ export default async function (test) {
   input.enabled = true;
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   const ctx = {
-    camera, canvas, input, physics, plan: { terrain: { height: () => 0 } }, settings: { values: { sensitivity: 1, invertY: false } },
+    camera, canvas, input, physics, plan: { terrain: { height: () => 0 } }, settings: { values: { sensitivity: 1, invertY: false, fov: 50 } },
     player: { state: { vehicleId: null }, collider: undefined }, vehicles: { setInteriorView() {} }, world: { fadePoles() {} },
     cameraRig: { yaw: 0.4, pitch: 0, hidesPlayer: true }, focus: { renderPosition: new THREE.Vector3(0, 0, 0) },
   };

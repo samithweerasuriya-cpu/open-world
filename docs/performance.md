@@ -3,6 +3,25 @@
 The limits and rules are in `CLAUDE.md`. These are the figures behind them, from the reference
 machine (Chrome, Intel integrated graphics).
 
+## Calmer view and new car bodies
+
+2026-12-29, after the field of view went to 50 and the four cars got new bodies. Plugged in, 1920x1080, visible window, 30 cars and 40 people with `load=1`.
+GPU per frame, 95th percentile in ms (median of three where there were three), then the slowest frame.
+
+| Level | No load | Load | Storm at night | Clear night | Fast route |
+|---|---|---|---|---|---|
+| low | 6.9, 16.9 | 7.6, 16.9 | 8.2, 17.5 | not run | 7.2, 16.9 |
+| medium | 9.0, 16.9 | 9.0, 16.9 | 9.2, 16.9 | not run | 9.1, 16.9 |
+| high | 9.7, 17.0 | 9.8, 17.0 | 9.0, 17.7 | 10.2, 16.9 | 10.1, 16.9 |
+| ultra | 15.9, 17.0 | 15.2, 17.1 | 13.3, 18.6 | 16.5, 50.2 | 15.5, 17.1 |
+
+One of nine ultra runs on a clear night had a frame of 50.2 ms, over the limit of 40; it did not come back in six more. The code before had single frames of 33 and 24 ms in six runs. Cause unknown.
+
+On the released code, 36 runs plugged in: 35 had no frame over their limit. One of nine runs on high under a clear night had three frames over 20 ms close together (50.2, 33.4 and 33.3 ms).
+The game's own work in them was 5 to 8 ms. An empty page also drops a frame of 33 ms now and then on this machine, but that does not explain three together. Cause unknown.
+
+`gpu-cost.js` on high, mean of ten views: calmer view 5.82 to 5.69 ms, new bodies 5.59 to 5.70 (three loads each). A first dent takes 3 to 5 ms, before 5 to 10.
+
 ## Benchmark options
 
 `quality=low,medium,high` runs the levels in turn, `size=1920x1080` fixes
@@ -478,3 +497,21 @@ Shader detail costs almost nothing: level 0 instead of 2 saved under 0.1 ms.
 ### Release check for v0.1.5
 
 High with `load=1` at 22:00 in a storm, plugged in, 1920x1080, three runs: GPU p95 10.0 to 10.3 ms, CPU p95 6.0 ms, worst frame 17 ms.
+
+### Real traffic and people
+
+`load=1` is now 30 real cars with drivers and 40 real people, on every level. Measured as in the section above, median of three
+with load. GPU p95 / CPU p95 in ms, then the worst frame.
+
+| Level | No traffic | `load=1`, day | `load=1`, night and storm | `load=1`, clear night | Fast route |
+|---|---|---|---|---|---|
+| low | 6.70 / 3.0, 16.9 | 7.65 / 3.9, 16.9 | 8.01 / 4.3, 16.9 | 7.83 / 4.5, 16.9 | 7.24 / 4.3, 16.9 |
+| medium | 8.84 / 3.3, 16.9 | 9.10 / 4.8, 16.9 | 9.03 / 4.1, 17.0 | 9.67 / 4.9, 16.9 | 9.29 / 4.8, 16.9 |
+| high | 9.98 / 3.9, 17.0 | 9.81 / 5.0, 16.9 | 8.87 / 4.7, 17.0 | 10.00 / 5.3, 17.7 | 9.83 / 4.8, 16.9 |
+| ultra | 15.95 / 3.9, 17.1 | 15.57 / 6.6 at most, 17.5 | 13.02 / 5.3 at most, 17.0 | 16.40 / 10.1 at most, 17.1 | 15.84 / 6.2, 17.0 |
+
+All limits are met. The runs with traffic look no dearer than those without because the chip slows its clock when it has little to do.
+At a steady clock, eight views, each with the whole crowd out: 0.40, 0.48 and 0.46 ms for low, medium and high amounts on the level high
+(at most 0.8), and 0.27, 0.37 and 0.40 on the level low (at most 1.3, where many stand close by).
+Deciding takes 0.5 ms of the processor a frame, 95th percentile 0.6 to 0.9; the limit for that is 2. An hour in the city, sped up:
+112 MB at the end, 110 after 20 minutes, no jam.

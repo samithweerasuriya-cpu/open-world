@@ -11,40 +11,44 @@
 <h3 align="center"><a href="https://samithweerasuriya-cpu.github.io/open-world/">▶ Play now</a></h3>
 
 <p align="center">
-  <sub>For computers with keyboard and mouse. About 9 to 14 MB to download, 21 with the ultra setting and 5 on a phone. Phones, tablets and gamepads are new, please report problems.</sub>
+  <sub>For computers with keyboard and mouse. About 6 to 14 MB to download, 21 with the ultra setting and 5 on a phone. Phones, tablets and gamepads are new, please report problems.</sub>
 </p>
 
 Port Calder is a fictional East Coast port city in the late 2000s: brick walk-ups, a dense downtown, a
-grey working waterfront and industrial wasteland to the east. Take a car, find the race, or see what
-happens when you hit a traffic light.
+grey working waterfront and industrial wasteland to the east. Take a car, find the race, or see how
+the people in the street take it when you drive on the pavement.
 
 | | |
 |---|---|
-| ![A man walks along a city pavement of worn concrete, past a painted brick wall, shops and a red coupe](docs/media/street.jpg) | ![A red coupe drives in the rain at night, with lit shops and street lamps mirrored in the wet road](docs/media/night.jpg) |
-| **Brick, concrete and asphalt** with real photographs. | **Day, night and weather.** Rain, storms, fog and wet roads. |
-| ![The city from above at dusk: lit windows in the towers, street lamps between the brick blocks and a roundabout](docs/media/city.jpg) | ![A man stands on the wooden boardwalk and looks at a loading crane over a grey sea in the mist](docs/media/boardwalk.jpg) |
+| ![People wait and walk at a downtown crossing while a silver blue saloon turns the corner](docs/media/street.jpg) | ![An off-road car with its lamps on turns at a wet crossing at night, past lit office windows](docs/media/night.jpg) |
+| **Traffic and people** that react to what you do. | **Day, night and weather.** Rain, storms, fog and wet roads. |
+| ![A yellow tow truck pulls a white saloon, its front wheels off the ground, past a row of shops](docs/media/tow.jpg) | ![A dented red coupe in the rain at night, with neon signs and lit shops along the street](docs/media/damage.jpg) |
+| **Tow any car** with the truck and its winch. | **Damage you can see:** dents, cracked glass and broken lamps. |
+| ![The towers of the city from above at dusk, with many lit windows](docs/media/city.jpg) | ![A man stands on the wooden boardwalk, with a loading crane and a shed at the docks behind the beach](docs/media/boardwalk.jpg) |
 | **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, beach and docks. |
 
-## New in 0.1.6
+## New in 0.3.0
 
-- **Real surfaces.** Brick, asphalt, pavement and ground carry photographs. The old look is one setting away.
-- **People** with real clothes and faces, who walk, run and get into a car through the door that is free.
-- **Damage you can see:** dents, cracked glass, broken lamps and smoke. It is only for looks; the car drives as before.
-- **Two small activities:** bring parcels round against the clock, or break as much as you can in a minute. Both have links to
-  challenge a friend.
-- **Horn**, vibration on gamepads, motion blur if you want it, and water from broken hydrants.
-- **Phones:** steering and accelerating at the same time works now. Phones, tablets and gamepads are still new:
+- **Traffic.** Cars with drivers who keep to their lanes, stop at red lights, give way and use the horn.
+- **People in the street.** They walk, talk, sit, wait at crossings and open umbrellas in the rain. They step back from a
+  car that comes too close, run from danger, and fall if you hit them, without gore.
+- **Take any car.** If somebody is at the wheel, the driver is pulled out.
+- **A tow truck** with a winch and a hook. One stands somewhere in the city, and it tows any car.
+- **New bodies for all cars**, and a calmer view with less stretching at the edges. The field of view is a setting.
+- **Softer light:** haze by day, deep blue nights, and calmer streets and walls.
+- **You decide how full it is:** "Traffic and people" in the settings goes down to none, on phones too. Phones start
+  with few. Phones, tablets and gamepads are still new:
   please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
-- **The same city in every browser.** Houses and street furniture could differ a little between browsers.
-- **No lost progress:** several open tabs no longer overwrite each other's best times and settings.
+- **Race times stay.** Best results of the two small activities start again, because the streets now hold more to break.
 
-**Earlier:** 0.1.5 brought day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds,
+**Earlier:** 0.1.6 brought photographed surfaces, visible damage, two small activities and the same city in every browser,
+0.1.5 day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds,
 0.1.2 the ultra setting and the frame limit, 0.1.1 richer light and reflections.
 
 ## What's in it
 
-- **Three cars that handle differently:** the Marlow 4 saloon, the Corvane S coupe and the Brant X
-  off-roader. Only the coupe spins on the handbrake.
+- **Four vehicles that handle differently:** the Marlow 4 saloon, the Corvane S coupe, the Brant X
+  off-roader and the Haskin Tow truck. Only the coupe spins on the handbrake.
 - **A checkpoint race** and two small activities, with your best results saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
@@ -62,6 +66,8 @@ happens when you hit a traffic light.
 | <kbd>E</kbd> | Y | Enter or exit a car |
 | <kbd>H</kbd> | Left stick pressed | Horn |
 | <kbd>V</kbd> | RB, or right stick pressed | First or third person |
+| <kbd>G</kbd> | LB | In the tow truck: hook up the car behind it, or let it go |
+| <kbd>C</kbd> <kbd>X</kbd> | D-pad up, left | In the tow truck: winch in, winch out |
 | <kbd>M</kbd> | View | City map |
 | <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
 | <kbd>F</kbd> | B | Start the race or an activity, at its marker on the map |
@@ -75,14 +81,13 @@ button with its name. Hold the phone sideways.
 
 What is planned, in this order. Plans can change, and there are no dates.
 
-1. **More driving:** gears, damage you can feel at the wheel, and the first music.
-2. **A living city:** traffic and pedestrians that react to what you do.
-3. **Better looks:** finer cars, buildings, trees and water, and calmer light.
-4. **More to do in the city:** more races, time trials, taxi rides and hidden things to find.
-5. **Police:** a wanted level, chases and ways to get away.
-6. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
-7. **Combat:** stylised, with no gore.
-8. **Missions and a story:** side jobs, money, a garage and a safehouse.
+1. **Better looks:** finer buildings, shops, trees, harbour and water.
+2. **More to do in the city:** more races, time trials, taxi rides and hidden things to find.
+3. **More driving:** gears, weight you can feel in bends, damage that slows the car, and the first music.
+4. **Police:** a wanted level, chases and ways to get away.
+5. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+6. **Combat:** stylised, with no gore.
+7. **Missions and a story:** side jobs, money, a garage and a safehouse.
 
 ## How it is made
 

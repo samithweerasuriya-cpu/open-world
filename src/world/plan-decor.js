@@ -1,11 +1,13 @@
 import { DECK_HEIGHT, PAVEMENT_HEIGHT, PLAY_LIMIT } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { streetName } from '../names.js';
+import { groupArms, isLit } from '../roads/junction-rules.js';
 import { pointAlong } from '../roads/polyline.js';
 import { blockAt } from './block-shapes.js';
 import { yawAlong, yawFacing } from './plan-streets.js';
 
 const WHITE = 0xaeada6;
+const SECOND_GROUP = 0.998; // the size that tells the lamps apart, see SIGNALS in surfaces.js
 
 /**
  * Street dressing that never affects play: no colliders, and its own random streams, so
@@ -20,7 +22,22 @@ export function planDecor(seed, network, terrain, add) {
     if (j.x > cityRect.x1) continue;
     const rng = createRng(seed, 'decor-junction', j.id);
     const arms = new Map(j.arms.map((arm) => [arm.segment, arm]));
-    if (!j.circle && j.arms.length > 2) {
+    if (isLit(j, cityRect)) {
+      const { axis } = groupArms(j);
+      const sizeOf = (arm) => (axis[j.arms.indexOf(arm)] ? 1 : SECOND_GROUP);
+      // Where a street ends at another one there is no corner straight ahead: that light stands across the street.
+      for (const arm of j.arms) {
+        if (j.corners.some(({ to }) => arms.get(to).dirX * -arm.dirX + arms.get(to).dirZ * -arm.dirZ > 0.8)) continue;
+        for (let s = 5; s < 22; s += 0.25) {
+          const x = j.x - arm.dirX * s + arm.dirZ * 4.8;
+          const z = j.z - arm.dirZ * s - arm.dirX * 4.8;
+          if (!onPavement(x, z)) continue;
+          const spot = [x - arm.dirX * 0.95, y, z - arm.dirZ * 0.95, yawAlong(-arm.dirX, -arm.dirZ)];
+          add.prop('signal', ...spot);
+          add.prop('signalLamps', ...spot, sizeOf(arm));
+          break;
+        }
+      }
       // One signal per corner, for the traffic that leaves along the arm behind it.
       for (const corner of j.corners) {
         const x = corner.x + corner.inX * 0.95;
@@ -29,7 +46,7 @@ export function planDecor(seed, network, terrain, add) {
         const [from, to] = [arms.get(corner.from), arms.get(corner.to)];
         const yaw = yawAlong(to.dirX, to.dirZ);
         add.prop('signal', x, y, z, yaw);
-        add.prop('signalLamps', x, y, z, yaw);
+        add.prop('signalLamps', x, y, z, yaw, sizeOf(to));
         if (to.dirX + to.dirZ > 0 === from.dirX + from.dirZ > 0 || rng.chance(0.3)) {
           for (const [arm, other, height] of [[to, from, 3.32], [from, to, 2.96]]) {
             const name = streetName(roads[segments[arm.segment].roadId]);

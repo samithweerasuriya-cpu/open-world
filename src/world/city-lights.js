@@ -6,7 +6,7 @@ const { size, span, lamp, step, glows } = CITY_LIGHTS;
 const TEXEL = span / size;
 const HALF = span / 2;
 const FULL = 127; // a light of 1 in the picture; twice as much still fits
-const CAR_GLOWS = 6;
+const CAR_GLOWS = CITY_LIGHTS.carGlows;
 /** Light on the ground by the square of the distance to the lamp's foot, 1 at its radius. Looked up, as it is needed often. */
 const POOL = Float32Array.from({ length: 512 }, (_, i) => {
   const d2 = i / 512;
@@ -134,8 +134,8 @@ export function createCityLights(scene, plan, props, signs = []) {
     }
   };
 
-  let car = 0; // glows of the car being driven
-  let hadCar = false;
+  let car = 0; // glows of cars
+  let hadCar = 0;
   return {
     lamps,
     picture,
@@ -159,12 +159,12 @@ export function createCityLights(scene, plan, props, signs = []) {
         changes = props.lampChanges;
         draw(x, z);
       } else if (car || hadCar) for (const made of [place, tint, wide]) {
-        made.addUpdateRange(0, CAR_GLOWS * made.itemSize);
+        made.addUpdateRange(0, Math.max(car, hadCar) * made.itemSize);
         made.needsUpdate = true;
       }
-      for (let i = car; i < CAR_GLOWS; i++) tint.setXYZ(i, 0, 0, 0);
-      hadCar = car > 0;
-      points.visible = on || hadCar;
+      for (let i = car; i < hadCar; i++) tint.setXYZ(i, 0, 0, 0);
+      hadCar = car;
+      points.visible = on || car > 0;
       geometry.setDrawRange(0, CAR_GLOWS + (on ? count : 0));
       car = 0;
     },

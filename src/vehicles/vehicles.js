@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER } from '../config.js';
+import { PLAYER, TRAFFIC } from '../config.js';
 import { createPool } from '../core/pool.js';
 import { createRng } from '../core/rng.js';
 import { createTransform, interpolateTransform, shiftTransform, snapTransform, yawOf } from '../core/transform.js';
@@ -9,9 +9,10 @@ import { pointAlong } from '../roads/polyline.js';
 import { BODIES } from './car-models.js';
 import { createCarBody, driveCar, rideHeight, settledLength } from './car-physics.js';
 import { createCarVisuals } from './car-visuals.js';
+import { distanceToEdge } from '../world/polygon.js';
 import { pickShare, WORLD } from '../worlds/world.js';
 
-const TYPES = Object.keys(WORLD.vehicles);
+const TYPES = [...Object.keys(WORLD.vehicles), WORLD.workhorse];
 const UP = new THREE.Vector3(0, 1, 0);
 const SECOND_RESET_WINDOW = 3;
 /** Seconds from dry grip back to a wet road, after a race. */
@@ -48,9 +49,19 @@ export function createVehicleSystem(ctx) {
     if (plan.spawn.cars.some((c) => Math.hypot(c.x - spot.x, c.z - spot.z) < 8)) continue;
     spots.push({ ...spot, type: pickShare(WORLD.vehicles, rng.next()) });
   }
+  // The kerb place nearest to the start holds the tow truck in place of another car, but not one along the race: it is wider.
+  const [first] = plan.spawn.cars;
+  const away = (spot) => Math.hypot(spot.x - first.x, spot.z - first.z);
+  const kerb = spots.slice(plan.spawn.cars.length).filter((spot) => spot.y === undefined && !(ctx.course && distanceToEdge(ctx.course.points, spot.x, spot.z) < 16));
+  if (kerb.length) kerb.reduce((best, spot) => (away(spot) < away(best) ? spot : best)).type = WORLD.workhorse;
+  // Cars for the traffic, kept out of sight until it needs them. Their own random stream: parked cars stay as they were.
+  const extra = createRng(plan.seed, 'traffic-cars');
+  const spare = Array.from({ length: TRAFFIC.most }, (_, i) => ({ x: 0, z: 5000 + i * 10, dirX: 0, dirZ: 1, type: pickShare(WORLD.vehicles, extra.next()), spare: true }));
+  spots.push(...spare);
   const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length]));
   const visuals = createCarVisuals(scene, counts, world.materials.decals);
 
+  const spareIds = [];
   for (const spot of spots) {
     const transform = createTransform();
     const vehicle = {
@@ -63,8 +74,15 @@ export function createVehicleSystem(ctx) {
       stale: true,
       placements: 0, // times the game has put it somewhere, so that is not taken for a crash
       driver: null, // controls from something other than the player
+      guided: false, // moved along its way by the traffic, without a body
+      occupied: false, // somebody of the traffic sits at the wheel
     };
-    entities.create({ transform, vehicle });
+    const id = entities.create({ transform, vehicle });
+    if (spot.spare) {
+      vehicle.guided = true;
+      visuals.setHidden(vehicle.slot, true);
+      spareIds.push(id);
+    }
     vehicle.wheels.current.drop.fill(settledLength(spot.type));
     vehicle.wheels.previous.drop.fill(settledLength(spot.type));
     transform.current.position.set(spot.x, rideHeight(spot.type) + (spot.y ?? 0), spot.z);
@@ -126,6 +144,8 @@ export function createVehicleSystem(ctx) {
     },
     created: () => TYPES.reduce((n, id) => n + pools[id].created, 0),
     visuals,
+    /** Cars that belong to the traffic. */
+    spare: spareIds,
     label: (id) => CAR_NAMES[cars.get(id).type],
     eye: (id) => BODIES[cars.get(id).type].eye,
     /** What driving the last step was like, or null while the car has no body. */
@@ -136,7 +156,7 @@ export function createVehicleSystem(ctx) {
     nearest(point) {
       let best = null;
       for (const [id, vehicle] of cars) {
-        if (!vehicle.car) continue;
+        if (!vehicle.car || (vehicle.occupied && Math.abs(vehicle.speed) > PLAYER.pullOut)) continue; // not out of a car at speed
         const { position, rotation } = transformOf(id).current;
         if (Math.abs(position.x - point.x) > 6 || Math.abs(position.z - point.z) > 6) continue;
         scratch.copy(point).sub(position).applyQuaternion(rotation.clone().invert());
@@ -159,6 +179,9 @@ export function createVehicleSystem(ctx) {
       vehicle.car.rigid.wakeUp();
       const { x, y, z } = transformOf(id).current.position;
       const payload = { vehicleId: id, driverId, position: { x, y, z } };
+      // Whoever sits at the wheel has to go.
+      if (vehicle.occupied) events.emit('driver_pulled_out', { ...payload, passenger: Boolean(vehicle.passenger) });
+      vehicle.passenger = false;
       events.emit('vehicle_entered', payload);
       if (!vehicle.stolen) {
         vehicle.stolen = true;
@@ -168,6 +191,40 @@ export function createVehicleSystem(ctx) {
     /** Keep the player's car on its brakes, for a race countdown. */
     holdStill(seconds) {
       stillUntil = time + seconds;
+    },
+    /**
+     * Move a car without a body to the next place on its way.
+     * @param {{ x: number, y: number, z: number }} at @param {number} steer radians, as the wheels stand @param {number} rolled metres since the last step
+     */
+    guide(id, at, rotation, steer, rolled) {
+      const vehicle = cars.get(id);
+      const t = transformOf(id);
+      shiftTransform(t);
+      copyWheels(vehicle.wheels.current, vehicle.wheels.previous);
+      t.current.position.copy(at);
+      t.current.rotation.copy(rotation);
+      const turn = rolled / BODIES[vehicle.type].wheel.radius;
+      for (let i = 0; i < 4; i++) vehicle.wheels.current.spin[i] -= turn;
+      vehicle.wheels.current.steer = steer;
+      vehicle.stale = true;
+    },
+    /** Hand a car over between being guided and having a body that goes on at the same speed. */
+    setGuided(id, guided, velocity = null, turning = 0) {
+      const vehicle = cars.get(id);
+      if (vehicle.guided === guided) return;
+      vehicle.guided = guided;
+      if (guided) {
+        if (vehicle.car) deactivate(vehicle);
+        vehicle.wheels.current.drop.fill(settledLength(vehicle.type));
+        return;
+      }
+      vehicle.placements += 1;
+      activate(id, vehicle);
+      if (!velocity) return;
+      vehicle.car.rigid.wakeUp();
+      vehicle.car.rigid.setLinvel(velocity, true);
+      vehicle.car.rigid.setAngvel({ x: 0, y: turning, z: 0 }, true);
+      vehicle.car.steer = vehicle.wheels.current.steer;
     },
     /** Give a car its body now. The ground under it must already be solid. */
     ensureBody(id) {
@@ -196,6 +253,13 @@ export function createVehicleSystem(ctx) {
       vehicle.car.rigid.setLinvel({ x: 0, y: 0, z: 0 }, true);
       vehicle.car.rigid.setAngvel({ x: 0, y: 0, z: 0 }, true);
       vehicle.car.steer = 0;
+    },
+    /** Level again on the ground under it, for a car whose body goes while one end is in the air. */
+    setDown(id) {
+      const { position, rotation } = transformOf(id).current;
+      forward.set(0, 0, -1).applyQuaternion(rotation);
+      const ground = physics.groundBelow(position.x, position.y + 0.5, position.z) ?? plan.terrain.height(position.x, position.z);
+      system.placeCar(id, position.x, ground + rideHeight(cars.get(id).type), position.z, yawOf(forward.x, forward.z));
     },
     /** Set a car down on the closest lane, clear of other cars. */
     returnToRoad(id) {
@@ -258,6 +322,7 @@ export function createVehicleSystem(ctx) {
       time += dt;
       wetNow = wetFelt(wetNow, ctx.weather?.wet ?? 0, Boolean(ctx.race?.active || ctx.runs?.active), dt);
       for (const [id, vehicle] of cars) {
+        if (vehicle.guided) continue;
         const { x, z } = transformOf(id).current.position;
         const solid = world.isSolidAt(x, z);
         if (solid && !vehicle.car) activate(id, vehicle);
@@ -304,7 +369,7 @@ export function createVehicleSystem(ctx) {
         wheelView.steer = a.steer + (b.steer - a.steer) * alpha;
         visuals.place(vehicle.slot, t.render, wheelView, hideGlass && id === drivenId);
         // Keep refreshing while moving; one last pass at rest leaves it exact.
-        const moving = vehicle.car && (id === drivenId || !vehicle.car.rigid.isSleeping());
+        const moving = vehicle.guided ? !t.previous.position.equals(t.current.position) : vehicle.car && (id === drivenId || !vehicle.car.rigid.isSleeping());
         if (!moving) {
           snapTransform(t);
           visuals.place(vehicle.slot, t.render, b, false);

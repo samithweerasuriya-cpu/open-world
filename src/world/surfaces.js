@@ -113,6 +113,7 @@ const PHOTO_NUMBERS = `
   ${Object.entries(PHOTO_LAYER).map(([name, layer]) => `#define LAYER_${name.toUpperCase()} ${layer}`).join('\n  ')}
   #define STRENGTH_GROUND ${PHOTO_SURFACES.strength.ground.toFixed(2)}
   #define STRENGTH_WALL ${PHOTO_SURFACES.strength.wall.toFixed(2)}
+  #define WALL_CONTRAST ${PHOTO_SURFACES.strength.brick.toFixed(2)}
   #define BRICK_SIZE vec2(${PHOTO_SURFACES.bricks.map((v) => (1 / v).toFixed(4)).join(', ')})
 `;
 
@@ -147,7 +148,7 @@ const WALLS = {
           float close = reliefShare(dist) * share;
           if (close > 0.0) photoBump = reliefAt(at, layer) * close * STRENGTH_WALL;
         #endif
-        return mix(vec3(1.0), photo(at, layer), 0.78); // the mortar of the photo is lighter than old city soot leaves it
+        return mix(vec3(1.0), photo(at, layer), WALL_CONTRAST); // calmer than the photo: brick is a quiet surface from across the street
       }
     #endif
     /**
@@ -196,7 +197,7 @@ const WALLS = {
         if (shelves < 0.5) c = mix(c, vec3(0.13, 0.11, 0.1), step(0.45, item) * band(along / size.x, 0.2 + 0.4 * fract(item * 9.0), 0.5 + 0.4 * fract(item * 9.0), max(0.004, pixel.x / size.x)) * below(1.1 + item, hit.y, pixel.y));
       }
       float glow = mix(0.17 * uDaylight * (1.0 - 0.65 * hit.z / depth) * (1.0 - 0.8 * uNight), 0.85, lit);
-      return c * glow * mix(vec3(1.0), vec3(1.15, 0.98, 0.74), lit);
+      return c * glow * mix(vec3(1.0), mix(vec3(1.15, 0.98, 0.74), vec3(1.12, 0.84, 0.48), uNight), lit);
     }
   `,
   color: `
@@ -280,8 +281,8 @@ const WALLS = {
           look = mix(look, 0.9 * bricks(m, tint, dist, 1.0), uPhotos);
         #endif
         wall *= look;
-        wall *= 0.86 + 0.28 * texture2D(uNoise, m * 0.13).b;
-        vec3 stone = vec3(0.42, 0.4, 0.36) * (0.8 + 0.4 * soot.g);
+        wall *= 0.93 + 0.14 * texture2D(uNoise, m * 0.13).b;
+        vec3 stone = vec3(0.49, 0.47, 0.42) * (0.88 + 0.24 * soot.g);
         float ledge = boxMask(f, vec2(0.23, 0.165), vec2(0.77, 0.22), w) + boxMask(f, vec2(0.235, 0.82), vec2(0.765, 0.9), w);
         // Finer than a pixel, a pattern gives way to its average share, here and below.
         wall = mix(wall, stone, mix(clamp(ledge, 0.0, 1.0), 0.072, far));
@@ -305,8 +306,8 @@ const WALLS = {
       }
       // Rain streaks under openings, soot in broad patches.
       float under = band(f.x, lo.x - 0.03, hi.x + 0.03, max(0.03, w.x)) * smoothstep(0.0, lo.y, f.y) * below(lo.y, f.y, w.y);
-      wall *= 1.0 - (0.18 + 0.42 * under) * smoothstep(0.42, 0.8, runs + 0.03 * soft) * (1.0 - far * 0.6);
-      wall *= 0.74 + 0.42 * soot.r;
+      wall *= 1.0 - (0.08 + 0.34 * under) * smoothstep(0.42, 0.8, runs + 0.03 * soft) * (1.0 - far * 0.6);
+      wall *= 0.85 + 0.22 * soot.r;
 
       float hole = mix(boxMask(f, lo, hi, w), (hi.x - lo.x) * (hi.y - lo.y), far);
       if (hole > 0.003) {
@@ -326,9 +327,9 @@ const WALLS = {
 
         float lit = step(1.0 - uWindows, id);
         vec3 dark = vec3(0.03, 0.034, 0.036) * (1.0 - 0.8 * uNight);
-        vec3 bright = vec3(0.36, 0.3, 0.19) * (0.7 + 0.6 * fract(id * 77.0) * uNight + 0.3 * (1.0 - uNight));
+        vec3 bright = vec3(0.44, 0.31, 0.15) * (0.7 + 0.6 * fract(id * 77.0) * uNight + 0.3 * (1.0 - uNight));
         vec3 inside = mix(dark, bright, lit);
-        vec3 typical = mix(dark, vec3(0.36, 0.3, 0.19), uWindows); // every window at once
+        vec3 typical = mix(dark, vec3(0.44, 0.31, 0.15), uWindows); // every window at once
         #if DETAIL > 1
           if (dist < 55.0) {
             vec3 deepRoom = room(clamp((g * (hi - lo) + lo) * size, vec2(0.0), size), size, 4.2, ray, id * 53.0, lit, 0.0, pixel, dist);
@@ -339,7 +340,7 @@ const WALLS = {
           float kind = fract(id * 23.0);
           float drop = 0.25 + 0.75 * fract(id * 41.0);
           float slats = 0.8 + 0.2 * sin(g.y * 150.0) * smoothstep(0.013, 0.0055, gw.y);
-          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit);
+          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit) * mix(vec3(1.0), vec3(1.6, 0.96, 0.38), lit * uNight); // a lamp behind a blind
           float shade = kind < 0.38 ? (1.0 - below(1.0 - drop, g.y, gw.y)) * slats
             : step(0.7, kind) * (1.0 - below(0.27 + 0.03 * sin(g.y * 9.0), abs(g.x - 0.5), gw.x)) * (0.75 + 0.25 * sin(g.x * 70.0) * smoothstep(0.028, 0.012, gw.x));
           float behind = mix(1.0, 0.12 + 0.75 * lit, uNight); // at night only a lamp in the room lights a blind
@@ -401,7 +402,9 @@ const SOIL = {
     }
     float puddleMask(vec2 p) {
       float n = texture2D(uNoise, p * 0.017).g * 0.62 + texture2D(uNoise, p * 0.083).r * 0.38;
-      return smoothstep(0.605, 0.655, n + 0.05 * uWet);
+      // Dry streets keep only the few deepest ones.
+      float dry = 0.085 * (1.0 - min(1.0, uWet * 4.0));
+      return smoothstep(0.605, 0.655, n + 0.05 * uWet - dry);
     }
   `,
   color: `
@@ -416,11 +419,11 @@ const SOIL = {
     float wet = 0.0;
     int kind = int(vSurface + 0.5);
     if (kind == 0) {
-      c *= 0.82 + 0.3 * broad.r + 0.14 * (mid.g - 0.5);
+      c *= 0.97 + 0.13 * broad.r + 0.05 * (mid.g - 0.5);
       vec3 look = vec3(1.0 + 0.34 * (fine.r - 0.5) * (0.35 + 0.65 * close));
       #if PHOTO > 0
         // Whole tarmac, and in some stretches a worn one with cracks.
-        float worn = smoothstep(0.5, 0.62, broad.b * 0.6 + mid.b * 0.4);
+        float worn = smoothstep(0.56, 0.7, broad.b * 0.6 + mid.b * 0.4);
         vec2 at = p * TILE_ASPHALT, atWorn = p.yx * TILE_WORN;
         look = mix(look, photoEither(at, LAYER_ASPHALT, atWorn, LAYER_WORNASPHALT, worn, dist), uPhotos);
         #if PHOTO > 1
@@ -437,13 +440,13 @@ const SOIL = {
       float hair = texture2D(uGrain, p * 0.085).b;
       c *= mix(1.0, hair, 0.5 * smoothstep(0.52, 0.72, mid.b));
       wet = puddleMask(p);
-      c *= 1.0 - 0.3 * smoothstep(0.5, 0.63, texture2D(uNoise, p * 0.017).g * 0.62 + mid.r * 0.38);
+      c *= 1.0 - (0.07 + 0.2 * uWet) * smoothstep(0.5, 0.63, texture2D(uNoise, p * 0.017).g * 0.62 + mid.r * 0.38);
     } else if (kind == 1) {
       vec2 slab = p / 1.55;
       vec2 sw = fwidth(slab);
       float many = smoothstep(0.4, 1.0, max(sw.x, sw.y)); // slabs in one pixel
       float tone = hash1(floor(slab));
-      c *= 0.86 + 0.16 * mix(tone, 0.5, many) + 0.16 * (broad.g - 0.5);
+      c *= 0.89 + 0.1 * mix(tone, 0.5, many) + 0.07 * (broad.g - 0.5);
       vec3 look = vec3(1.0 + 0.2 * (fine.g - 0.5) * (0.4 + 0.6 * close) + 0.09 * (fine.r - 0.5));
       #if PHOTO > 0
         // Every slab is another piece of the same photo, so the size of a pixel is taken from the ground.
@@ -462,10 +465,10 @@ const SOIL = {
       c *= look;
       c *= 1.0 - 0.42 * max(seam(slab.x, 0.008), seam(slab.y, 0.008));
       // Hairline cracks in a few slabs only, and old chewing gum.
-      c *= mix(1.0, texture2D(uGrain, p * 0.16 + tone).b, 0.42 * mix(step(0.86, tone), 0.14, many));
+      c *= mix(1.0, texture2D(uGrain, p * 0.16 + tone).b, 0.3 * mix(step(0.9, tone), 0.1, many));
       vec2 gum = fract(p * 1.7) - 0.5;
-      c *= 1.0 - 0.28 * step(0.8, hash1(floor(p * 1.7))) * smoothstep(0.055, 0.035, length(gum + 0.3 * (hash1(floor(p * 1.7) + 4.0) - 0.5))) * close;
-      c *= 0.88 + 0.2 * mid.r;
+      c *= 1.0 - 0.16 * step(0.86, hash1(floor(p * 1.7))) * smoothstep(0.055, 0.035, length(gum + 0.3 * (hash1(floor(p * 1.7) + 4.0) - 0.5))) * close;
+      c *= 0.94 + 0.09 * mid.r;
       wet = puddleMask(p + 40.0) * 0.55;
     } else if (kind == 6) {
       vec3 look = vec3(0.82 + 0.25 * mid.r + 0.2 * (fine.r - 0.5));
@@ -585,9 +588,12 @@ const SOIL = {
       c *= 1.0 - uWet * (loose ? 0.3 : 0.24);
       wet = max(wet, uWet * vWorldNormal.y * (kind == 0 ? 0.42 : loose ? 0.05 : 0.3) * (0.7 + 0.6 * mid.g));
     }
+    // Night damp: worn tarmac and slabs shine a little under the lamps, also when it has not rained.
+    float film = 1.0 - smoothstep(0.0, 0.3, max(wet, uWet)); // a film has no ripples and spreads what it mirrors
+    if (uNight > 0.0 && (kind == 0 || kind == 1)) wet = max(wet, uNight * (kind == 0 ? 0.24 : 0.12) * (0.75 + 0.5 * mid.g));
     if (wet > 0.004) {
       c *= 1.0 - 0.55 * wet;
-      vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet)) + photoBump.xz * 0.1 * (1.0 - wet);
+      vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet)) + photoBump.xz * (0.1 - 0.075 * film) * (1.0 - wet);
       photoBump *= 1.0 - 0.8 * wet; // water lies level
       if (uRain > 0.0 && dist < 22.0) {
         // Drops: a ring that widens and fades in some cells of a grid, at a new place every time.
@@ -611,7 +617,7 @@ const SOIL = {
       float amount = wet * min(fresnel, 0.7);
       c *= 1.0 - amount;
       totalEmissiveRadiance += mirror * amount * uDaylight;
-      if (uNight > 0.0) totalEmissiveRadiance += lampMirror(vWorld, reflect(view, ripple)) * wet * (0.12 + 0.8 * fresnel);
+      if (uNight > 0.0) totalEmissiveRadiance += lampMirror(vWorld, reflect(view, ripple), film) * wet * (0.12 + 0.8 * fresnel);
       MIRROR(amount)
     }
     diffuseColor.rgb = c;
@@ -630,7 +636,7 @@ const MARKINGS = {
     vec2 pixel = fwidth(p);
     // Averaged first, the wear would vanish and far paint turn whiter: 0.757 is what near paint covers.
     float cover = mix(0.88 * (1.0 - smoothstep(0.5, 0.72, wear)), 0.757, smoothstep(0.2, 1.0, max(pixel.x, pixel.y)));
-    diffuseColor.a = mix(0.8, cover, paint);
+    diffuseColor.a = mix(0.42, cover, paint);
     diffuseColor.rgb *= 0.86 + 0.26 * texture2D(uGrain, p * 0.41).r;
   `,
 };
@@ -668,19 +674,19 @@ const FOLIAGE = {
   normal: 'normal = faceDirection * normal;', // leaves are lit as one soft crown, not as cards
 };
 
-/** Traffic light lamps: vertex colour picks red, amber or green; the cycle runs on the clock. */
+/** Traffic light lamps: vertex colour picks red, amber or green. `uSignals` and the two groups are those of roads/junction-rules.js; the second group stands a little smaller. */
 const SIGNALS = {
   key: 'signals',
   uniforms: poleFade.uniforms,
   vertexHead: `${fadeHead}varying float vAxis;\n`,
   vertexBody: `${poleFade.vertexBody}
     #ifdef USE_INSTANCING
-      vAxis = step(0.5, abs(instanceMatrix[0].x));
+      vAxis = step(0.999, length(instanceMatrix[0].xyz));
     #endif
   `,
-  fragmentHead: `${poleFade.fragmentHead}varying float vAxis;\n`,
+  fragmentHead: `${poleFade.fragmentHead}varying float vAxis;\nuniform float uSignals;\n`,
   color: `${DITHER}
-    float t = fract(uTime / 36.0 + vAxis * 0.5);
+    float t = fract(uSignals + vAxis * 0.5);
     vec3 state = t < 0.4 ? vec3(0.0, 0.0, 1.0) : t < 0.47 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 lamp = step(0.5, diffuseColor.rgb);
     float on = dot(lamp, state);

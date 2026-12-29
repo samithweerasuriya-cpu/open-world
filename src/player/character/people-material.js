@@ -15,16 +15,20 @@ export function setPeoplePictures([color, relief]) {
   uniforms.uRelieved.value = relief ? 1 : 0;
 }
 
-/** One material for everybody: who it is stands in the vertices. */
-export function createPeopleMaterial() {
+/**
+ * One material for everybody: who it is stands in the vertices.
+ * @param {THREE.Color | null} tint times the colour of the clothes; skin is left as it is
+ */
+export function createPeopleMaterial(tint = null) {
   return extend(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), {
     key: 'people',
-    uniforms,
+    uniforms: { ...uniforms, uCloth: { value: tint ?? new THREE.Color(1, 1, 1) } },
     vertexHead: 'attribute float layer;\nvarying float vLayer;\nvarying vec2 vPersonUv;\n',
     vertexBody: 'vLayer = layer; vPersonUv = vec2(uv.x, 1.0 - uv.y);',
     fragmentHead: `
       uniform mediump sampler2DArray uPerson, uPersonRelief;
       uniform float uRelieved;
+      uniform vec3 uCloth;
       varying float vLayer;
       varying vec2 vPersonUv;
     `,
@@ -33,6 +37,12 @@ export function createPeopleMaterial() {
       float partNow = mod(layerNow, 3.0);
       vec4 cloth = texture(uPerson, vec3(vPersonUv, layerNow));
       if (partNow > 1.5 && cloth.a < 0.45) discard;
+      if (partNow < 0.5) {
+        // Hands and arms lie in the same picture as the clothes: reddish, neither grey nor very bright.
+        float warm = (cloth.r - cloth.b) / max(cloth.r, 0.02);
+        float skin = smoothstep(0.42, 0.55, warm) * step(cloth.b, cloth.g) * smoothstep(0.06, 0.14, cloth.r);
+        cloth.rgb *= mix(uCloth, vec3(1.0), skin);
+      }
       diffuseColor.rgb = cloth.rgb;
     `,
     normal: `

@@ -110,9 +110,12 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
      * voices for single sounds, start at the same moment and keep step as long as their speeds stay in proportion.
      * @param {string[]} ids of buffers made to be repeated
      * @param {string} [bus]
+     * @param {boolean} [placed] can be moved from side to side with `place`
      */
-    createLoops(ids, bus = 'effects') {
-      const out = gain(0, buses[bus]);
+    createLoops(ids, bus = 'effects', placed = false) {
+      const pan = placed ? new StereoPannerNode(context) : null;
+      pan?.connect(buses[bus]);
+      const out = gain(0, pan ?? buses[bus]);
       const parts = ids.map((id) => createPart(id, out));
       let on = false;
       let silentAt = 0;
@@ -163,6 +166,11 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
           wanted.level = level < SILENT ? 0 : level;
           wanted.rate = rate;
           wanted.cutoff = cutoff;
+        },
+        /** @param {number} side -1 left to 1 right */
+        place(side) {
+          if (group.running) pan.pan.setTargetAtTime(side, context.currentTime, LOOPING.smooth);
+          else pan.pan.value = side;
         },
         /** After the last `set` of a frame. */
         update() {

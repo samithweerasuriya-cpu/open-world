@@ -103,6 +103,13 @@ export function createPlayerSystem(ctx) {
       return player.vehicleId !== null && (!boarding.active || boarding.view.seated === 1);
     },
     teleport,
+    /** Knocked aside, off the feet for a moment. */
+    shove(x, y, z) {
+      player.velocity.x += x;
+      player.velocity.y = Math.max(player.velocity.y, y);
+      player.velocity.z += z;
+      player.grounded = false;
+    },
     /** Turn on the spot, at once. */
     face(yaw) {
       player.yaw = renderYaw = yaw;

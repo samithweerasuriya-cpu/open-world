@@ -13,7 +13,7 @@ const SHOP_TYPES = [
 const SPREAD = 200; // metres; further apart than this counts the same
 
 /**
- * Places worth finding, as plain data for the maps now and for shops and missions in v0.5.
+ * Places worth finding, as plain data for the maps now and for shops and missions in v0.7.
  * Every one exists in the city: a shop is a real sign, and the rest are real structures.
  * @param {ReturnType<typeof import('./city-plan.js').createCityPlan>} plan
  * @param {{ start: { x: number, z: number } }} course

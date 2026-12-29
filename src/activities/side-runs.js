@@ -143,6 +143,7 @@ export function createSideRuns(ctx, plans) {
       const { vehicleId } = player.state;
       const { x, z } = ctx.focus.position;
       runs.atStart = null;
+      ctx.traffic?.empty(runs.active);
       if (race.active) {
         if (runs.phase !== 'idle') runs.stop();
         return;
