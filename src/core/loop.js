@@ -5,9 +5,10 @@ import { FIXED_DT, MAX_STEPS_PER_FRAME } from '../config.js';
  * previous and current physics states.
  * `due` is asked at every screen refresh whether it gets a frame. A refresh without one does nothing,
  * and its time goes to the next frame, so physics misses none.
+ * `before` runs once a frame, also while paused, for input that has to be asked for.
  * @param {{ fixed: (dt: number) => void, render: (dt: number, alpha: number, rawDt: number) => void, due?: (now: number) => boolean }} hooks
  */
-export function createLoop({ fixed, render, due = null, profiler = null }) {
+export function createLoop({ fixed, render, before = null, due = null, profiler = null }) {
   let accumulator = 0;
   let last = 0;
   const loop = {
@@ -15,6 +16,7 @@ export function createLoop({ fixed, render, due = null, profiler = null }) {
     /** Advance by a frame time in seconds. Exposed so tests can drive it. */
     advance(rawDt) {
       const dt = Math.min(rawDt, 0.25);
+      before?.(dt);
       if (!loop.paused) {
         accumulator += dt;
         let steps = 0;

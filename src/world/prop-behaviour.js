@@ -34,6 +34,14 @@ export const PROP_BEHAVIOUR = {
     shapes: [{ box: [0.95, 0.22, 0.25], at: [0, 0.22, 0], mass: 30 }, { box: [0.95, 0.24, 0.05], at: [0, 0.68, 0.29], mass: 10 }],
   },
 
+  crate: { kind: 'loose', shapes: [{ box: [0.3, 0.2, 0.22], at: [0, 0.2, 0], mass: 9 }] },
+  pallet: { kind: 'loose', low: true, shapes: [{ box: [0.6, 0.07, 0.5], at: [0, 0.07, 0], mass: 14 }] },
+  cableDrum: { kind: 'loose', shapes: [{ cylinder: [0.33, 0.5], at: [0, 0.33, 0], mass: 42 }] },
+  aBoard: { kind: 'loose', shapes: [{ box: [0.29, 0.44, 0.13], at: [0, 0.44, 0], mass: 8 }] },
+  cafeTable: { kind: 'loose', shapes: [{ box: [0.85, 0.37, 0.28], at: [0, 0.37, 0], mass: 19 }] },
+  planter: { kind: 'breaks', cost: 1.4, shapes: [{ box: [0.65, 0.26, 0.35], at: [0, 0.26, 0], mass: 52 }] },
+  stall: { kind: 'loose', shapes: [{ box: [1.15, 0.42, 0.45], at: [0, 0.42, 0], mass: 40 }, { box: [1.2, 0.05, 0.7], at: [0, 2.2, 0], mass: 10 }] },
+
   lamp: {
     kind: 'breaks', pole: true, cost: 2.4,
     shapes: [{ cylinder: [3.35, 0.12], at: [0, 3.35, 0], mass: 70 }, { box: [0.08, 0.06, 1.1], at: [0, 6.86, -1.2], mass: 8, overhead: true }],
@@ -68,6 +76,7 @@ export const PROP_BEHAVIOUR = {
   scrub: { kind: 'none' },
   stones: { kind: 'none' },
   vent: { kind: 'none' },
+  washing: { kind: 'none' },
 };
 
 /**

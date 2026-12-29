@@ -1,10 +1,31 @@
 /** Saves as a file: what is written, and the checks before a file may replace anything. */
+import { DAY_MINUTES } from '../core/clock.js';
+import { WEATHER_KINDS } from '../core/weather.js';
+import { isGhost, MOST_GHOSTS } from './ghosts.js';
+
 const FORMAT = 'open-world-save';
-export const MAX_FILE_BYTES = 200_000;
+export const MAX_FILE_BYTES = 1_500_000; // room for six ghosts of a quarter of an hour, the longest that is kept
+
+export const SAVE_VERSION = 2;
+/** Streets and handling of v0.1 to v0.1.3, whose best times carried no version. */
+const FIRST_RULES = '1.1';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** @param {{ version: number }} data the whole save */
+/**
+ * Bring an older save up to date. Version 1 kept best times by city and car only; version 2 also by the streets and
+ * the handling they were driven with, so that times from other streets are kept but never compared.
+ * @param {{ version: number }} data
+ * @returns {{ version: number } | null} null when the version is unknown
+ */
+export function upgradeSave(data) {
+  if (data.version === SAVE_VERSION) return data;
+  if (data.version !== 1) return null;
+  const { races, ...rest } = data;
+  return { ...rest, version: SAVE_VERSION, ...(isObject(races) && Object.keys(races).length && { races: { [FIRST_RULES]: races } }) };
+}
+
+/** @param {{ version: number }} data the whole save, and `ghosts` */
 export function writeSaveFile(data) {
   return `${JSON.stringify({ format: FORMAT, ...data }, null, 2)}\n`;
 }
@@ -13,10 +34,9 @@ export function writeSaveFile(data) {
  * Checks a file completely and copies only what the game knows. Single settings out of range are
  * left to `createSettings`, which checks them on every start.
  * @param {string} text
- * @param {number} version the save version this game writes
  * @returns {{ data: object, times: number } | { error: string }} `times` is the number of best times
  */
-export function readSaveFile(text, version) {
+export function readSaveFile(text) {
   if (text.length > MAX_FILE_BYTES) return { error: 'That file is too large to be a saved game.' };
   let file;
   try {
@@ -25,29 +45,46 @@ export function readSaveFile(text, version) {
     return { error: 'That file is not a saved game, or it is damaged.' };
   }
   if (!isObject(file) || file.format !== FORMAT || !Number.isInteger(file.version)) return { error: 'That file is not a saved game.' };
-  if (file.version > version) return { error: 'That file comes from a newer version of the game. Reload the page and try again.' };
-  if (file.version !== version) return { error: 'That file comes from a version of the game that is no longer supported.' };
+  if (file.version > SAVE_VERSION) return { error: 'That file comes from a newer version of the game. Reload the page and try again.' };
+  if (file.version < 1) return { error: 'That file comes from a version of the game that is no longer supported.' };
 
   const damaged = { error: 'That saved game is damaged.' };
-  const data = { version };
+  if (file.races !== undefined && !isObject(file.races)) return damaged;
+  file = upgradeSave(file);
+  const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, sensitivity, invertY, frameLimit, limitSuggested, volume, effects, ambience, muted } = file.settings;
-    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested, volume, effects, ambience, muted };
+    const { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather } = file.settings;
+    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather };
+  }
+  if (file.world !== undefined) {
+    if (!isObject(file.world)) return damaged;
+    const { time, weather } = file.world;
+    data.world = {};
+    if (Number.isFinite(time) && time >= 0 && time < DAY_MINUTES) data.world.time = time;
+    if (WEATHER_KINDS.includes(weather)) data.world.weather = weather;
   }
   let times = 0;
   if (file.races !== undefined) {
     if (!isObject(file.races)) return damaged;
     data.races = {};
-    for (const [seed, cars] of Object.entries(file.races)) {
-      if (!/^-?\d{1,16}$/.test(seed) || !isObject(cars)) return damaged;
-      data.races[seed] = {};
-      for (const [car, time] of Object.entries(cars)) {
-        if (!/^[a-z]{1,30}$/.test(car) || !Number.isFinite(time) || time <= 0) return damaged;
-        data.races[seed][car] = time;
-        times += 1;
+    for (const [rules, cities] of Object.entries(file.races)) {
+      if (!/^\d{1,4}\.\d{1,4}$/.test(rules) || !isObject(cities)) return damaged;
+      data.races[rules] = {};
+      for (const [seed, cars] of Object.entries(cities)) {
+        if (!/^-?\d{1,16}$/.test(seed) || !isObject(cars)) return damaged;
+        data.races[rules][seed] = {};
+        for (const [car, time] of Object.entries(cars)) {
+          if (!/^[a-z]{1,30}$/.test(car) || !Number.isFinite(time) || time <= 0) return damaged;
+          data.races[rules][seed][car] = time;
+          times += 1;
+        }
       }
     }
+  }
+  if (file.ghosts !== undefined) {
+    if (!Array.isArray(file.ghosts) || file.ghosts.length > MOST_GHOSTS || !file.ghosts.every(isGhost)) return damaged;
+    data.ghosts = file.ghosts;
   }
   return { data, times };
 }

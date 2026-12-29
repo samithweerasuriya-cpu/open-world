@@ -61,6 +61,7 @@ export class GeoBuilder {
     this.surface = 0;
     this.facade = [0, 0, 1, 1];
     this.alpha = 1;
+    this.turn = null; // { x, z, cos, sin }: everything added is turned round that point
     this.surfaces = new Floats();
     this.facades = new Floats();
   }
@@ -71,6 +72,11 @@ export class GeoBuilder {
 
   /** Corners counter-clockwise seen from outside; a-b is the bottom edge. Pass c as d for a triangle. */
   quad(a, b, c, d, hex, uv = null) {
+    if (this.turn) {
+      const flat = c === d;
+      [a, b, c] = [this.turned(a), this.turned(b), this.turned(c)];
+      d = flat ? c : this.turned(d);
+    }
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -101,6 +107,24 @@ export class GeoBuilder {
       uvs[t++] = i === 0 || i === 3 || i === 5 ? u0 : u1;
       uvs[t++] = i === 0 || i === 1 || i === 3 ? v0 : v1;
       if (facade) for (let q = 0; q < 4; q++) this.facades.data[f++] = this.facade[q];
+    }
+    return this;
+  }
+
+  turned([px, y, pz]) {
+    const { x, z, cos, sin } = this.turn;
+    return [x + (px - x) * cos - (pz - z) * sin, y, z + (px - x) * sin + (pz - z) * cos];
+  }
+
+  /** Any convex shape lying flat and facing up; its points turn right. */
+  shape(points, y, hex) {
+    const at = ({ x, z }) => [x, y, z];
+    const first = at(points[0]);
+    let i = points.length - 1;
+    for (; i > 2; i -= 2) this.quad(first, at(points[i]), at(points[i - 1]), at(points[i - 2]), hex);
+    if (i === 2) {
+      const end = at(points[1]);
+      this.quad(first, at(points[2]), end, end, hex);
     }
     return this;
   }

@@ -5,13 +5,26 @@ import { createRng } from '../core/rng.js';
 import { createTransform, interpolateTransform, shiftTransform, snapTransform, yawOf } from '../core/transform.js';
 import { CAR_NAMES } from '../names.js';
 import { nearestLanePoint } from '../roads/lane-graph.js';
+import { pointAlong } from '../roads/polyline.js';
 import { BODIES } from './car-models.js';
 import { createCarBody, driveCar, rideHeight, settledLength } from './car-physics.js';
 import { createCarVisuals } from './car-visuals.js';
+import { pickShare, WORLD } from '../worlds/world.js';
 
-const TYPES = ['saloon', 'coupe', 'offroader'];
+const TYPES = Object.keys(WORLD.vehicles);
 const UP = new THREE.Vector3(0, 1, 0);
 const SECOND_RESET_WINDOW = 3;
+/** Seconds from dry grip back to a wet road, after a race. */
+const WET_AGAIN = 4;
+
+/**
+ * How wet the road feels to the tyres, 0 to 1. Races are always driven dry, as best times must not depend on the weather;
+ * afterwards the grip goes slowly, not under a car at full speed.
+ * @param {number} felt the last value
+ */
+export function wetFelt(felt, wet, racing, dt) {
+  return racing ? 0 : Math.min(wet, felt + dt / WET_AGAIN);
+}
 
 /**
  * All cars. A car is always drawn when in range, but only has a physics body while the
@@ -33,8 +46,7 @@ export function createVehicleSystem(ctx) {
   const spots = plan.spawn.cars.map((spot, i) => ({ ...spot, type: TYPES[i] }));
   for (const spot of plan.parking) {
     if (plan.spawn.cars.some((c) => Math.hypot(c.x - spot.x, c.z - spot.z) < 8)) continue;
-    const roll = rng.next();
-    spots.push({ ...spot, type: roll < 0.5 ? 'saloon' : roll < 0.72 ? 'coupe' : 'offroader' });
+    spots.push({ ...spot, type: pickShare(WORLD.vehicles, rng.next()) });
   }
   const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length]));
   const visuals = createCarVisuals(scene, counts, world.materials.decals);
@@ -55,7 +67,7 @@ export function createVehicleSystem(ctx) {
     entities.create({ transform, vehicle });
     vehicle.wheels.current.drop.fill(settledLength(spot.type));
     vehicle.wheels.previous.drop.fill(settledLength(spot.type));
-    transform.current.position.set(spot.x, rideHeight(spot.type), spot.z);
+    transform.current.position.set(spot.x, rideHeight(spot.type) + (spot.y ?? 0), spot.z);
     transform.current.rotation.setFromAxisAngle(UP, yawOf(spot.dirX, spot.dirZ));
     snapTransform(transform);
   }
@@ -66,6 +78,7 @@ export function createVehicleSystem(ctx) {
   let lastReset = -10;
   let heldUntil = 0;
   let stillUntil = 0;
+  let wetNow = ctx.weather?.wet ?? 0;
   const wheelView = { drop: [0, 0, 0, 0], spin: [0, 0, 0, 0], steer: 0 };
   const forward = new THREE.Vector3();
   const scratch = new THREE.Vector3();
@@ -114,6 +127,8 @@ export function createVehicleSystem(ctx) {
     visuals,
     label: (id) => CAR_NAMES[cars.get(id).type],
     eye: (id) => BODIES[cars.get(id).type].eye,
+    /** What driving the last step was like, or null while the car has no body. */
+    carOf: (id) => cars.get(id)?.car ?? null,
     bodyOf: (id) => cars.get(id)?.car?.rigid ?? null,
 
     /** Closest car whose body is within reach of a point. */
@@ -189,24 +204,21 @@ export function createVehicleSystem(ctx) {
         const p = transformOf(other).current.position;
         return other === id || Math.hypot(p.x - px, p.z - pz) > 5.5;
       });
-      let along = lane.along;
-      const from = lane.edge.points[0];
+      let spot = pointAlong(lane.edge, lane.along);
       for (let step = 0; step < 20; step++) {
         const offset = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 4;
-        const a = Math.max(0, Math.min(lane.edge.length, lane.along + offset));
-        if (isClear(from.x + lane.dirX * a, from.z + lane.dirZ * a)) {
-          along = a;
+        const other = pointAlong(lane.edge, Math.max(0, Math.min(lane.edge.length, lane.along + offset)));
+        if (isClear(other.x, other.z)) {
+          spot = other;
           break;
         }
       }
-      const px = from.x + lane.dirX * along;
-      const pz = from.z + lane.dirZ * along;
-      world.preload(px, pz);
-      system.placeCar(id, px, rideHeight(cars.get(id).type) + 0.15, pz, yawOf(lane.dirX, lane.dirZ));
+      world.preload(spot.x, spot.z);
+      system.placeCar(id, spot.x, rideHeight(cars.get(id).type) + 0.15, spot.z, yawOf(spot.dirX, spot.dirZ));
     },
     returnHome(id) {
       const { type, home } = cars.get(id);
-      system.placeCar(id, home.x, rideHeight(type), home.z, yawOf(home.dirX, home.dirZ));
+      system.placeCar(id, home.x, rideHeight(type) + (home.y ?? 0), home.z, yawOf(home.dirX, home.dirZ));
     },
     isFlipped(id) {
       return scratch.copy(UP).applyQuaternion(transformOf(id).current.rotation).y < 0.35;
@@ -241,6 +253,7 @@ export function createVehicleSystem(ctx) {
 
     fixedUpdate(dt) {
       time += dt;
+      wetNow = wetFelt(wetNow, ctx.weather?.wet ?? 0, Boolean(ctx.race?.active), dt);
       for (const [id, vehicle] of cars) {
         const { x, z } = transformOf(id).current.position;
         const solid = world.isSolidAt(x, z);
@@ -300,7 +313,7 @@ export function createVehicleSystem(ctx) {
     draw: () => visuals.flush(ctx.camera),
   };
 
-  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false };
+  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0 };
   function controlsFor(vehicle, x, z) {
     const still = time < stillUntil;
     controls.throttle = still || time < heldUntil ? 0 : ctx.input.axis('back', 'forward');
@@ -308,6 +321,7 @@ export function createVehicleSystem(ctx) {
     controls.handbrake = still || ctx.input.isHeld('jump');
     controls.offRoad = !plan.terrain.isPaved(x, z);
     controls.flooded = vehicle.flooded;
+    controls.wet = wetNow;
     return controls;
   }
   return system;

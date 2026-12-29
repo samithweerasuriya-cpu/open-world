@@ -18,13 +18,22 @@ export const SHOP_NAMES = [
   'Longshore Lunch', 'Brindle Pets', 'Gasket Auto Parts', 'Third Shift Tavern',
 ];
 
-/** North-south roads first, then east-west roads. */
+/** Words of the neon signs, by kind of shop. world/neon.js has the letters A B D E I N O P R S T only. */
+export const NEON_WORDS = {
+  bar: ['BAR', 'BEER', 'OPEN'],
+  diner: ['DINER', 'EAT', 'PIE'],
+  electronics: ['RADIO', 'OPEN'],
+  grocery: ['OPEN'],
+};
+
+/** North-south roads, east-west roads, and the avenue that cuts across. */
 export const STREET_NAMES = {
   z: ['Seawall Ave', 'Tanner Ave', 'Gannet Ave', 'Calder Ave', 'Foundry Ave', 'Mason Ave', 'Signal Ave', 'Yard Ave', 'Culvert Ave', 'Eastgate Ave'],
   x: ['Buoy St', 'Quill St', 'Slipway St', 'Lantern St', 'Weir St', 'Cooper St', 'Kiln St', 'Ropewalk St', 'Harrow St', 'Ferry St'],
+  d: ['Long Harbor Ave'],
 };
 
-/** @param {{ axis: 'x' | 'z', index: number }} road */
+/** @param {{ axis: 'x' | 'z' | 'd', index: number }} road */
 export const streetName = (road) => STREET_NAMES[road.axis][road.index % STREET_NAMES[road.axis].length];
 
 /** Places on the map that are not shops. Shops keep the name on their sign. */
@@ -33,7 +42,10 @@ export const PLACE_NAMES = {
   boardwalk: 'Seawall Boardwalk',
   factory: 'Culvert Works',
   tower: 'Twinslab Tower',
+  clock: 'Tallow Clock',
   park: 'Mason Green',
+  square: 'Tallow Square',
+  carPark: 'Kiln Yard Parking',
   race: 'Harborline Loop',
 };
 
@@ -41,7 +53,7 @@ export const PLACE_NAMES = {
 export const LOCATION_TYPES = {
   diner: 'Diner', bar: 'Bar', pharmacy: 'Pharmacy', garage: 'Auto parts', pawn: 'Pawn shop',
   grocery: 'Grocery', clothes: 'Clothes', coffee: 'Coffee and bakery', docks: 'Docks',
-  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', park: 'Park', race: 'Race start',
+  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', clock: 'Clock tower', park: 'Park', square: 'Market square', carPark: 'Car park', race: 'Race start',
 };
 
 export const GRAFFITI_WORDS = ['KRUNE', 'OLLO', 'DRIFT9', 'TIDEWRK', 'SOOT'];

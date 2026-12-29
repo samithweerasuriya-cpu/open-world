@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Port Calder</title>
   <meta name="description" content="An open city to drive and walk, free in your browser. Three cars, a race through downtown, a waterfront and nothing to install.">
   <meta property="og:type" content="website">
@@ -13,7 +13,11 @@
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="./styles.css?v=a96e3880">
+  <link rel="preload" href="./fonts/BarlowCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/Barlow-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css?v=f5d12004">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#181b1f">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <!-- Written by tools/stamp.py; do not edit by hand. -->
   <!-- stamp:imports -->
@@ -29,12 +33,15 @@
   "./lib/three-addons/shaders/LuminosityHighPassShader.js": "./lib/three-addons/shaders/LuminosityHighPassShader.js?v=cd25408a",
   "./lib/three.core.js": "./lib/three.core.js?v=4c673279",
   "./lib/three.module.js": "./lib/three.module.js?v=1d4bf918",
+  "./src/activities/challenge.js": "./src/activities/challenge.js?v=2d749b34",
+  "./src/activities/ghost-path.js": "./src/activities/ghost-path.js?v=e5db83f6",
+  "./src/activities/ghost.js": "./src/activities/ghost.js?v=cbd10d8c",
   "./src/activities/markers.js": "./src/activities/markers.js?v=7c10cc9a",
-  "./src/activities/race-course.js": "./src/activities/race-course.js?v=b9db586b",
-  "./src/activities/race.js": "./src/activities/race.js?v=2f013226",
+  "./src/activities/race-course.js": "./src/activities/race-course.js?v=fe1f21c0",
+  "./src/activities/race.js": "./src/activities/race.js?v=5558f1ee",
   "./src/audio/around.js": "./src/audio/around.js?v=c006f23a",
-  "./src/audio/audio.js": "./src/audio/audio.js?v=63e3f4ed",
-  "./src/audio/beds.js": "./src/audio/beds.js?v=50b96809",
+  "./src/audio/audio.js": "./src/audio/audio.js?v=54242042",
+  "./src/audio/beds.js": "./src/audio/beds.js?v=a21c9b93",
   "./src/audio/breath.js": "./src/audio/breath.js?v=1ba56c25",
   "./src/audio/car-sounds.js": "./src/audio/car-sounds.js?v=6c71dfe1",
   "./src/audio/doors.js": "./src/audio/doors.js?v=b44fc8f8",
@@ -42,36 +49,44 @@
   "./src/audio/footsteps.js": "./src/audio/footsteps.js?v=cdcc0911",
   "./src/audio/impacts.js": "./src/audio/impacts.js?v=9f4998e5",
   "./src/audio/loop-synth.js": "./src/audio/loop-synth.js?v=9db14c9a",
-  "./src/audio/loops.js": "./src/audio/loops.js?v=f50d5eca",
+  "./src/audio/loops.js": "./src/audio/loops.js?v=b595accc",
   "./src/audio/make-sounds.js": "./src/audio/make-sounds.js?v=990ac333",
   "./src/audio/mixer.js": "./src/audio/mixer.js?v=8cffd9fd",
   "./src/audio/places.js": "./src/audio/places.js?v=fced9324",
   "./src/audio/signals.js": "./src/audio/signals.js?v=aa1fb1c6",
-  "./src/audio/sounds.js": "./src/audio/sounds.js?v=3f935625",
-  "./src/audio/spec.js": "./src/audio/spec.js?v=c602c332",
+  "./src/audio/sounds.js": "./src/audio/sounds.js?v=1c9110e7",
+  "./src/audio/spec.js": "./src/audio/spec.js?v=cecc9413",
   "./src/audio/synth.js": "./src/audio/synth.js?v=b23acdbf",
+  "./src/audio/tower-bell.js": "./src/audio/tower-bell.js?v=077ff6c0",
   "./src/camera/camera-rig.js": "./src/camera/camera-rig.js?v=36165a7e",
-  "./src/config.js": "./src/config.js?v=cdac929f",
-  "./src/core/auto-quality.js": "./src/core/auto-quality.js?v=460b35c3",
+  "./src/camera/photo-mode.js": "./src/camera/photo-mode.js?v=3ec0a3e0",
+  "./src/config.js": "./src/config.js?v=23626783",
+  "./src/core/auto-quality.js": "./src/core/auto-quality.js?v=8dc1e5a5",
   "./src/core/build-progress.js": "./src/core/build-progress.js?v=1506abcd",
+  "./src/core/clock.js": "./src/core/clock.js?v=c9585e0e",
   "./src/core/entities.js": "./src/core/entities.js?v=c1eb5cda",
   "./src/core/events.js": "./src/core/events.js?v=78b059ee",
   "./src/core/frame-limit.js": "./src/core/frame-limit.js?v=c8158320",
-  "./src/core/loop.js": "./src/core/loop.js?v=23f60f94",
+  "./src/core/loop.js": "./src/core/loop.js?v=4fd32e89",
   "./src/core/physics.js": "./src/core/physics.js?v=07a9e22d",
   "./src/core/pixel-ratio.js": "./src/core/pixel-ratio.js?v=9c8882e8",
   "./src/core/pool.js": "./src/core/pool.js?v=41db01b6",
-  "./src/core/reload.js": "./src/core/reload.js?v=b9308d6d",
+  "./src/core/reload.js": "./src/core/reload.js?v=75a4d68c",
   "./src/core/rng.js": "./src/core/rng.js?v=b0b2886d",
+  "./src/core/single-settings.js": "./src/core/single-settings.js?v=96f39db4",
   "./src/core/transform.js": "./src/core/transform.js?v=3e66ef47",
   "./src/core/view-cone.js": "./src/core/view-cone.js?v=7d1cb120",
-  "./src/debug/benchmark.js": "./src/debug/benchmark.js?v=21fb00df",
+  "./src/core/visit.js": "./src/core/visit.js?v=6eab95e4",
+  "./src/core/weather.js": "./src/core/weather.js?v=b9187737",
+  "./src/debug/benchmark.js": "./src/debug/benchmark.js?v=f51880a0",
   "./src/debug/crowd-load.js": "./src/debug/crowd-load.js?v=031f095e",
   "./src/debug/frame-log.js": "./src/debug/frame-log.js?v=36ad77f1",
   "./src/debug/profiler.js": "./src/debug/profiler.js?v=23c4f029",
-  "./src/input/input.js": "./src/input/input.js?v=0603277f",
-  "./src/main.js": "./src/main.js?v=750cc39b",
-  "./src/names.js": "./src/names.js?v=2f4f172b",
+  "./src/input/gamepad.js": "./src/input/gamepad.js?v=279f61a8",
+  "./src/input/input.js": "./src/input/input.js?v=db3317b6",
+  "./src/input/touch.js": "./src/input/touch.js?v=908874d2",
+  "./src/main.js": "./src/main.js?v=db334038",
+  "./src/names.js": "./src/names.js?v=326fd649",
   "./src/player/boarding.js": "./src/player/boarding.js?v=fb5bdf42",
   "./src/player/character/body.js": "./src/player/character/body.js?v=cf6495b3",
   "./src/player/character/character.js": "./src/player/character/character.js?v=06741970",
@@ -79,57 +94,86 @@
   "./src/player/character/pose.js": "./src/player/character/pose.js?v=a7ba7a70",
   "./src/player/character/rig.js": "./src/player/character/rig.js?v=92eee71b",
   "./src/player/health.js": "./src/player/health.js?v=77cb8e00",
-  "./src/player/player.js": "./src/player/player.js?v=90b979b9",
-  "./src/player/safety.js": "./src/player/safety.js?v=940090e3",
+  "./src/player/player.js": "./src/player/player.js?v=b10ec3fe",
+  "./src/player/safety.js": "./src/player/safety.js?v=1e969dce",
   "./src/player/stamina.js": "./src/player/stamina.js?v=26f95a3d",
-  "./src/player/vitals.js": "./src/player/vitals.js?v=6ee61a3d",
+  "./src/player/vitals.js": "./src/player/vitals.js?v=8ca01ba3",
   "./src/player/walker.js": "./src/player/walker.js?v=d2d2849f",
-  "./src/render/last-pass.js": "./src/render/last-pass.js?v=d86c932f",
-  "./src/roads/lane-graph.js": "./src/roads/lane-graph.js?v=dadfdf10",
-  "./src/roads/road-network.js": "./src/roads/road-network.js?v=4e86b36c",
-  "./src/save/save-file.js": "./src/save/save-file.js?v=829c74aa",
-  "./src/save/save.js": "./src/save/save.js?v=7e409736",
-  "./src/save/settings.js": "./src/save/settings.js?v=772389c5",
-  "./src/ui/city-map.js": "./src/ui/city-map.js?v=db8aaf81",
-  "./src/ui/hud.js": "./src/ui/hud.js?v=ba520740",
-  "./src/ui/map-art.js": "./src/ui/map-art.js?v=3c0fb8f3",
+  "./src/render/last-pass.js": "./src/render/last-pass.js?v=277c5ef5",
+  "./src/roads/lane-graph.js": "./src/roads/lane-graph.js?v=68e8cecd",
+  "./src/roads/nearest-road.js": "./src/roads/nearest-road.js?v=033d3a3b",
+  "./src/roads/polyline.js": "./src/roads/polyline.js?v=8c3bd491",
+  "./src/roads/road-network.js": "./src/roads/road-network.js?v=a62e5359",
+  "./src/roads/street-plan.js": "./src/roads/street-plan.js?v=5a9ba434",
+  "./src/save/ghosts.js": "./src/save/ghosts.js?v=5d727d47",
+  "./src/save/save-file.js": "./src/save/save-file.js?v=708127b0",
+  "./src/save/save.js": "./src/save/save.js?v=67c6d9b3",
+  "./src/save/settings.js": "./src/save/settings.js?v=38367627",
+  "./src/ui/city-map.js": "./src/ui/city-map.js?v=5a1baa86",
+  "./src/ui/clock-face.js": "./src/ui/clock-face.js?v=d9da2980",
+  "./src/ui/escape.js": "./src/ui/escape.js?v=7428e584",
+  "./src/ui/hud.js": "./src/ui/hud.js?v=fe8e23b6",
+  "./src/ui/map-art.js": "./src/ui/map-art.js?v=cda933ac",
+  "./src/ui/menu-camera.js": "./src/ui/menu-camera.js?v=6b58db3c",
+  "./src/ui/menu.js": "./src/ui/menu.js?v=be3ad329",
   "./src/ui/minimap.js": "./src/ui/minimap.js?v=2d817d05",
-  "./src/ui/navigation.js": "./src/ui/navigation.js?v=46a12c38",
-  "./src/ui/pause-menu.js": "./src/ui/pause-menu.js?v=4ff905cb",
-  "./src/ui/race-hud.js": "./src/ui/race-hud.js?v=234ea042",
-  "./src/ui/save-menu.js": "./src/ui/save-menu.js?v=0db5345e",
+  "./src/ui/navigation.js": "./src/ui/navigation.js?v=453dffe9",
+  "./src/ui/race-hud.js": "./src/ui/race-hud.js?v=3e0550a1",
+  "./src/ui/save-menu.js": "./src/ui/save-menu.js?v=6b4a2843",
+  "./src/ui/settings-menu.js": "./src/ui/settings-menu.js?v=a93f9794",
   "./src/ui/speedometer.js": "./src/ui/speedometer.js?v=2d1ba0aa",
-  "./src/ui/street-sign.js": "./src/ui/street-sign.js?v=d241a2fb",
+  "./src/ui/street-sign.js": "./src/ui/street-sign.js?v=1bd05daa",
   "./src/ui/vitals-bars.js": "./src/ui/vitals-bars.js?v=f4d432d6",
-  "./src/vehicles/car-models.js": "./src/vehicles/car-models.js?v=7d77bb40",
-  "./src/vehicles/car-physics.js": "./src/vehicles/car-physics.js?v=0136dd72",
-  "./src/vehicles/car-visuals.js": "./src/vehicles/car-visuals.js?v=da3be3cb",
-  "./src/vehicles/handling.js": "./src/vehicles/handling.js?v=a94719eb",
-  "./src/vehicles/vehicles.js": "./src/vehicles/vehicles.js?v=a5b49b6b",
-  "./src/world/atlases.js": "./src/world/atlases.js?v=89b9f1f7",
-  "./src/world/atmosphere.js": "./src/world/atmosphere.js?v=82ab4a67",
-  "./src/world/building-mesh.js": "./src/world/building-mesh.js?v=f961202d",
-  "./src/world/chunk-builder.js": "./src/world/chunk-builder.js?v=82ada22d",
-  "./src/world/city-plan.js": "./src/world/city-plan.js?v=c45ca357",
-  "./src/world/geo-builder.js": "./src/world/geo-builder.js?v=a6568b2b",
-  "./src/world/locations.js": "./src/world/locations.js?v=fc97fad3",
-  "./src/world/plan-blocks.js": "./src/world/plan-blocks.js?v=85718889",
-  "./src/world/plan-decor.js": "./src/world/plan-decor.js?v=68252474",
+  "./src/vehicles/car-lights.js": "./src/vehicles/car-lights.js?v=c285eae2",
+  "./src/vehicles/car-models.js": "./src/vehicles/car-models.js?v=740f587d",
+  "./src/vehicles/car-physics.js": "./src/vehicles/car-physics.js?v=8759144c",
+  "./src/vehicles/car-visuals.js": "./src/vehicles/car-visuals.js?v=d89214c0",
+  "./src/vehicles/handling.js": "./src/vehicles/handling.js?v=5a942101",
+  "./src/vehicles/tyre-effects.js": "./src/vehicles/tyre-effects.js?v=22e57446",
+  "./src/vehicles/vehicles.js": "./src/vehicles/vehicles.js?v=d4d8ed26",
+  "./src/vehicles/wipers.js": "./src/vehicles/wipers.js?v=a370c393",
+  "./src/world/atlases.js": "./src/world/atlases.js?v=5510d54c",
+  "./src/world/atmosphere.js": "./src/world/atmosphere.js?v=5ace3aed",
+  "./src/world/block-shapes.js": "./src/world/block-shapes.js?v=334e7f54",
+  "./src/world/building-mesh.js": "./src/world/building-mesh.js?v=2544c8db",
+  "./src/world/chunk-builder.js": "./src/world/chunk-builder.js?v=fe583e99",
+  "./src/world/city-lights.js": "./src/world/city-lights.js?v=f641509d",
+  "./src/world/city-plan.js": "./src/world/city-plan.js?v=e08c5a1d",
+  "./src/world/clock-tower.js": "./src/world/clock-tower.js?v=05dd9963",
+  "./src/world/cover.js": "./src/world/cover.js?v=57f562b4",
+  "./src/world/daylight.js": "./src/world/daylight.js?v=b3ddf36f",
+  "./src/world/drift.js": "./src/world/drift.js?v=c8ca57c1",
+  "./src/world/footprint.js": "./src/world/footprint.js?v=bac9454d",
+  "./src/world/geo-builder.js": "./src/world/geo-builder.js?v=2ef383ca",
+  "./src/world/ground-marks.js": "./src/world/ground-marks.js?v=9994269d",
+  "./src/world/lamp-cones.js": "./src/world/lamp-cones.js?v=dd965795",
+  "./src/world/locations.js": "./src/world/locations.js?v=2183ef15",
+  "./src/world/neon.js": "./src/world/neon.js?v=a2ee1741",
+  "./src/world/particles.js": "./src/world/particles.js?v=eb792ceb",
+  "./src/world/plan-blocks.js": "./src/world/plan-blocks.js?v=a376712e",
+  "./src/world/plan-decor.js": "./src/world/plan-decor.js?v=f20e6eea",
   "./src/world/plan-outskirts.js": "./src/world/plan-outskirts.js?v=b8fdf033",
-  "./src/world/plan-streets.js": "./src/world/plan-streets.js?v=133d67f9",
+  "./src/world/plan-places.js": "./src/world/plan-places.js?v=46b773ac",
+  "./src/world/plan-streets.js": "./src/world/plan-streets.js?v=3249cb25",
   "./src/world/plan-waterfront.js": "./src/world/plan-waterfront.js?v=a271a537",
-  "./src/world/prop-behaviour.js": "./src/world/prop-behaviour.js?v=10466c4f",
+  "./src/world/polygon.js": "./src/world/polygon.js?v=2c720e3d",
+  "./src/world/prop-behaviour.js": "./src/world/prop-behaviour.js?v=2c00044b",
   "./src/world/prop-bodies.js": "./src/world/prop-bodies.js?v=a6c9e859",
-  "./src/world/props.js": "./src/world/props.js?v=8543a71c",
-  "./src/world/shader-kit.js": "./src/world/shader-kit.js?v=3dac63b8",
-  "./src/world/shop-fronts.js": "./src/world/shop-fronts.js?v=d7fd7d09",
-  "./src/world/steam.js": "./src/world/steam.js?v=8971f3ac",
-  "./src/world/street-picture.js": "./src/world/street-picture.js?v=4b084141",
-  "./src/world/surfaces.js": "./src/world/surfaces.js?v=42e30fcf",
+  "./src/world/props.js": "./src/world/props.js?v=c5189692",
+  "./src/world/rain.js": "./src/world/rain.js?v=499d2191",
+  "./src/world/shader-kit.js": "./src/world/shader-kit.js?v=1edad972",
+  "./src/world/shop-fronts.js": "./src/world/shop-fronts.js?v=3ea0901a",
+  "./src/world/soft-shadows.js": "./src/world/soft-shadows.js?v=1065208d",
+  "./src/world/steam.js": "./src/world/steam.js?v=176e1977",
+  "./src/world/street-life.js": "./src/world/street-life.js?v=5e0310c8",
+  "./src/world/street-picture.js": "./src/world/street-picture.js?v=44e8f8d6",
+  "./src/world/surfaces.js": "./src/world/surfaces.js?v=5d367dcf",
   "./src/world/terrain.js": "./src/world/terrain.js?v=d72b030c",
   "./src/world/tone-curve.js": "./src/world/tone-curve.js?v=3d1fc8be",
-  "./src/world/underfoot.js": "./src/world/underfoot.js?v=e834692d",
-  "./src/world/world.js": "./src/world/world.js?v=c24ff9a0"
+  "./src/world/underfoot.js": "./src/world/underfoot.js?v=e527bc25",
+  "./src/world/world.js": "./src/world/world.js?v=4a7a9a17",
+  "./src/worlds/port-calder.js": "./src/worlds/port-calder.js?v=c47257bd",
+  "./src/worlds/world.js": "./src/worlds/world.js?v=c1455eb6"
  }
 }
   </script>
@@ -144,12 +188,15 @@
  "./lib/three-addons/shaders/LuminosityHighPassShader.js?v=cd25408a": 1528,
  "./lib/three.core.js?v=4c673279": 426080,
  "./lib/three.module.js?v=1d4bf918": 401053,
+ "./src/activities/challenge.js?v=2d749b34": 1607,
+ "./src/activities/ghost-path.js?v=e5db83f6": 2948,
+ "./src/activities/ghost.js?v=cbd10d8c": 3657,
  "./src/activities/markers.js?v=7c10cc9a": 2323,
- "./src/activities/race-course.js?v=b9db586b": 3396,
- "./src/activities/race.js?v=2f013226": 5736,
+ "./src/activities/race-course.js?v=fe1f21c0": 4449,
+ "./src/activities/race.js?v=5558f1ee": 6849,
  "./src/audio/around.js?v=c006f23a": 4713,
- "./src/audio/audio.js?v=63e3f4ed": 6686,
- "./src/audio/beds.js?v=50b96809": 2788,
+ "./src/audio/audio.js?v=54242042": 7438,
+ "./src/audio/beds.js?v=a21c9b93": 2797,
  "./src/audio/breath.js?v=1ba56c25": 1061,
  "./src/audio/car-sounds.js?v=6c71dfe1": 7161,
  "./src/audio/doors.js?v=b44fc8f8": 641,
@@ -157,36 +204,44 @@
  "./src/audio/footsteps.js?v=cdcc0911": 2518,
  "./src/audio/impacts.js?v=9f4998e5": 3445,
  "./src/audio/loop-synth.js?v=9db14c9a": 7002,
- "./src/audio/loops.js?v=f50d5eca": 5736,
+ "./src/audio/loops.js?v=b595accc": 5854,
  "./src/audio/make-sounds.js?v=990ac333": 1882,
  "./src/audio/mixer.js?v=8cffd9fd": 13492,
  "./src/audio/places.js?v=fced9324": 2355,
  "./src/audio/signals.js?v=aa1fb1c6": 1393,
- "./src/audio/sounds.js?v=3f935625": 19201,
- "./src/audio/spec.js?v=c602c332": 10549,
+ "./src/audio/sounds.js?v=1c9110e7": 20685,
+ "./src/audio/spec.js?v=cecc9413": 11152,
  "./src/audio/synth.js?v=b23acdbf": 8652,
+ "./src/audio/tower-bell.js?v=077ff6c0": 1331,
  "./src/camera/camera-rig.js?v=36165a7e": 6517,
- "./src/config.js?v=cdac929f": 8033,
- "./src/core/auto-quality.js?v=460b35c3": 4523,
+ "./src/camera/photo-mode.js?v=3ec0a3e0": 5343,
+ "./src/config.js?v=23626783": 17569,
+ "./src/core/auto-quality.js?v=8dc1e5a5": 5145,
  "./src/core/build-progress.js?v=1506abcd": 751,
+ "./src/core/clock.js?v=c9585e0e": 1562,
  "./src/core/entities.js?v=c1eb5cda": 1351,
  "./src/core/events.js?v=78b059ee": 518,
  "./src/core/frame-limit.js?v=c8158320": 2678,
- "./src/core/loop.js?v=23f60f94": 1589,
+ "./src/core/loop.js?v=4fd32e89": 1710,
  "./src/core/physics.js?v=07a9e22d": 2439,
  "./src/core/pixel-ratio.js?v=9c8882e8": 741,
  "./src/core/pool.js?v=41db01b6": 529,
- "./src/core/reload.js?v=b9308d6d": 1119,
+ "./src/core/reload.js?v=75a4d68c": 1453,
  "./src/core/rng.js?v=b0b2886d": 997,
+ "./src/core/single-settings.js?v=96f39db4": 1998,
  "./src/core/transform.js?v=3e66ef47": 1252,
  "./src/core/view-cone.js?v=7d1cb120": 2523,
- "./src/debug/benchmark.js?v=21fb00df": 11919,
+ "./src/core/visit.js?v=6eab95e4": 1815,
+ "./src/core/weather.js?v=b9187737": 3394,
+ "./src/debug/benchmark.js?v=f51880a0": 13803,
  "./src/debug/crowd-load.js?v=031f095e": 2973,
  "./src/debug/frame-log.js?v=36ad77f1": 3596,
  "./src/debug/profiler.js?v=23c4f029": 2136,
- "./src/input/input.js?v=0603277f": 3024,
- "./src/main.js?v=750cc39b": 16569,
- "./src/names.js?v=2f4f172b": 2428,
+ "./src/input/gamepad.js?v=279f61a8": 5557,
+ "./src/input/input.js?v=db3317b6": 4557,
+ "./src/input/touch.js?v=908874d2": 9355,
+ "./src/main.js?v=db334038": 23907,
+ "./src/names.js?v=326fd649": 2894,
  "./src/player/boarding.js?v=fb5bdf42": 4705,
  "./src/player/character/body.js?v=cf6495b3": 22141,
  "./src/player/character/character.js?v=06741970": 4151,
@@ -194,57 +249,86 @@
  "./src/player/character/pose.js?v=a7ba7a70": 7838,
  "./src/player/character/rig.js?v=92eee71b": 1726,
  "./src/player/health.js?v=77cb8e00": 3069,
- "./src/player/player.js?v=90b979b9": 8324,
- "./src/player/safety.js?v=940090e3": 4067,
+ "./src/player/player.js?v=b10ec3fe": 8413,
+ "./src/player/safety.js?v=1e969dce": 4233,
  "./src/player/stamina.js?v=26f95a3d": 1245,
- "./src/player/vitals.js?v=6ee61a3d": 3215,
+ "./src/player/vitals.js?v=8ca01ba3": 3284,
  "./src/player/walker.js?v=d2d2849f": 2650,
- "./src/render/last-pass.js?v=d86c932f": 13776,
- "./src/roads/lane-graph.js?v=dadfdf10": 6662,
- "./src/roads/road-network.js?v=4e86b36c": 4382,
- "./src/save/save-file.js?v=829c74aa": 2423,
- "./src/save/save.js?v=7e409736": 1876,
- "./src/save/settings.js?v=772389c5": 1965,
- "./src/ui/city-map.js?v=db8aaf81": 8163,
- "./src/ui/hud.js?v=ba520740": 3104,
- "./src/ui/map-art.js?v=3c0fb8f3": 7236,
+ "./src/render/last-pass.js?v=277c5ef5": 16657,
+ "./src/roads/lane-graph.js?v=68e8cecd": 10376,
+ "./src/roads/nearest-road.js?v=033d3a3b": 1575,
+ "./src/roads/polyline.js?v=8c3bd491": 7927,
+ "./src/roads/road-network.js?v=a62e5359": 16614,
+ "./src/roads/street-plan.js?v=5a9ba434": 11791,
+ "./src/save/ghosts.js?v=5d727d47": 2086,
+ "./src/save/save-file.js?v=708127b0": 4286,
+ "./src/save/save.js?v=67c6d9b3": 3176,
+ "./src/save/settings.js?v=38367627": 3854,
+ "./src/ui/city-map.js?v=5a1baa86": 9317,
+ "./src/ui/clock-face.js?v=d9da2980": 518,
+ "./src/ui/escape.js?v=7428e584": 557,
+ "./src/ui/hud.js?v=fe8e23b6": 3189,
+ "./src/ui/map-art.js?v=cda933ac": 8043,
+ "./src/ui/menu-camera.js?v=6b58db3c": 2033,
+ "./src/ui/menu.js?v=be3ad329": 6664,
  "./src/ui/minimap.js?v=2d817d05": 3703,
- "./src/ui/navigation.js?v=46a12c38": 5984,
- "./src/ui/pause-menu.js?v=4ff905cb": 4744,
- "./src/ui/race-hud.js?v=234ea042": 1483,
- "./src/ui/save-menu.js?v=0db5345e": 2209,
+ "./src/ui/navigation.js?v=453dffe9": 5978,
+ "./src/ui/race-hud.js?v=3e0550a1": 2002,
+ "./src/ui/save-menu.js?v=6b4a2843": 2407,
+ "./src/ui/settings-menu.js?v=a93f9794": 8092,
  "./src/ui/speedometer.js?v=2d1ba0aa": 825,
- "./src/ui/street-sign.js?v=d241a2fb": 1801,
+ "./src/ui/street-sign.js?v=1bd05daa": 1722,
  "./src/ui/vitals-bars.js?v=f4d432d6": 1220,
- "./src/vehicles/car-models.js?v=7d77bb40": 21493,
- "./src/vehicles/car-physics.js?v=0136dd72": 8237,
- "./src/vehicles/car-visuals.js?v=da3be3cb": 12009,
- "./src/vehicles/handling.js?v=a94719eb": 3184,
- "./src/vehicles/vehicles.js?v=a5b49b6b": 13004,
- "./src/world/atlases.js?v=89b9f1f7": 29007,
- "./src/world/atmosphere.js?v=82ab4a67": 14990,
- "./src/world/building-mesh.js?v=f961202d": 14590,
- "./src/world/chunk-builder.js?v=82ada22d": 13985,
- "./src/world/city-plan.js?v=c45ca357": 3123,
- "./src/world/geo-builder.js?v=a6568b2b": 8197,
- "./src/world/locations.js?v=fc97fad3": 2608,
- "./src/world/plan-blocks.js?v=85718889": 6233,
- "./src/world/plan-decor.js?v=68252474": 7138,
+ "./src/vehicles/car-lights.js?v=c285eae2": 2577,
+ "./src/vehicles/car-models.js?v=740f587d": 22148,
+ "./src/vehicles/car-physics.js?v=8759144c": 8497,
+ "./src/vehicles/car-visuals.js?v=d89214c0": 12954,
+ "./src/vehicles/handling.js?v=5a942101": 3442,
+ "./src/vehicles/tyre-effects.js?v=22e57446": 3018,
+ "./src/vehicles/vehicles.js?v=d4d8ed26": 13715,
+ "./src/vehicles/wipers.js?v=a370c393": 971,
+ "./src/world/atlases.js?v=5510d54c": 29102,
+ "./src/world/atmosphere.js?v=5ace3aed": 17513,
+ "./src/world/block-shapes.js?v=334e7f54": 1824,
+ "./src/world/building-mesh.js?v=2544c8db": 15390,
+ "./src/world/chunk-builder.js?v=fe583e99": 15398,
+ "./src/world/city-lights.js?v=f641509d": 7178,
+ "./src/world/city-plan.js?v=e08c5a1d": 4155,
+ "./src/world/clock-tower.js?v=05dd9963": 5293,
+ "./src/world/cover.js?v=57f562b4": 3279,
+ "./src/world/daylight.js?v=b3ddf36f": 4990,
+ "./src/world/drift.js?v=c8ca57c1": 2830,
+ "./src/world/footprint.js?v=bac9454d": 1208,
+ "./src/world/geo-builder.js?v=2ef383ca": 9048,
+ "./src/world/ground-marks.js?v=9994269d": 9772,
+ "./src/world/lamp-cones.js?v=dd965795": 5923,
+ "./src/world/locations.js?v=2183ef15": 2841,
+ "./src/world/neon.js?v=a2ee1741": 5653,
+ "./src/world/particles.js?v=eb792ceb": 7280,
+ "./src/world/plan-blocks.js?v=a376712e": 15537,
+ "./src/world/plan-decor.js?v=f20e6eea": 7472,
  "./src/world/plan-outskirts.js?v=b8fdf033": 4795,
- "./src/world/plan-streets.js?v=133d67f9": 5173,
+ "./src/world/plan-places.js?v=46b773ac": 10191,
+ "./src/world/plan-streets.js?v=3249cb25": 5543,
  "./src/world/plan-waterfront.js?v=a271a537": 4728,
- "./src/world/prop-behaviour.js?v=10466c4f": 5099,
+ "./src/world/polygon.js?v=2c720e3d": 9268,
+ "./src/world/prop-behaviour.js?v=2c00044b": 5874,
  "./src/world/prop-bodies.js?v=a6c9e859": 21128,
- "./src/world/props.js?v=8543a71c": 24486,
- "./src/world/shader-kit.js?v=3dac63b8": 7878,
- "./src/world/shop-fronts.js?v=d7fd7d09": 2944,
- "./src/world/steam.js?v=8971f3ac": 2691,
- "./src/world/street-picture.js?v=4b084141": 5716,
- "./src/world/surfaces.js?v=42e30fcf": 28819,
+ "./src/world/props.js?v=c5189692": 25493,
+ "./src/world/rain.js?v=499d2191": 7320,
+ "./src/world/shader-kit.js?v=1edad972": 10587,
+ "./src/world/shop-fronts.js?v=3ea0901a": 3287,
+ "./src/world/soft-shadows.js?v=1065208d": 1127,
+ "./src/world/steam.js?v=176e1977": 2843,
+ "./src/world/street-life.js?v=5e0310c8": 6608,
+ "./src/world/street-picture.js?v=44e8f8d6": 6408,
+ "./src/world/surfaces.js?v=5d367dcf": 30422,
  "./src/world/terrain.js?v=d72b030c": 2461,
  "./src/world/tone-curve.js?v=3d1fc8be": 2534,
- "./src/world/underfoot.js?v=e834692d": 1786,
- "./src/world/world.js?v=c24ff9a0": 9523
+ "./src/world/underfoot.js?v=e527bc25": 1863,
+ "./src/world/world.js?v=4a7a9a17": 12976,
+ "./src/worlds/port-calder.js?v=c47257bd": 1492,
+ "./src/worlds/world.js?v=c1455eb6": 396
 }
   </script>
   <!-- /stamp -->
@@ -262,6 +346,7 @@
   <div id="race-count" hidden></div>
   <div id="street"></div>
   <canvas id="minimap"></canvas>
+  <div id="clock" data-game-time></div>
   <div id="vitals">
     <div id="stamina"><span>Stamina</span><div class="track"><div id="stamina-bar"></div></div></div>
     <div id="health"><span>Health <b id="health-value">100</b></span><div class="track"><div id="health-bar"></div></div></div>
@@ -270,69 +355,108 @@
     <div><span id="speed-value">0</span> <small>km/h</small></div>
     <div class="track"><div id="speed-bar"></div></div>
   </div>
+  <div id="touch" hidden><div id="touch-stick" hidden><i></i></div></div>
+  <div id="photo" role="group" aria-label="Photo mode" hidden>
+    <button type="button" id="photo-save">Save picture</button>
+    <button type="button" id="photo-back">Back</button>
+    <p id="photo-help"></p>
+  </div>
   <div id="map" hidden>
     <canvas id="map-view"></canvas>
     <aside>
-      <h2>City map</h2>
+      <h2>City map <small data-game-time></small></h2>
       <ul id="map-legend"></ul>
-      <p>Click to set a waypoint. Click it again to clear it. Drag to move, scroll to zoom.</p>
+      <p>Click or tap to set a waypoint, and again to clear it. Drag to move. Scroll or use two fingers to zoom.</p>
       <button type="button" id="map-clear">Clear waypoint</button>
       <button type="button" id="map-close">Close (M)</button>
     </aside>
   </div>
-  <div id="overlay">
+  <div id="overlay" data-screen="loading">
+    <div id="splash"></div>
     <div class="panel">
       <h1 id="city-name"></h1>
       <p id="overlay-status">Loading…</p>
       <div id="loading" class="track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" hidden><div id="loading-bar"></div></div>
       <noscript><p>This game needs JavaScript. Turn it on and reload the page.</p></noscript>
       <div id="menu" hidden>
-        <div class="actions">
-          <button type="button" id="resume" class="primary">Play</button>
+        <nav data-page="root">
+          <p id="menu-time" class="hint">Time of day <b data-game-time></b></p>
+          <p id="challenge-note" class="hint" hidden></p>
+          <button type="button" id="challenge-start" hidden>Race the challenge</button>
+          <button type="button" id="resume">Play</button>
           <button type="button" id="open-map">City map</button>
+          <button type="button" id="open-photo" hidden>Photo mode</button>
           <span id="race-actions" hidden>
             <button type="button" id="race-restart">Restart race</button>
             <button type="button" id="race-quit">Quit race</button>
           </span>
-        </div>
-        <section>
+          <button type="button" id="challenge-copy" hidden>Copy challenge link</button>
+          <input type="text" id="challenge-link" aria-label="Challenge link" readonly hidden>
+          <button type="button" data-open="settings">Settings</button>
+          <button type="button" data-open="controls">Controls</button>
+          <button type="button" id="open-saved" data-open="saved">Saved game</button>
+          <button type="button" id="open-credits" data-open="credits">Credits</button>
+          <button type="button" id="main-menu">Main menu</button>
+        </nav>
+        <section data-page="settings" hidden>
           <h2>Settings</h2>
-          <div class="setting"><span id="quality-label">Graphics</span><div id="quality-choices" class="choices" role="group" aria-labelledby="quality-label"></div></div>
-          <div id="quality-note" class="setting-note"></div>
-          <div id="reload-confirm" class="setting-note" hidden>
+          <div id="tabs" role="tablist" data-row>
+            <button type="button" role="tab" data-tab="graphics" aria-controls="tab-graphics">Graphics</button>
+            <button type="button" role="tab" data-tab="sound" aria-controls="tab-sound">Sound</button>
+            <button type="button" role="tab" data-tab="controls" aria-controls="tab-controls">Controls</button>
+            <button type="button" role="tab" data-tab="game" aria-controls="tab-game">Game</button>
+          </div>
+          <div id="reload-confirm" class="question" hidden>
             <div id="reload-question"></div>
-            <div class="actions">
+            <div class="actions" data-row>
               <button type="button" id="reload-yes" class="primary">Reload now</button>
               <button type="button" id="reload-no">Cancel</button>
             </div>
           </div>
-          <div class="setting"><span id="limit-label">Frame limit</span><div id="limit-choices" class="choices" role="group" aria-labelledby="limit-label"></div></div>
-          <div id="limit-note" class="setting-note"></div>
-          <div class="setting"><label for="sensitivity">Mouse sensitivity</label><input type="range" id="sensitivity"><output id="sensitivity-value" for="sensitivity"></output></div>
-          <div class="setting"><label for="invert-y">Invert vertical look</label><input type="checkbox" id="invert-y"></div>
-          <div class="setting"><label for="volume">Volume</label><input type="range" id="volume"><output id="volume-value" for="volume"></output></div>
-          <div class="setting"><label for="effects">Effects</label><input type="range" id="effects"><output id="effects-value" for="effects"></output></div>
-          <div class="setting"><label for="ambience">Ambience</label><input type="range" id="ambience"><output id="ambience-value" for="ambience"></output></div>
-          <div class="setting"><span>Sound</span><div class="choices"><button type="button" id="mute">Mute</button></div></div>
-        </section>
-        <section>
-          <h2>Saved game</h2>
-          <p class="hint">Settings and best race times stay in this browser. Save them to a file to keep a copy or move them to another computer.</p>
-          <div class="actions">
-            <button type="button" id="save-export">Save to file</button>
-            <button type="button" id="save-import">Load from file</button>
-            <input type="file" id="save-file" accept=".json,application/json" hidden>
-          </div>
-          <div id="save-confirm" hidden>
-            <div id="save-question"></div>
-            <div class="actions">
-              <button type="button" id="save-replace" class="primary">Replace and restart</button>
-              <button type="button" id="save-cancel">Cancel</button>
+          <div id="tab-graphics" role="tabpanel">
+            <div class="setting" data-row><span id="quality-label">Level</span><div id="quality-choices" class="choices" role="group" aria-labelledby="quality-label"></div></div>
+            <div id="quality-note" class="setting-note"></div>
+            <div class="setting" data-row><span id="limit-label">Frame limit</span><div id="limit-choices" class="choices" role="group" aria-labelledby="limit-label"></div></div>
+            <div id="limit-note" class="setting-note"></div>
+            <div id="singles">
+            <h3>Single settings <small>Cost</small></h3>
+            <div id="resolution-row" class="setting" data-row><span id="resolution-label">Resolution</span><div id="resolution-choices" class="choices" role="group" aria-labelledby="resolution-label"></div><span id="resolution-cost" class="cost" title="What it costs the graphics chip"></span></div>
+            <div id="shadows-row" class="setting" data-row><span id="shadows-label">Shadows</span><div id="shadows-choices" class="choices" role="group" aria-labelledby="shadows-label"></div><span id="shadows-cost" class="cost" title="What it costs the graphics chip"></span></div>
+            <div id="reflections-row" class="setting" data-row><span id="reflections-label">Reflections</span><div id="reflections-choices" class="choices" role="group" aria-labelledby="reflections-label"></div><span id="reflections-cost" class="cost" title="What it costs the graphics chip"></span></div>
+            <div id="distance-row" class="setting" data-row><span id="distance-label">View distance</span><div id="distance-choices" class="choices" role="group" aria-labelledby="distance-label"></div><span id="distance-cost" class="cost" title="What it costs the graphics chip"></span></div>
+            <div id="life-row" class="setting" data-row><span id="life-label">Street life</span><div id="life-choices" class="choices" role="group" aria-labelledby="life-label"></div><span id="life-cost" class="cost" title="What it costs the graphics chip"></span></div>
+            <div id="edges-row" class="setting" data-row><span id="edges-label">Smooth edges</span><div id="edges-choices" class="choices" role="group" aria-labelledby="edges-label"></div><span id="edges-cost" class="cost" title="What it costs the graphics chip"></span></div>
+            <div id="effects-row" class="setting" data-row><span id="effects-label">Light effects</span><div id="effects-choices" class="choices" role="group" aria-labelledby="effects-label"></div><span id="effects-cost" class="cost" title="What it costs the graphics chip"></span></div>
             </div>
+            <button type="button" id="graphics-defaults">Restore defaults</button>
           </div>
-          <div id="save-note" role="status"></div>
+          <div id="tab-sound" role="tabpanel" hidden>
+            <div class="setting"><label for="volume">Volume</label><input type="range" id="volume"><output id="volume-value" for="volume"></output></div>
+            <div class="setting"><label for="effects">Effects</label><input type="range" id="effects"><output id="effects-value" for="effects"></output></div>
+            <div class="setting"><label for="ambience">Ambience</label><input type="range" id="ambience"><output id="ambience-value" for="ambience"></output></div>
+            <div class="setting"><span>Sound</span><div class="choices"><button type="button" id="mute">Mute</button></div></div>
+          </div>
+          <div id="tab-controls" role="tabpanel" hidden>
+            <div class="setting"><label for="sensitivity">Look sensitivity</label><input type="range" id="sensitivity"><output id="sensitivity-value" for="sensitivity"></output></div>
+            <div class="setting"><label for="invert-y">Invert vertical look</label><input type="checkbox" id="invert-y"></div>
+            <h3>Touch</h3>
+            <div class="setting" data-row><span id="touch-label">On the screen</span><div id="touch-choices" class="choices" role="group" aria-labelledby="touch-label"></div></div>
+            <div class="setting"><label for="touch-size">Size</label><input type="range" id="touch-size"><output id="touch-size-value" for="touch-size"></output></div>
+            <div class="setting"><label for="touch-opacity">Strength</label><input type="range" id="touch-opacity"><output id="touch-opacity-value" for="touch-opacity"></output></div>
+            <div class="setting"><label for="touch-left">Swap sides</label><input type="checkbox" id="touch-left"></div>
+            <div class="setting"><label for="touch-gas">Accelerate by itself</label><input type="checkbox" id="touch-gas"></div>
+            <div class="setting"><label for="touch-vibrate">Vibrate</label><input type="checkbox" id="touch-vibrate"></div>
+          </div>
+          <div id="tab-game" role="tabpanel" hidden>
+            <div class="setting" data-row><span id="day-label">Length of a day</span><div id="day-choices" class="choices" role="group" aria-labelledby="day-label"></div></div>
+            <div class="setting" data-row><span id="weather-label">Weather</span><div id="weather-choices" class="choices" role="group" aria-labelledby="weather-label"></div></div>
+            <div class="setting" data-row><span id="hours-label">Clock</span><div id="hours-choices" class="choices" role="group" aria-labelledby="hours-label"></div></div>
+            <div class="setting"><label for="show-stats">Performance figures (F3)</label><input type="checkbox" id="show-stats"></div>
+            <button type="button" data-open="saved">Saved game</button>
+          </div>
+          <button type="button" class="back">Back</button>
         </section>
-        <section>
+        <section data-page="controls" hidden>
           <h2>Controls</h2>
           <dl id="controls">
             <dt>W A S D</dt><dd>Walk or drive</dd>
@@ -342,17 +466,67 @@
             <dt>E</dt><dd>Enter or exit a car</dd>
             <dt>V</dt><dd>First or third person</dd>
             <dt>M</dt><dd>City map</dd>
+            <dt>P</dt><dd>Photo mode, and there the picture. Space and Q go up and down</dd>
             <dt>F, T</dt><dd>Start, restart a race</dd>
             <dt>R</dt><dd>Reset the car (twice: nearest road)</dd>
             <dt>F2, F3</dt><dd>Graphics, performance</dd>
-            <dt>Esc</dt><dd>Pause</dd>
+            <dt>Esc</dt><dd>Pause, or one step back in the menu</dd>
           </dl>
+          <h3>Touch</h3>
+          <dl>
+            <dt>Left thumb</dt><dd>Walk or steer. Push all the way to sprint</dd>
+            <dt>Right thumb</dt><dd>Drag to look around</dd>
+            <dt>Buttons</dt><dd>Everything else. Two fingers zoom the map</dd>
+          </dl>
+          <h3>Gamepad</h3>
+          <dl>
+            <dt>Left stick</dt><dd>Walk or steer</dd>
+            <dt>Right stick</dt><dd>Look around</dd>
+            <dt>Triggers</dt><dd>Accelerate, brake. On foot the right one sprints</dd>
+            <dt>A</dt><dd>Jump, or handbrake</dd>
+            <dt>Y</dt><dd>Enter or exit a car</dd>
+            <dt>X</dt><dd>Reset the car</dd>
+            <dt>B, D-pad down</dt><dd>Start, restart a race</dd>
+            <dt>Right shoulder</dt><dd>First or third person</dd>
+            <dt>View, Menu</dt><dd>City map, pause</dd>
+            <dt>Photo mode</dt><dd>From the pause menu. A takes the picture, triggers go down and up</dd>
+          </dl>
+          <button type="button" class="back">Back</button>
         </section>
-        <div id="version"><!-- stamp:version -->Version 0.1.3, build b6c7fc5<!-- /stamp --></div>
+        <section data-page="saved" hidden>
+          <h2>Saved game</h2>
+          <p class="hint">Settings and best race times stay in this browser. Save them to a file to keep a copy or move them to another computer.</p>
+          <div class="actions" data-row>
+            <button type="button" id="save-export">Save to file</button>
+            <button type="button" id="save-import">Load from file</button>
+            <input type="file" id="save-file" accept=".json,application/json" hidden>
+          </div>
+          <div id="save-confirm" class="question" hidden>
+            <div id="save-question"></div>
+            <div class="actions" data-row>
+              <button type="button" id="save-replace" class="primary">Replace and restart</button>
+              <button type="button" id="save-cancel">Cancel</button>
+            </div>
+          </div>
+          <div id="save-note" role="status"></div>
+          <button type="button" class="back">Back</button>
+        </section>
+        <section data-page="credits" hidden>
+          <h2>Credits</h2>
+          <p class="hint">The city, its cars, its people and every sound are made by the game's own code. It also uses:</p>
+          <dl>
+            <dt>Three.js</dt><dd>3D graphics, MIT License</dd>
+            <dt>Rapier</dt><dd>Physics, Apache License 2.0</dd>
+            <dt>Barlow</dt><dd>Lettering by Jeremy Tribby, <a href="./fonts/OFL.txt" target="_blank" rel="noopener">SIL Open Font License 1.1</a></dd>
+          </dl>
+          <button type="button" class="back">Back</button>
+        </section>
+        <div id="version"><!-- stamp:version -->Version 0.1.5, build 0f297ef<!-- /stamp --></div>
       </div>
     </div>
   </div>
+  <div id="turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20v9H2zM19 12.5h.01M7 4a8 8 0 0110 0l1.5-1.5V6H15"/></svg><p>Turn your phone on its side to play.</p></div>
   <script type="module" src="./src/ui/title.js?v=3112f3c2"></script>
-  <script src="./src/start.js?v=e3c5bf56"></script>
+  <script src="./src/start.js?v=c4e4a4f3"></script>
 </body>
 </html>

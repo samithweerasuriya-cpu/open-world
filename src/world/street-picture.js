@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const SIZE = 128; // pixels each way
+const ROWS_A_CALL = 8;
 const ROOFS = 0.3; // height of the roof line, as the upward part of a direction
 const UNEVEN = 0.12;
 const BLUR = 0.12;
@@ -130,17 +131,36 @@ export function createStreetPicture() {
       shapeOf(shapes, at * 4, x, (1 - r2) / (1 + r2), z);
     }
   }
+  const drawRow = (j) => {
+    for (let i = j * SIZE; i < (j + 1) * SIZE; i++) {
+      colour(light, shapes, i * 4, across[i * 2], across[i * 2 + 1], now);
+      for (let c = 0; c < 4; c++) data[i * 4 + c] = THREE.DataUtils.toHalfFloat(light[c]);
+    }
+  };
+  let row = SIZE; // the next one to draw, while the sky changes slowly
   return {
     texture,
+    /**
+     * For a sky that changes all the time: a few rows a call, and the picture is shown when all are done.
+     * It then stands for one moment, the one it was begun at.
+     */
+    follow(sky) {
+      if (row >= SIZE) {
+        readSky(sky, now);
+        if (now.every((v, i) => Math.abs(v - drawn[i]) < 0.002)) return;
+        drawn.set(now);
+        row = 0;
+      }
+      for (let n = 0; n < ROWS_A_CALL; n++) drawRow(row++);
+      if (row >= SIZE) texture.needsUpdate = true;
+    },
     /** @returns {boolean} whether it was redrawn */
     update(sky) {
       readSky(sky, now);
       if (now.every((v, i) => v === drawn[i])) return false;
       drawn.set(now);
-      for (let i = 0; i < SIZE * SIZE; i++) {
-        colour(light, shapes, i * 4, across[i * 2], across[i * 2 + 1], now);
-        for (let c = 0; c < 4; c++) data[i * 4 + c] = THREE.DataUtils.toHalfFloat(light[c]);
-      }
+      for (let j = 0; j < SIZE; j++) drawRow(j);
+      row = SIZE;
       texture.needsUpdate = true;
       return true;
     },

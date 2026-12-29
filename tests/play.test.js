@@ -4,6 +4,7 @@ import { createAutoQuality } from '../src/core/auto-quality.js';
 import { createFrameLimit } from '../src/core/frame-limit.js';
 import { LOCATION_TYPES } from '../src/names.js';
 import { nearestLanePoint } from '../src/roads/lane-graph.js';
+import { pointAlong } from '../src/roads/polyline.js';
 import { createSave } from '../src/save/save.js';
 import { createSettings } from '../src/save/settings.js';
 import { createNavigation, createRouteGraph, planRoute } from '../src/ui/navigation.js';
@@ -39,10 +40,10 @@ export default async function (test) {
     }
   });
 
-  await test('12 to 15 locations, all inside the map, each a known type', () => {
+  await test('14 to 17 locations, all inside the map, each a known type', () => {
     for (const [seed, plan] of plans) {
       const places = planLocations(plan, planCourse(plan));
-      assert(places.length >= 12 && places.length <= 15, `seed ${seed}: ${places.length} locations`);
+      assert(places.length >= 14 && places.length <= 17, `seed ${seed}: ${places.length} locations`);
       assert(new Set(places.map((p) => p.id)).size === places.length, `seed ${seed}: repeated id`);
       for (const p of places) {
         assert(p.name && LOCATION_TYPES[p.type], `seed ${seed}: ${p.id} has no name or type`);
@@ -91,12 +92,15 @@ export default async function (test) {
 
   await test('street names follow the road and stay put at junctions', () => {
     const { network } = plans.get(1);
-    const a = network.segments.find((s) => s.axis === 'x');
-    const j = network.junctions[a.a];
-    const along = streetAt(network, j.x + 40, j.z);
-    assert(along && streetAt(network, j.x, j.z, along) === along);
-    const cross = streetAt(network, j.x, j.z + 40);
-    assert(cross && cross !== along && streetAt(network, j.x, j.z, cross) === cross);
+    for (const j of network.junctions) {
+      const names = j.arms.map((arm) => {
+        const segment = network.segments[arm.segment];
+        const { x, z } = pointAlong(segment, arm.atStart ? arm.clear + 2 : segment.length - arm.clear - 2);
+        return streetAt(network, x, z);
+      });
+      for (const name of names) assert(name && streetAt(network, j.x, j.z, name) === name, `${name} is lost at junction ${j.id}`);
+      if (j.arms.length > 2 && j.x < 300) assert(new Set(names).size > 1, `one name at junction ${j.id}`);
+    }
     assert(streetAt(network, -400, 0) === null, 'no street at sea');
     for (const edge of network.graph.edges) {
       if (edge.kind !== 'lane') continue;
@@ -128,7 +132,7 @@ export default async function (test) {
     const { values } = createSettings(createSave(storage));
     assert(values.quality === 'low' && values.sensitivity === 1.5 && values.invertY === true);
     const broken = createSave(memory());
-    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes', volume: 'loud', effects: null, ambience: [], muted: 1 });
+    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes', graphics: { shadows: 'best', distance: 4, clouds: 'low' }, volume: 'loud', effects: null, ambience: [], muted: 1 });
     assert(JSON.stringify(createSettings(broken).values) === JSON.stringify(createSettings(createSave(memory())).values));
     broken.set('settings', { volume: 40, effects: -3, ambience: 0 });
     const { volume, effects, ambience } = createSettings(broken).values;
@@ -136,7 +140,7 @@ export default async function (test) {
   });
 
   await test('every setting survives a save file, and older saves keep their choices', () => {
-    const chosen = { quality: 'low', sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, volume: 0.25, effects: 0, ambience: 0.7, muted: true };
+    const chosen = { quality: 'low', sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, muted: true, dayLength: 48, hours24: false, weather: 'fog' };
     const from = createSave(memory());
     const settings = createSettings(from);
     assert(Object.keys(settings.values).sort().join() === Object.keys(chosen).sort().join(), 'a new setting must be added to this test');
@@ -148,7 +152,7 @@ export default async function (test) {
     const to = createSave(storage);
     assert(to.replace(to.checkFile(from.toFile()).data));
     const { values } = createSettings(createSave(storage));
-    for (const [key, value] of Object.entries(chosen)) assert(values[key] === value, `${key} was lost`);
+    for (const [key, value] of Object.entries(chosen)) assert(JSON.stringify(values[key]) === JSON.stringify(value), `${key} was lost`);
 
     const old = '{"format":"open-world-save","version":1,"settings":{"quality":"high","sensitivity":2,"invertY":true}}';
     assert(to.replace(to.checkFile(old).data));
@@ -164,7 +168,9 @@ export default async function (test) {
     for (const save of [createSave(browser), createSave(storage)]) {
       const now = createSettings(save).values;
       for (const [key, value] of Object.entries(before.settings)) assert(now[key] === value, `v0.1.2: ${key} was lost`);
-      assert(createRecords(save, 7).best('coupe') === 70.5, 'v0.1.2: the best time was lost');
+      assert(createRecords(save, 7, '1.1').best('coupe') === 70.5, 'v0.1.2: the best time was lost');
+      assert(createRecords(save, 7).best('coupe') === null, 'a time from other streets must not be compared');
+      assert(now.touch.controls === 'auto' && now.touch.size === 1 && now.touch.vibrate === true);
       assert(now.volume === 0.5 && now.effects === 1 && now.ambience === 1 && now.muted === false);
     }
   });
@@ -186,14 +192,38 @@ export default async function (test) {
     assert(blocked.replace(data) === false && createRecords(blocked, 7).best('coupe') === null);
   });
 
+  await test('a real save of v0.1.1 keeps its settings and times, in the browser and as a file', () => {
+    // As the released v0.1.1 stored it.
+    const REAL = '{"version":1,"settings":{"quality":"medium","sensitivity":1.5,"invertY":true},"races":{"1":{"coupe":61.5,"saloon":70.25},"7":{"offroader":80}}}';
+    const browser = memory();
+    browser.setItem('open-world:save', REAL);
+    const imported = memory();
+    const { data, times } = createSave(imported).checkFile(REAL.replace('{', '{"format":"open-world-save",'));
+    assert(times === 3 && createSave(imported).replace(data));
+    for (const storage of [browser, imported]) {
+      const save = createSave(storage);
+      const { values } = createSettings(save);
+      assert(values.quality === 'medium' && values.sensitivity === 1.5 && values.invertY === true, 'settings');
+      assert(createRecords(save, 1).best('coupe') === null, 'an old time is not the best on the new streets');
+      assert(createRecords(save, 1).submit('coupe', 99) && createRecords(save, 1).best('coupe') === 99, 'a slower first time counts');
+      const again = createSave(storage); // written once in the new form
+      assert(JSON.parse(storage.getItem('open-world:save')).version === 2);
+      const old = (seed, car) => createRecords(again, seed, '1.1').best(car);
+      assert(old(1, 'coupe') === 61.5 && old(1, 'saloon') === 70.25 && old(7, 'offroader') === 80, 'old times must be kept');
+      assert(createRecords(again, 1).best('coupe') === 99);
+      const file = createSave(memory()).checkFile(again.toFile());
+      assert(file.times === 4 && JSON.stringify(file.data.races) === JSON.stringify(again.get('races')), 'all of it goes into a file');
+    }
+  });
+
   await test('a save file that is not one, is damaged or is newer is refused', () => {
     const save = createSave(memory());
     const file = (extra) => JSON.stringify({ format: 'open-world-save', version: 1, ...extra });
     assert(save.checkFile(file({})).data, 'an empty save is fine');
-    const bad = ['', '{nope', 'null', '[]', '3', '{}', '{"version":1}', file({ version: 2 }), file({ version: 0 }), file({ version: '1' }),
+    const bad = ['', '{nope', 'null', '[]', '3', '{}', '{"version":1}', file({ version: 3 }), file({ version: 0 }), file({ version: '1' }),
       file({ settings: 5 }), file({ settings: [] }), file({ races: [] }), file({ races: { 1: 'fast' } }), file({ races: { x: {} } }),
       file({ races: { 1: { coupe: -5 } } }), file({ races: { 1: { coupe: '70' } } }), file({ races: { 1: { coupe: null } } }),
-      '{"format":"open-world-save","version":1,"races":{"__proto__":{"coupe":1}}}', ' '.repeat(300000)];
+      '{"format":"open-world-save","version":1,"races":{"__proto__":{"coupe":1}}}', ' '.repeat(1600000)];
     for (const text of bad) assert(save.checkFile(text).error, `accepted: ${text.slice(0, 80)}`);
     assert(!('extra' in save.checkFile(file({ extra: 1 })).data), 'unknown parts are left out');
   });

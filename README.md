@@ -5,13 +5,13 @@
 </p>
 
 <p align="center">
-  <a href="https://samithweerasuriya-cpu.github.io/open-world/"><img src="docs/media/race.webp" width="800" alt="A blue coupe races through brick and glass city streets, with a minimap, a race clock and a speedometer on screen"></a>
+  <a href="https://samithweerasuriya-cpu.github.io/open-world/"><img src="docs/media/race.webp" width="800" alt="At dusk a red coupe races through brick and glass city streets, with a minimap, a race clock and a speedometer on screen"></a>
 </p>
 
 <h3 align="center"><a href="https://samithweerasuriya-cpu.github.io/open-world/">▶ Play now</a></h3>
 
 <p align="center">
-  <sub>For computers with a keyboard and mouse. About 2 MB to download. Phones and tablets are not supported yet.</sub>
+  <sub>For computers with keyboard and mouse. About 2.4 MB to download. Phones, tablets and gamepads are new, please report problems.</sub>
 </p>
 
 Port Calder is a fictional East Coast port city in the late 2000s: brick walk-ups, a dense downtown, a
@@ -20,69 +20,56 @@ happens when you hit a traffic light.
 
 | | |
 |---|---|
-| ![A coupe has hit a traffic light, which is falling over beside a row of newspaper boxes](docs/media/crash.jpg) | ![A man stands on a wooden boardwalk and looks out at a loading crane and the grey sea](docs/media/boardwalk.jpg) |
-| **Drive badly.** Lights, bins and street furniture break off and fly. | **Walk the waterfront.** Boardwalk, beach and docks. |
-| ![An off-road car beside stacked shipping containers and a tall brick chimney](docs/media/containers.jpg) | ![The city from above: brick blocks around a cluster of towers, with the sea behind](docs/media/city.jpg) |
-| **Leave the road.** Scrub, containers and an old factory. | **The whole city is open** from the start. |
+| ![A red coupe on a wet street at night, with lit shop windows mirrored in the road](docs/media/night.jpg) | ![A market square with stalls, and a brick clock tower beside a wide street](docs/media/square.jpg) |
+| **Day, night and weather.** Rain, storms, fog and wet roads. | **A market square** with a clock tower that strikes the hour. |
+| ![The city from above at dusk: lit windows in the towers, street lamps between the brick blocks and a roundabout](docs/media/city.jpg) | ![A man stands on the wooden boardwalk and looks at a loading crane over a grey sea in the mist](docs/media/boardwalk.jpg) |
+| **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, beach and docks. |
 
-## New in 0.1.3
+## New in 0.1.5
 
-The first sounds. All of them are made by code; there is not one recording in the game.
+- **Day, night and weather.** A day lasts 24 minutes. Sunset, stars, lit windows, street lamps and neon signs; rain,
+  storms and fog, and wet streets with less grip.
+- **Streets with bends**, alleys, a park, and a market square with stalls, café tables and a clock tower.
+- **Challenge a friend:** send a link with your race time to beat, or race the ghost of your own best run.
+- **Gamepad, phones and tablets.** The whole game can be played with a gamepad, and by touch on a phone. This is new and
+  not yet tried on many devices: please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
+- **Photo mode:** stop the game, fly the camera around and save the picture.
+- **Marks that stay:** rubber on the road, tyre tracks and footprints in the sand.
+- **A new start screen and menu**, new lettering, and single graphics settings, each with what it costs.
 
-- **Footsteps** that change with the ground, jumps, landings, and breath when stamina runs out.
-- **Three engines**, one for each car, with tyres, wind and doors. It is duller inside in first person.
-- **Crashes**, and a sound of its own for everything you can knock over, also when it lands.
-- **A city you can hear:** hum downtown, waves and gulls by the sea, wind in the wasteland, and now and then a ship or a
-  siren far away.
-- **Race signals**, quiet clicks in the menu, and settings for volume, effects, ambience and mute.
+The streets have changed, so best times from earlier versions are kept but no longer count for this course.
 
-## New in 0.1.2
-
-- **Ultra**, a fourth graphics setting: reflections of what is really in the street, contact shadows and shadows that
-  reach further. It starts at 60 fps. Choosing it reloads the page.
-- **A frame limit** in the menu: the screen's own rate, 60 or 30 fps.
-- **Calmer distance:** walls, boards and leaves far away shimmer much less while you move.
-- **Smoother edges on low**, and a sharper picture on medium when the screen is scaled, as on many laptops.
-- **No freeze at the start.** The game does that work while the loading bar shows.
-- **Automatic graphics** notice sooner that the game runs slowly.
-
-## New in 0.1.1
-
-| | |
-|---|---|
-| ![A downtown street in version 0.1: grey light, pale windows](docs/media/look-0.1.jpg) | ![The same street in version 0.1.1: warmer brick, darker windows with reflections](docs/media/look-0.1.1.jpg) |
-| **0.1** | **0.1.1** |
-
-- **Richer colour and light** on every graphics setting, with deeper skies and clouds that have more shape.
-- **Reflections of the street** in windows, cars and puddles, on medium and high.
-- **Softer shadow edges** on high.
-
-The controls, cars, race and city layout are the same as in 0.1.
+**Earlier:** 0.1.3 brought the first sounds, 0.1.2 the ultra setting and the frame limit, 0.1.1 richer light and
+reflections.
 
 ## What's in it
 
 - **Three cars that handle differently:** the Marlow 4 saloon, the Corvane S coupe and the Brant X
   off-roader. Only the coupe spins on the handbrake.
-- **A 2.7 km checkpoint race**, with your best times saved.
+- **A checkpoint race**, with your best times saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
 - **Health and stamina**, so falls and hard crashes hurt.
-- **Four graphics settings.** It is built to run at 60 fps on a laptop without a gaming graphics card.
+- **Four graphics settings**, and one for phones. It is built to run at 60 fps on a laptop without a gaming graphics card.
 
 ## Controls
 
-| Key | Does |
-|---|---|
-| <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Walk or drive |
-| Mouse | Look around |
-| <kbd>Shift</kbd> | Sprint |
-| <kbd>Space</kbd> | Jump, or handbrake |
-| <kbd>E</kbd> | Enter or exit a car |
-| <kbd>V</kbd> | First or third person |
-| <kbd>M</kbd> | City map |
-| <kbd>F</kbd> | Start the race, at the orange start marker on the map |
-| <kbd>R</kbd> | Reset the car |
-| <kbd>Esc</kbd> | Pause and settings |
+| Keyboard and mouse | Gamepad | Does |
+|---|---|---|
+| <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Left stick, triggers in a car | Walk or drive |
+| Mouse | Right stick | Look around |
+| <kbd>Shift</kbd> | Left stick pressed | Sprint |
+| <kbd>Space</kbd> | A | Jump, or handbrake |
+| <kbd>E</kbd> | Y | Enter or exit a car |
+| <kbd>V</kbd> | RB, or right stick pressed | First or third person |
+| <kbd>M</kbd> | View | City map |
+| <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
+| <kbd>F</kbd> | B | Start the race, at the orange start marker on the map |
+| <kbd>R</kbd> | X | Reset the car |
+| <kbd>Esc</kbd> | Menu | Pause and settings |
+
+On a phone or tablet the left thumb walks or steers, dragging on the right looks around, and every other action has a
+button with its name. Hold the phone sideways.
 
 ## Roadmap
 
@@ -92,26 +79,22 @@ What is planned, in this order. Plans can change, and there are no dates.
 
 | | |
 |---|---|
-| **Menus** | A start screen, a clearer menu and new lettering |
 | **Surfaces** | More realistic walls, roads and ground |
 | **People** | More natural characters and movement, also getting in and out of cars |
-| **Streets** | Bends, alleys, a square and a park instead of a plain grid, with market stalls and café tables |
-| **Challenges** | Send a friend a link with your race time to beat, and race the ghost of your own best run |
-| **Phones and tablets** | Touch controls, and basic gamepad support |
 
 **After that**
 
-1. **Day, night and weather:** street lamps and lit windows, rain, storms and fog, wet roads, and a photo mode.
-2. **Driving and damage:** gears, skid marks, dents, broken glass, and the first music.
-3. **A living city:** traffic and pedestrians that react to what you do.
-4. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
-5. **Police:** a wanted level, chases and ways to get away.
-6. **Combat:** stylised, with no gore.
-7. **Missions and a story:** side jobs, money, a garage and a safehouse.
+1. **Driving and damage:** gears, dents, broken glass, and the first music.
+2. **A living city:** traffic and pedestrians that react to what you do.
+3. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+4. **Police:** a wanted level, chases and ways to get away.
+5. **Combat:** stylised, with no gore.
+6. **Missions and a story:** side jobs, money, a garage and a safehouse.
 
 ## How it is made
 
-Every building, car, texture and street is generated by code; the game loads no ready-made models, textures or sounds.
+Every building, car, texture, street and sound is generated by code; the game loads no ready-made models, textures or
+sounds. Only the lettering comes from free fonts, listed in [fonts/README.md](fonts/README.md).
 It uses [Three.js](https://threejs.org) for drawing and [Rapier](https://rapier.rs) for physics, in plain
 JavaScript modules with no build step. The same seed always gives the same city: add `?seed=2` to the
 address for a different one.

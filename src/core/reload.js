@@ -1,7 +1,16 @@
 import { AUTO_QUALITY, QUALITY } from '../config.js';
 
-/** @param {string} choice a level or 'auto' */
-export const levelOf = (choice) => (choice === 'auto' ? AUTO_QUALITY.start : choice);
+/** Phones never get high or ultra, whatever was picked or stands in the address. */
+export const PHONE_CHOICES = ['auto', 'phone', 'low', 'medium'];
+
+/**
+ * @param {string} choice a level or 'auto'
+ * @param {boolean} [phone] a device with touch and nothing else
+ */
+export const levelOf = (choice, phone = false) => {
+  if (phone && (choice === 'auto' || !PHONE_CHOICES.includes(choice))) return 'phone';
+  return choice === 'auto' ? AUTO_QUALITY.start : choice;
+};
 
 /**
  * Does a level picked in the menu need a reload? Only to and from ultra: its last pass smooths edges itself,

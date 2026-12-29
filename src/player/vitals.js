@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { KNOCKOUT } from '../config.js';
 import { createCrashMeter, fallDamage } from './health.js';
+import { WORLD } from '../worlds/world.js';
 
 /**
  * Hurts the player in crashes and long falls, and wakes them at the start spot when health runs
@@ -86,7 +87,7 @@ export function createVitalsSystem(ctx) {
       // Distance really moved: the walker's own speed keeps growing while wedged on a steep slope.
       const { previous, current } = player.transform;
       if (state.grounded) {
-        health.damage(fallDamage(falling), 'fall');
+        if (WORLD.hazards.falls) health.damage(fallDamage(falling), 'fall');
         falling = 0;
       } else falling = (previous.position.y - current.position.y) / dt;
     },

@@ -7,12 +7,14 @@ import { addBuildingRelief, addBuildingShell, addBuildingStreetLevel } from './b
 import { GeoBuilder } from './geo-builder.js';
 import { PROP_BEHAVIOUR, standingShapes } from './prop-behaviour.js';
 import { FACADE, GROUND } from './surfaces.js';
+import { GRASS_HEIGHT } from './block-shapes.js';
+import { clipSpan, clipToRect, insetPolygon } from './polygon.js';
 
 const CELLS = 16;
 const CELL = CHUNK_SIZE / CELLS;
 const GROUND_THICKNESS = 2;
 const DECK_THICKNESS = 0.5;
-const KERB_WIDTH = 0.2;
+const GRASS = 0x4a5236;
 const ASPHALT = 0x4b4d4e;
 const PAVEMENT = 0x85837c;
 const KERB = 0x7c7a73;
@@ -25,6 +27,7 @@ const clip = (r, c) => {
   const out = { x0: Math.max(r.x0, c.x0), x1: Math.min(r.x1, c.x1), z0: Math.max(r.z0, c.z0), z1: Math.min(r.z1, c.z1) };
   return out.x1 - out.x0 > 0.01 && out.z1 - out.z0 > 0.01 ? out : null;
 };
+const overlaps = (r, c) => r.x0 < c.x1 && r.x1 > c.x0 && r.z0 < c.z1 && r.z1 > c.z0;
 const contains = (r, c) => c.x0 >= r.x0 && c.x1 <= r.x1 && c.z0 >= r.z0 && c.z1 <= r.z1;
 
 /** Terrain grid for a chunk, shared by the mesh and the collider. */
@@ -104,7 +107,7 @@ export const CHUNK_LAYERS = {
     yield;
     addGround(rect, plan, ground, details);
     yield;
-    for (const m of chunk.markings) paint.flat(m.x - m.sx / 2, m.z - m.sz / 2, m.x + m.sx / 2, m.z + m.sz / 2, m.y, m.hex);
+    for (const m of chunk.markings) addMarking(m, paint);
     for (const building of chunk.buildings) {
       addBuildingShell(building, walls, details);
       yield;
@@ -181,19 +184,26 @@ function addGround(rect, plan, ground, details) {
     if (r) ground.flat(r.x0, r.z0, r.x1, r.z1, y, hex);
   };
   for (const road of [cityRect, ...outerRects]) lay(road, 0, ASPHALT, GROUND.asphalt);
-  for (const b of blocks) {
-    const r = clip(b, rect);
-    if (!r) continue;
-    const k = KERB_WIDTH;
+  const layShapes = (pieces, y, hex, surface) => {
+    ground.surface = surface;
+    for (const piece of pieces) {
+      const points = overlaps(piece, rect) && clipToRect(piece.points, rect);
+      if (points) ground.shape(points, y, hex);
+    }
+  };
+  for (const block of blocks) {
+    if (!overlaps(block, rect)) continue;
     const y = PAVEMENT_HEIGHT;
-    lay({ x0: b.x0 + k, x1: b.x1 - k, z0: b.z0 + k, z1: b.z1 - k }, y, PAVEMENT, GROUND.pavement);
-    lay({ ...b, z1: b.z0 + k }, y, KERB, GROUND.kerb);
-    lay({ ...b, z0: b.z1 - k }, y, KERB, GROUND.kerb);
-    lay({ x0: b.x0, x1: b.x0 + k, z0: b.z0 + k, z1: b.z1 - k }, y, KERB, GROUND.kerb);
-    lay({ x0: b.x1 - k, x1: b.x1, z0: b.z0 + k, z1: b.z1 - k }, y, KERB, GROUND.kerb);
-    ground.surface = GROUND.kerb;
-    ground.box((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2, r.x1 - r.x0, y, r.z1 - r.z0, KERB, { top: null });
-    if (b.park) lay({ x0: b.x0 + 4, x1: b.x1 - 4, z0: b.z0 + 4, z1: b.z1 - 4 }, y + 0.03, 0x4a5236, GROUND.grass);
+    layShapes(block.paving, y, PAVEMENT, GROUND.pavement);
+    layShapes(block.kerb, y, KERB, GROUND.kerb);
+    for (const { points: [a, b] } of block.kerb) {
+      const span = clipSpan(a, b, rect);
+      if (!span) continue;
+      const [p, q] = span.map((t) => [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]);
+      ground.quad([q[0], 0, q[1]], [p[0], 0, p[1]], [p[0], y, p[1]], [q[0], y, q[1]], KERB);
+    }
+    if (block.green) layShapes(block.green.pieces, GRASS_HEIGHT, GRASS, GROUND.grass);
+    if (block.tarmac) layShapes(block.tarmac.pieces, GRASS_HEIGHT, ASPHALT, GROUND.asphalt);
   }
   for (const deck of plan.decks) {
     const r = clip(deck, rect);
@@ -203,9 +213,16 @@ function addGround(rect, plan, ground, details) {
   }
 }
 
+/** A flat strip of paint, its length turned like a decal. */
+function addMarking({ x, z, sx, sz, yaw, y, hex }, paint) {
+  const [cos, sin] = [Math.cos(yaw) / 2, Math.sin(yaw) / 2];
+  const at = (u, v) => [x + cos * u * sx - sin * v * sz, y, z - sin * u * sx - cos * v * sz];
+  paint.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), hex);
+}
+
 function addStructure(s, walls, details) {
   if (s.shape !== 'box') {
-    details.prism(s.x, s.y, s.z, s.sx, s.sz, s.sy, s.sides, s.hex, { top: s.top });
+    details.prism(s.x, s.y, s.z, s.sx, s.sz, s.sy, s.sides, s.hex, { top: s.top, spin: s.spin });
     return;
   }
   const { topX, topZ, shiftX, top, bottom } = s;
@@ -252,14 +269,19 @@ function addKerbShade(rect, { network }, decals) {
   const WIDTH = 0.7;
   const y = 0.026;
   decals.alpha = 0.6;
-  const strip = (a, b, c, d) => decals.quad(a, b, c, d, 0xffffff, DECALS.edge);
-  for (const b of network.blocks) {
-    const r = clip(b, rect);
-    if (!r) continue;
-    if (r.z1 === b.z1) strip([r.x1, y, r.z1], [r.x0, y, r.z1], [r.x0, y, r.z1 + WIDTH], [r.x1, y, r.z1 + WIDTH]);
-    if (r.z0 === b.z0) strip([r.x0, y, r.z0], [r.x1, y, r.z0], [r.x1, y, r.z0 - WIDTH], [r.x0, y, r.z0 - WIDTH]);
-    if (r.x1 === b.x1) strip([r.x1, y, r.z0], [r.x1, y, r.z1], [r.x1 + WIDTH, y, r.z1], [r.x1 + WIDTH, y, r.z0]);
-    if (r.x0 === b.x0) strip([r.x0, y, r.z1], [r.x0, y, r.z0], [r.x0 - WIDTH, y, r.z0], [r.x0 - WIDTH, y, r.z1]);
+  for (const { points, sides, ...box } of network.blocks) {
+    if (box.x0 > rect.x1 + WIDTH || box.x1 < rect.x0 - WIDTH || box.z0 > rect.z1 + WIDTH || box.z1 < rect.z0 - WIDTH) continue;
+    const street = sides.map(({ type }) => type === 'road' || type === 'corner');
+    const outer = insetPolygon(points, street.map((on) => (on ? -WIDTH : 0)));
+    points.forEach((a, i) => {
+      const j = (i + 1) % points.length;
+      const b = points[j];
+      const span = street[i] && clipSpan(a, b, rect);
+      if (!span) return;
+      const between = (p, q, t) => [p.x + (q.x - p.x) * t, y, p.z + (q.z - p.z) * t];
+      const [from, to] = span;
+      decals.quad(between(a, b, from), between(a, b, to), between(outer[i], outer[j], to), between(outer[i], outer[j], from), 0xffffff, DECALS.edge);
+    });
   }
   decals.alpha = 1;
 }
@@ -276,6 +298,13 @@ function addDecal({ tile, x, y, z, sx, sz, yaw, upright = false, both = false, a
   decals.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), 0xffffff, uv);
   if (both) decals.quad(at(1, -1), at(-1, -1), at(-1, 1), at(1, 1), 0xffffff, uv);
   decals.alpha = 1;
+}
+
+/** A solid with the same convex outline from bottom to top. */
+function upright(RAPIER, points, bottom, top) {
+  const corners = new Float32Array(points.length * 6);
+  points.forEach(({ x, z }, i) => corners.set([x, bottom, z, x, top, z], i * 6));
+  return RAPIER.ColliderDesc.convexHull(corners);
 }
 
 /**
@@ -299,8 +328,11 @@ export function buildChunkColliders(chunk, plan, physics, builtProps = []) {
     if (r) slab(r, 0);
   }
   for (const block of blocks) {
-    const r = clip(block, rect);
-    if (r) slab(r, PAVEMENT_HEIGHT);
+    if (!overlaps(block, rect)) continue;
+    for (const piece of block.solid) {
+      const points = overlaps(piece, rect) && clipToRect(piece.points, rect);
+      if (points) add(upright(RAPIER, points, PAVEMENT_HEIGHT - GROUND_THICKNESS, PAVEMENT_HEIGHT));
+    }
   }
   if (!contains(cityRect, rect)) {
     const { vertices, indices } = terrainGrid(chunk, plan.terrain);
@@ -312,7 +344,8 @@ export function buildChunkColliders(chunk, plan, physics, builtProps = []) {
   }
   for (const b of chunk.buildings) {
     for (const t of b.tiers) {
-      add(RAPIER.ColliderDesc.cuboid(t.sx / 2, t.h / 2, t.sz / 2).setTranslation(b.x + t.ox, t.y + t.h / 2, b.z + t.oz));
+      if (t.quad) add(upright(RAPIER, t.quad, t.y, t.y + t.h));
+      else add(RAPIER.ColliderDesc.cuboid(t.sx / 2, t.h / 2, t.sz / 2).setTranslation(b.x + t.ox, t.y + t.h / 2, b.z + t.oz));
     }
   }
   for (const s of chunk.structures) {

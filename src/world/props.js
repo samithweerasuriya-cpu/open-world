@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE } from '../config.js';
+import { CHUNK_SIZE, PROPS_NEAR } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { createViewCone } from '../core/view-cone.js';
 import { DECALS } from './atlases.js';
 import { GeoBuilder } from './geo-builder.js';
+import { STREET_LIFE } from './street-life.js';
 import { FADED_POLES } from './surfaces.js';
 
 const STEEL = 0x4d5255;
@@ -298,6 +299,7 @@ const PROP_TYPES = {
   newsGreen: { near: () => newsBox(0x43584a), split: 75, blob: 0.55 },
   bag: { near: bag, split: 75, blob: 0.55 },
   scrub: { near: () => scrub(9, false), far: () => scrub(3, true), split: 45, range: 230, material: 'foliage' },
+  ...STREET_LIFE,
 };
 for (let i = 0; i < CROWNS.length; i++) {
   PROP_TYPES[`tree${i}`] = {
@@ -342,11 +344,11 @@ export function createProps(scene, materials) {
     const leafy = type.material === 'foliage';
     const material = materials[type.material ?? 'plain'];
     const [nearCount, farCount] = CAPACITY[name] ?? [220, 520];
-    const options = { shadow: type.shadow, color: leafy };
+    const options = { shadow: type.shadow, color: leafy || Boolean(type.hues) };
     types[name] = {
       ...type,
       near: makeMesh(type.near().build({ uv: leafy }), material, nearCount, options),
-      far: type.far ? makeMesh(type.far().build({ uv: leafy }), material, farCount, { color: leafy }) : null,
+      far: type.far ? makeMesh(type.far().build({ uv: leafy }), material, farCount, { color: options.color }) : null,
     };
     types[name].near.receiveShadow = !leafy;
   }
@@ -365,8 +367,10 @@ export function createProps(scene, materials) {
   let dirty = true;
   let reach = 1;
   let limit = 540;
+  let life = 1; // share of street life drawn in the distance
 
   const moved = new Map(); // prop -> { matrix, list, index, mesh, slot } for props knocked over
+  let lampChanges = 0;
   const UNDRAWN = -1;
   const adopt = (list, i, record) => {
     record.list = list;
@@ -447,12 +451,15 @@ export function createProps(scene, materials) {
           name = `tree${pick % CROWNS.length}`;
         }
         matrix.compose(position.set(prop.x, prop.y, prop.z), rotation.setFromAxisAngle(UP, prop.yaw), scale.setScalar(prop.scale));
-        const list = (lists[name] ??= { matrices: [], colors: [], props: [], moved: null });
+        const list = (lists[name] ??= { matrices: [], colors: [], ranks: [], props: [], moved: null });
         list.props.push(prop);
         list.matrices.push(...matrix.elements);
         const record = moved.get(prop);
         if (record) adopt(list, list.props.length - 1, record);
-        color.set(hues[(pick >> 2) % hues.length]).multiplyScalar(1.45 + (pick % 5) * 0.1);
+        const own = PROP_TYPES[name].hues;
+        if (own) color.set(own[(pick >> 1) % own.length]).multiplyScalar(0.86 + (pick % 5) * 0.05);
+        else color.set(hues[(pick >> 2) % hues.length]).multiplyScalar(1.45 + (pick % 5) * 0.1);
+        list.ranks.push(((pick * 37) % 101) / 101);
         list.colors.push(color.r, color.g, color.b);
       }
       loaded.set(key, { x: (chunk.cx + 0.5) * CHUNK_SIZE, z: (chunk.cz + 0.5) * CHUNK_SIZE, distance: 0, lists });
@@ -464,6 +471,7 @@ export function createProps(scene, materials) {
       if (!record) {
         record = { matrix: new THREE.Matrix4(), list: null, index: 0, mesh: null, slot: UNDRAWN };
         moved.set(prop, record);
+        if (prop.type === 'lamp') lampChanges += 1;
         for (const { lists } of loaded.values()) {
           const at = lists[prop.type]?.props.indexOf(prop) ?? -1;
           if (at >= 0) adopt(lists[prop.type], at, record);
@@ -479,11 +487,17 @@ export function createProps(scene, materials) {
       instanceMatrix.addUpdateRange(record.slot * 16, 16);
       instanceMatrix.needsUpdate = true;
     },
+    isKnockedOver: (prop) => moved.has(prop),
+    /** Changes whenever a street lamp is knocked over or put back. */
+    get lampChanges() {
+      return lampChanges;
+    },
     /** Back to where the plan has it. */
     restore(prop) {
       const record = moved.get(prop);
       if (!record) return;
       moved.delete(prop);
+      if (prop.type === 'lamp') lampChanges += 1;
       dirty = true;
       if (!record.list) return;
       record.list.moved[record.index] = undefined;
@@ -495,11 +509,15 @@ export function createProps(scene, materials) {
       loaded.delete(key);
       dirty = true;
     },
-    /** @param {boolean} [farShadows] distant trees cast a shadow too */
-    setReach(factor, viewDistance, farShadows = false) {
+    /**
+     * @param {boolean} [farShadows] distant trees cast a shadow too
+     * @param {number} [share] of street life drawn beyond PROPS_NEAR
+     */
+    setReach(factor, viewDistance, farShadows = false, share = 1) {
       reach = factor;
+      life = share;
       limit = viewDistance;
-      for (const { far, shadow } of Object.values(types)) if (far) far.castShadow = farShadows && shadow === true;
+      for (const { far, shadow } of Object.values(types)) if (far) far.castShadow = farShadows && shadow === true; // stalls cast theirs close by, like trees
       dirty = true;
     },
     /** Sort instances into distance levels when chunks changed or the camera moved or turned. */
@@ -520,7 +538,8 @@ export function createProps(scene, materials) {
       }
       for (const name in types) {
         const { near, far, split, range, blob } = types[name];
-        const nearSq = (split * reach) ** 2;
+        const share = types[name].life ? life : 1;
+        const nearSq = (types[name].life ? Math.max(PROPS_NEAR, split * reach) : split * reach) ** 2;
         const farSq = far ? Math.min(range * reach, limit) ** 2 : 0;
         const blobSq = (55 * reach) ** 2;
         const farthest = Math.max(nearSq, farSq, blob ? blobSq : 0);
@@ -535,7 +554,7 @@ export function createProps(scene, materials) {
             const dx = m[o + 12] - x;
             const dz = m[o + 14] - z;
             const d = dx * dx + dz * dz;
-            if (d > farthest || !cone.sees(m[o + 12], m[o + 14], PROP_WIDTH, KEEP_AROUND)) continue;
+            if (d > farthest || (share < 1 && d > PROPS_NEAR ** 2 && list.ranks[i] > share) || !cone.sees(m[o + 12], m[o + 14], PROP_WIDTH, KEEP_AROUND)) continue;
             if (d < nearSq) put(near, list, i);
             else if (d < farSq) put(far, list, i);
             if (blob && d < blobSq && !list.moved?.[i] && blobs.count < BLOB_CAPACITY) {

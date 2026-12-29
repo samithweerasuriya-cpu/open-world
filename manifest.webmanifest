@@ -1,0 +1,11 @@
+{
+  "name": "Port Calder",
+  "short_name": "Port Calder",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#181b1f",
+  "theme_color": "#181b1f",
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

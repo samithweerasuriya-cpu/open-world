@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shared } from './shader-kit.js';
 
 const VENTS = 8;
 const PUFFS = 14;
@@ -15,7 +16,7 @@ export function createSteam(scene, vents) {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { height: { value: 720 } },
+    uniforms: { height: { value: 720 }, uNight: shared.uNight, uGrade: shared.uGrade },
     vertexShader: `
       attribute vec2 look;
       uniform float height;
@@ -28,9 +29,10 @@ export function createSteam(scene, vents) {
       }`,
     fragmentShader: `
       varying float opacity;
+      uniform float uNight;
       void main() {
         float soft = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
-        gl_FragColor = vec4(vec3(0.62, 0.64, 0.66), soft * opacity);
+        gl_FragColor = vec4(mix(vec3(0.62, 0.64, 0.66), vec3(0.2, 0.17, 0.14), uNight), soft * opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

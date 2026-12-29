@@ -5,12 +5,14 @@ import { shared, SHARED_GLSL } from './shader-kit.js';
 import { createStreetPicture } from './street-picture.js';
 import { applyToneCurve } from './tone-curve.js';
 
+const FLASH = 3.2;
+const SHOWN_IN_FOG = { near: 4, far: 125 }; // metres in the thickest fog
 const DEG = Math.PI / 180;
 
 /**
  * Sky dome, sun, ambient light, fog, sea and gulls. Everything follows one settings object,
  * so `set({ sunElevation: 12, cloudCover: 0.4 })` changes the light, the clouds, the haze
- * and every reflection together. v0.6 drives this for day and night.
+ * and every reflection together. `follow(sky)` does the same for a sky that changes all the time, see daylight.js.
  */
 export function createAtmosphere(scene, plan) {
   const settings = { ...ATMOSPHERE };
@@ -32,33 +34,64 @@ export function createAtmosphere(scene, plan) {
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
 
+  let flash = 0;
+  let following = false; // the sky changes all the time, and the picture for reflections after it
+  let view = 380; // metres until haze hides everything on a clear day
+  const haze = () => {
+    const { haze: share = 0 } = settings;
+    const { fog } = scene;
+    fog.near = view * 0.3 * (1 - share) + SHOWN_IN_FOG.near * share;
+    fog.far = view * 0.98 * (1 - share) + Math.min(view * 0.98, SHOWN_IN_FOG.far) * share;
+  };
+  const apply = () => {
+    const { sunAzimuth, sunElevation } = settings;
+    const flat = Math.cos(sunElevation * DEG);
+    shared.uSunDir.value.set(Math.sin(sunAzimuth * DEG) * flat, Math.sin(sunElevation * DEG), -Math.cos(sunAzimuth * DEG) * flat);
+    shared.uSunColor.value.set(settings.sunColor);
+    shared.uZenith.value.set(settings.zenith);
+    shared.uHorizon.value.set(settings.horizon);
+    shared.uCloudLight.value.set(settings.cloudLight);
+    shared.uCloudDark.value.set(settings.cloudDark);
+    shared.uCover.value = settings.cloudCover;
+    shared.uDaylight.value = settings.daylight;
+    shared.uNight.value = settings.night ?? 0;
+    shared.uWindows.value = settings.windows ?? 0.13;
+    shared.uMist.value = settings.haze ?? 0;
+    haze();
+    shared.uGrade.value.set(settings.exposure, settings.saturation, settings.shadows);
+    applyToneCurve(scene.fog.color.set(settings.horizon));
+    scene.background.copy(scene.fog.color);
+    ambient.color.set(settings.ambientSky);
+    ambient.groundColor.set(settings.ambientGround);
+    ambient.intensity = settings.ambientIntensity + flash * FLASH;
+    light.color.set(settings.sunColor);
+    light.intensity = settings.sunIntensity;
+  };
+
   const api = {
     settings,
+    /** Lightning: a moment of light from everywhere, 0 to 1. */
+    setFlash(share) {
+      if (share === 0 && flash === 0) return;
+      flash = share;
+      ambient.intensity = settings.ambientIntensity + share * FLASH;
+      shared.uFlash.value = share;
+    },
+    /** A sky from daylight.js. Reflections catch up over the next frames. */
+    follow(sky) {
+      Object.assign(settings, sky);
+      apply();
+      following = true;
+    },
     set(changes) {
       Object.assign(settings, changes);
-      const { sunAzimuth, sunElevation } = settings;
-      const flat = Math.cos(sunElevation * DEG);
-      shared.uSunDir.value.set(Math.sin(sunAzimuth * DEG) * flat, Math.sin(sunElevation * DEG), -Math.cos(sunAzimuth * DEG) * flat);
-      shared.uSunColor.value.set(settings.sunColor);
-      shared.uZenith.value.set(settings.zenith);
-      shared.uHorizon.value.set(settings.horizon);
-      shared.uCloudLight.value.set(settings.cloudLight);
-      shared.uCloudDark.value.set(settings.cloudDark);
-      shared.uCover.value = settings.cloudCover;
-      shared.uDaylight.value = settings.daylight;
-      shared.uGrade.value.set(settings.exposure, settings.saturation, settings.shadows);
+      apply();
       street.update(shared);
-      applyToneCurve(scene.fog.color.set(settings.horizon));
-      scene.background.copy(scene.fog.color);
-      ambient.color.set(settings.ambientSky);
-      ambient.groundColor.set(settings.ambientGround);
-      ambient.intensity = settings.ambientIntensity;
-      light.color.set(settings.sunColor);
-      light.intensity = settings.sunIntensity;
+      following = false;
     },
     setQuality({ viewDistance, shadow: area }) {
-      scene.fog.near = viewDistance * 0.3;
-      scene.fog.far = viewDistance * 0.98;
+      view = viewDistance;
+      haze();
       light.castShadow = area !== null;
       if (!area) return;
       const { size, reach } = area;
@@ -72,7 +105,7 @@ export function createAtmosphere(scene, plan) {
       Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near, far });
       shadow.camera.updateProjectionMatrix();
       shadow.bias = -SHADOWS.bias / (far - near); // counted in the map's depth
-      shadow.radius = SHADOWS.soft / texel; // counted in map pixels
+      shadow.radius = Math.min(SHADOWS.soft / texel, SHADOWS.spread); // counted in map pixels
       shadow.mapSize.set(size, size);
       shadow.map?.dispose();
       shadow.map = null;
@@ -80,6 +113,7 @@ export function createAtmosphere(scene, plan) {
     /** @param {THREE.Vector3} focus the player or their car @param {THREE.Camera} camera */
     update(dt, focus, camera) {
       shared.uTime.value += dt;
+      if (following) street.follow(shared);
       dome.position.copy(camera.position);
       gulls.visible = camera.position.x < 40;
       // Mostly in front of the camera: shadows behind it are never seen.
@@ -115,6 +149,7 @@ function createDome(scene) {
       }`,
     fragmentShader: `
       varying vec3 vDir;
+      uniform float uFlash;
       ${SHARED_GLSL}
       float layer(vec2 p) {
         vec2 wind = vec2(uTime * 0.0032, uTime * 0.0011);
@@ -149,16 +184,34 @@ function createDome(scene) {
         vec3 body = mix(uCloudLight, uCloudDark, clamp(thick * 0.95 - lit + 0.5, 0.0, 1.0));
         body += uSunColor * pow(sun, 7.0) * 0.2 * (1.0 - thick * 0.6);
         col = mix(col, body, cloud * 0.94);
+        #define OPEN (1.0 - cloud * (0.55 + 0.45 * thick))
+        if (uNight > 0.0) {
+          // Stars: one in some of the cells of a grid around the camera.
+          vec3 grid = d * 130.0;
+          vec3 cell = floor(grid);
+          float id = hash1(cell.xz + cell.y * 37.0);
+          float star = step(0.985, id) * smoothstep(0.42, 0.05, length(grid - cell - 0.5)) * (0.35 + 0.65 * fract(id * 911.0));
+          float moon = smoothstep(0.99968, 0.99978, sun) * (0.75 + 0.4 * texture2D(uNoise, d.xz * 9.0 + d.y * 5.0).g);
+          col += (vec3(0.5, 0.55, 0.65) * star * smoothstep(0.08, 0.4, d.y) + vec3(0.95, 0.92, 0.82) * moon) * OPEN * max(0.0, uNight * 1.6 - 0.6);
+        }
         col += uSunColor * (pow(sun, 5.0) * 0.1 + pow(sun, 90.0) * 0.55 * (1.0 - thick * 0.75)) * uDaylight;
         col = mix(uHorizon, col, smoothstep(0.015, 0.3, d.y));
+        col = mix(col, uHorizon, uMist * (1.0 - 0.35 * d.y));
         // Far shore to the west and south-west, thinning toward the hills in the east.
         float turn = atan(d.x, -d.z) / 6.2831853 + 0.5;
         float shore = smoothstep(0.32, 0.1, abs(turn - 0.25));
         float back = roofs(turn, 420.0, 3.0) * 1.25 * shore;
         float front = roofs(turn, 260.0, 11.0) * 0.8 * shore;
+        float seen = 1.0 - min(1.0, uMist * 1.6);
         vec3 slate = uHorizon * vec3(0.62, 0.67, 0.72);
-        col = mix(col, mix(uHorizon, slate, 0.3), step(0.0, d.y) * smoothstep(back, back - 0.0012, d.y) * shore);
-        col = mix(col, mix(uHorizon, slate, 0.55), step(0.0, d.y) * smoothstep(front, front - 0.0012, d.y) * shore);
+        col = mix(col, mix(uHorizon, slate, 0.3), step(0.0, d.y) * smoothstep(back, back - 0.0012, d.y) * shore * seen);
+        col = mix(col, mix(uHorizon, slate, 0.55), step(0.0, d.y) * smoothstep(front, front - 0.0012, d.y) * shore * seen);
+        if (uNight > 0.0 && d.y > 0.0) {
+          vec2 room = vec2(turn * 2600.0, d.y * 900.0);
+          float home = step(0.86, hash1(floor(room))) * step(max(abs(fract(room.x) - 0.5), abs(fract(room.y) - 0.5)), 0.32);
+          col += vec3(0.5, 0.36, 0.18) * home * step(d.y, front - 0.002) * shore * uNight * seen;
+        }
+        col += vec3(0.32, 0.36, 0.46) * uFlash * (0.4 + 0.6 * cloud);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -225,7 +278,7 @@ function createSea(scene, plan) {
         float roller = smoothstep(0.05, 0.0, abs(depth - 0.2 - 0.09 * sin(uTime * 0.5 + slowNoise * 9.0)));
         float foam = smoothstep(0.38, 0.62, lace + edge * 0.45 - 0.12) * max(edge, roller * 0.7);
         foam += 0.35 * smoothstep(0.67, 0.78, lace) * smoothstep(0.62, 0.75, texture2D(uNoise, p * 0.02 + uTime * 0.003).b) * calm;
-        col = mix(col, vec3(0.62, 0.64, 0.63) * uDaylight, clamp(foam, 0.0, 1.0));
+        col = mix(col, vec3(0.62, 0.64, 0.63) * uDaylight * (1.0 - 0.8 * uNight), clamp(foam, 0.0, 1.0));
         float alpha = clamp(smoothstep(0.0, 0.9, depth) * 0.75 + fresnel * 0.5 + foam + 0.12, 0.0, 0.98);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>

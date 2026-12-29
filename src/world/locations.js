@@ -1,6 +1,7 @@
 import { createRng } from '../core/rng.js';
 import { PLACE_NAMES, SHOP_NAMES } from '../names.js';
-import { OPEN_SHOPS, shopSigns } from './shop-fronts.js';
+import { centreOf } from './polygon.js';
+import { OPEN_SHOPS, shopSigns, wallPlane } from './shop-fronts.js';
 
 /** Shop types on the map: which signs qualify, and the shop front that suits them best. */
 const SHOP_TYPES = [
@@ -30,14 +31,16 @@ export function planLocations(plan, course) {
   const pier = piers.find((p) => p.cargo);
   const tower = buildings.find((b) => b.mast === 24);
   const works = buildings.find((b) => b.x > cityRect.x1);
-  const park = blocks.find((b) => b.park);
+  const placeFor = (use) => blocks.find((b) => b.place?.use === use)?.place.points;
   const middle = (r) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
   add('race', course.start);
   add('docks', { x: pier.x1 - 4, z: (pier.z0 + pier.z1) / 2 });
   add('boardwalk', middle(boardwalk));
-  add('tower', tower && { x: tower.x, z: tower.z + tower.tiers[0].sz / 2 + 2 });
+  const door = tower && wallPlane(tower, tower.tiers[0], tower.face ?? 1).at(0, 0, 2);
+  add('tower', door && { x: door[0], z: door[2] });
   add('factory', works && { x: works.x - works.tiers[0].sx / 2 - 3, z: works.z });
-  add('park', park && middle(park));
+  add('clock', plan.clockTower);
+  for (const use of ['park', 'square', 'carPark']) add(use, centreOf(placeFor(use)));
 
   for (const [type, names, unit] of SHOP_TYPES) {
     let best = null;

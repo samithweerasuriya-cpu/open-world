@@ -1,6 +1,17 @@
 import { findPath, LANE_WIDTH, nearestLanePoint } from '../roads/lane-graph.js';
+import { lengthsOf, offsetLine, pointAlong, tightestRadius } from '../roads/polyline.js';
 import { CAMERA } from '../config.js';
 import { createFrameLog } from './frame-log.js';
+
+/** The same line with a point every few metres: aiming at a far one would cut the corner before it. */
+function closeSet(points, apart = 4) {
+  return points.flatMap((p, i) => {
+    if (!i) return [p];
+    const q = points[i - 1];
+    const steps = Math.max(1, Math.ceil(Math.hypot(p.x - q.x, p.z - q.z) / apart));
+    return Array.from({ length: steps }, (_, k) => ({ ...p, x: q.x + ((p.x - q.x) * (k + 1)) / steps, z: q.z + ((p.z - q.z) * (k + 1)) / steps }));
+  });
+}
 
 /**
  * Drives a car around the lane graph with the normal controls.
@@ -9,6 +20,7 @@ import { createFrameLog } from './frame-log.js';
  * @returns {{ stats: { metres: number, recoveries: number }, step: () => void, stop: () => void }}
  */
 export function createAutopilot(ctx, vehicleId, area = null, course = null) {
+  const line = course && closeSet(course);
   const { graph } = ctx.plan.network;
   const transform = ctx.entities.get(vehicleId, 'transform');
   const vehicle = ctx.entities.get(vehicleId, 'vehicle');
@@ -21,7 +33,7 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
 
   const plan = () => {
     if (course) {
-      points = course;
+      points = line;
       return;
     }
     const { x, z } = transform.current.position;
@@ -29,7 +41,7 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
     leg += 1;
     const goal = goals[(start.to + leg * 251) % goals.length].id;
     const path = findPath(graph, start.to, goal) ?? [];
-    points = [start.points[1]];
+    points = [start.points[start.points.length - 1]];
     for (const id of path) points.push(...graph.edges[id].points.slice(1).map((p) => ({ ...p, speed: graph.edges[id].speed })));
     index = 0;
   };
@@ -38,6 +50,10 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
 
   return {
     stats,
+    /** Begin the course again, after the car was put back. */
+    restart() {
+      index = 0;
+    },
     step() {
       const { position, rotation } = transform.current;
       stats.metres += Math.abs(vehicle.speed) / 60;
@@ -47,6 +63,10 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
         stats.recoveries += 1;
         ctx.vehicles.returnToRoad(vehicleId);
         plan();
+        // On a course the car may now stand before a corner it had already aimed past.
+        const { x, z } = transform.current.position;
+        const away = (p) => Math.hypot(p.x - x, p.z - z);
+        if (course) for (let i = index - 1; i >= Math.max(0, index - 12); i--) if (away(points[i]) < away(points[index])) index = i;
       }
       const reach = 5 + Math.abs(vehicle.speed) * 0.35;
       while (index < points.length && Math.hypot(points[index].x - position.x, points[index].z - position.z) < reach) index += 1;
@@ -82,13 +102,27 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
 /** Where the city is densest; the route the performance budget is measured on. */
 export const DOWNTOWN_ROUTE = { x: -110, z: 20, radius: 170 };
 
-/** The longest straight avenue, driven flat out from its south end to its north end. */
+/** The straightest avenue from the south end of the city to the north end, driven flat out. */
 function planFastRoute(plan) {
-  const { cityRect, roads } = plan.network;
-  const avenues = roads.filter((r) => r.axis === 'z' && r.kind === 'avenue' && r.pos > cityRect.x0 + 30);
-  const avenue = avenues.reduce((a, b) => (Math.abs(b.pos) < Math.abs(a.pos) ? b : a));
-  const x = avenue.pos + LANE_WIDTH / 2;
-  return { x, from: cityRect.z1 - 20, to: cityRect.z0 + 20, course: [{ x, z: cityRect.z0 - 200, speed: Infinity }] };
+  const { cityRect, roads, segments } = plan.network;
+  let best = null;
+  for (const road of roads) {
+    if (road.axis !== 'z' || road.kind !== 'avenue') continue;
+    const parts = segments.filter((s) => s.roadId === road.id).sort((a, b) => a.points[0].z - b.points[0].z);
+    const line = parts.flatMap(({ points }, i) => (i ? points.slice(1) : points));
+    if (line[0].x < cityRect.x0 + 60 || line[0].x > cityRect.x1 - 40) continue;
+    const radius = tightestRadius(line);
+    if (!best || radius > best.radius) best = { line, radius };
+  }
+  const points = offsetLine([...best.line].reverse(), LANE_WIDTH / 2);
+  const path = { points, lengths: lengthsOf(points) };
+  const length = path.lengths[path.lengths.length - 1];
+  const start = pointAlong(path, 20);
+  const steps = Math.floor((length - 40) / 12);
+  const course = Array.from({ length: steps }, (_, i) => ({ ...pointAlong(path, 32 + i * 12), speed: Infinity }));
+  const end = pointAlong(path, length - 20);
+  course.push({ x: end.x + end.dirX * 200, z: end.z + end.dirZ * 200, speed: Infinity });
+  return { x: start.x, z: start.z, yaw: Math.atan2(-start.dirX, -start.dirZ), to: end.z, course };
 }
 const FAST_BRAKING = 25; // metres before the end where the car goes back to the start
 const SETTLE = 1.5; // seconds after going back that are not measured
@@ -128,7 +162,7 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
   const power = () => (battery ? (battery.charging ? 'plugged in' : 'battery') : 'unknown');
 
   const begin = () => {
-    const { x, z } = route ? { x: route.x, z: route.from } : DOWNTOWN_ROUTE;
+    const { x, z } = route ? { x: route.x, z: route.z } : DOWNTOWN_ROUTE;
     if (ctx.qualityName !== queue[0]) ctx.setQuality(queue[0]);
     if (run === null) {
       const coupe = [...ctx.entities.all('vehicle')].find(([, vehicle]) => vehicle.type === 'coupe' && vehicle.car)?.[0];
@@ -138,7 +172,7 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
     }
     ctx.world.preload(x, z);
     const id = ctx.player.state.vehicleId;
-    ctx.vehicles.placeCar(id, x, 1, z, 0);
+    ctx.vehicles.placeCar(id, x, 1, z, route ? route.yaw : 0);
     run = { autopilot: route ? createAutopilot(ctx, id, null, route.course) : createAutopilot(ctx, id, DOWNTOWN_ROUTE), time: 0, turned: 0, turnLeft: 0, topSpeed: 0, settle: 0, power: power(), frames: [], cpu: [], gpu: [], physics: [], audio: [], calls: 0, triangles: 0, interruptions };
     log.clear(true);
     load?.start();
@@ -165,8 +199,9 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
 
   /** Back to the south end. The long frame this causes is left out of the figures. */
   const restartRoute = () => {
-    ctx.world.preload(route.x, route.from);
-    ctx.vehicles.placeCar(ctx.player.state.vehicleId, route.x, 1, route.from, 0);
+    ctx.world.preload(route.x, route.z);
+    ctx.vehicles.placeCar(ctx.player.state.vehicleId, route.x, 1, route.z, route.yaw);
+    run.autopilot.restart();
     run.settle = SETTLE;
   };
 

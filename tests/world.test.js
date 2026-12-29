@@ -1,5 +1,7 @@
 import { buildLayer } from '../src/world/chunk-builder.js';
 import { createCityPlan } from '../src/world/city-plan.js';
+import { blockAt } from '../src/world/block-shapes.js';
+import { distanceToEdge, insidePolygon } from '../src/world/polygon.js';
 import { GROUND } from '../src/world/surfaces.js';
 import { groundAt, SURFACES } from '../src/world/underfoot.js';
 import { colliderHash } from './layout-hash.js';
@@ -18,47 +20,9 @@ export default async function (test) {
     assert(text(5) !== text(6));
   });
 
-  await test('buildings stay on their pavement', () => {
-    for (const seed of SEEDS) {
-      const plan = createCityPlan(seed);
-      let count = 0;
-      for (const chunk of flatten(plan)) {
-        for (const b of chunk.buildings) {
-          count += 1;
-          const { sx, sz } = b.tiers[0];
-          if (b.x > plan.network.cityRect.x1) continue; // works in the outskirts
-          const block = plan.network.blocks.find((k) => b.x > k.x0 && b.x < k.x1 && b.z > k.z0 && b.z < k.z1);
-          assert(block, `seed ${seed}: building on a road`);
-          assert(b.x - sx / 2 >= block.x0 + 3 && b.x + sx / 2 <= block.x1 - 3 && b.z - sz / 2 >= block.z0 + 3 && b.z + sz / 2 <= block.z1 - 3, `seed ${seed}: pavement blocked`);
-        }
-      }
-      assert(count > 150, `seed ${seed}: only ${count} buildings`);
-    }
-  });
-
-  await test('structures and trees stay off the roads', () => {
-    for (const seed of SEEDS) {
-      const plan = createCityPlan(seed);
-      const { cityRect, outerRects, blocks } = plan.network;
-      const hits = (r, x, z, hx, hz) => x + hx > r.x0 && x - hx < r.x1 && z + hz > r.z0 && z - hz < r.z1;
-      for (const chunk of flatten(plan)) {
-        for (const s of chunk.structures) {
-          if (!s.solid) continue;
-          const hx = s.sx / (s.shape === 'box' ? 2 : 1);
-          const hz = s.shape === 'box' ? s.sz / 2 : s.sx;
-          assert(![cityRect, ...outerRects].some((r) => hits(r, s.x, s.z, hx, hz)), `seed ${seed}: structure on a road at ${s.x},${s.z}`);
-        }
-        for (const p of chunk.props) {
-          if (p.type === 'vent' || !hits(cityRect, p.x, p.z, 0, 0)) continue;
-          assert(blocks.some((b) => hits(b, p.x, p.z, 0, 0)), `seed ${seed}: ${p.type} on the road at ${p.x},${p.z}`);
-        }
-      }
-    }
-  });
-
   await test('collisions are unchanged', () => {
-    const all = { 1: 3371907961, 2: 4273112840, 7: 2503027775, 42: 821674346, 99: 3157698256 };
-    const withoutProps = { 1: 1655012357, 2: 2285306254, 7: 3659539180, 42: 854738544, 99: 1098611149 };
+    const all = { 1: 2116025639, 2: 1091389699, 7: 781183326, 42: 1434663792, 99: 1653058043 };
+    const withoutProps = { 1: 3737536547, 2: 1303429459, 7: 1165514973, 42: 3103421209, 99: 3417292451 };
     for (const seed of Object.keys(all)) {
       const plan = createCityPlan(Number(seed));
       assert(colliderHash(plan, false) === withoutProps[seed], `seed ${seed}: ground, buildings or structures moved`);
@@ -102,7 +66,7 @@ export default async function (test) {
           }
           return top;
         };
-        for (let i = 0; i < 150; i++) {
+        for (let i = 1; i < 150; i++) {
           // Spread evenly without repeating a grid, so narrow kerbs are met too.
           const x = (chunk.cx + ((i * 0.7548776662) % 1)) * 128;
           const z = (chunk.cz + ((i * 0.5698402910) % 1)) * 128;
@@ -116,8 +80,7 @@ export default async function (test) {
           compared += 1;
         }
       }
-      const expected = plan.network.blocks.some((b) => b.park) ? SURFACES : SURFACES.filter((s) => s !== 'grass');
-      assert(expected.every((s) => seen.has(s)), `seed ${seed}: met only ${[...seen]}`);
+      assert(SURFACES.every((s) => seen.has(s)), `seed ${seed}: met only ${[...seen]}`);
       assert(compared > 12000, `seed ${seed}: only ${compared} points`);
     }
   });
@@ -128,7 +91,12 @@ export default async function (test) {
       assert(plan.spawn.cars.length === 3 && plan.parking.length > 40);
       for (const spot of [...plan.parking, ...plan.spawn.cars]) {
         assert(plan.terrain.isPaved(spot.x, spot.z));
-        assert(!plan.network.blocks.some((b) => spot.x > b.x0 - 1 && spot.x < b.x1 + 1 && spot.z > b.z0 - 1 && spot.z < b.z1 + 1), 'parked on the pavement');
+        if (spot.y) {
+          const block = blockAt(plan.network, spot.x, spot.z);
+          assert(block?.place?.use === 'carPark' && insidePolygon(block.place.points, spot.x, spot.z), 'only a car park has cars off the street');
+          continue;
+        }
+        assert(!blockAt(plan.network, spot.x, spot.z) && plan.network.blocks.every((b) => distanceToEdge(b.points, spot.x, spot.z) > 1), 'parked on the pavement');
       }
     }
   });

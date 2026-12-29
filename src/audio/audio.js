@@ -1,3 +1,4 @@
+import { WEATHER } from '../config.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 import { groundAt } from '../world/underfoot.js';
 import { createAround } from './around.js';
@@ -12,6 +13,7 @@ import { startMakingSounds } from './make-sounds.js';
 import { createMixer } from './mixer.js';
 import { createPlaces } from './places.js';
 import { SOUNDS } from './sounds.js';
+import { createTowerBell } from './tower-bell.js';
 import { AUDIO } from './spec.js';
 
 /**
@@ -39,6 +41,8 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let places = null;
   let singles = null;
   const around = noPlace();
+  let thunder = 0; // how strong the next one is, and in how many seconds
+  let thunderIn = 0;
   let failed = false;
   let since = 0;
 
@@ -80,6 +84,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   const footsteps = createFootsteps(ctx, play);
   const impacts = createImpacts(ctx, play);
   const doors = createDoors(ctx, play);
+  const bell = createTowerBell(ctx.plan?.clockTower, play);
   const driven = { type: '', speed: 0, throttle: 0, grounded: 0, pace: 0, slip: 0, locked: false, surface: 'asphalt' };
   /** The car the player sits in, or null. */
   const drivenCar = () => {
@@ -140,6 +145,12 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
       return mixer ? context.state : 'none';
     },
     play,
+    /** Lightning struck. @param {number} near 0 to 1: near ones are loud and soon heard */
+    lightning(near) {
+      const { delay: [soon, late], strength: [loud, soft] } = WEATHER.lightning.thunder;
+      thunder = soft + (loud - soft) * near;
+      thunderIn = late + (soon - late) * near;
+    },
     /** Once per frame of play, after the camera has moved. */
     update(dt) {
       if (!mixer) return;
@@ -160,7 +171,11 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
       mixer.listen(e[12], e[13], e[14], e[0], e[1], e[2]);
       mixer.update();
       if (context.state !== 'running') return;
-      beds.update(passed, places.at(e[12], e[14], around));
+      places.at(e[12], e[14], around);
+      around.rain = ctx.weather?.now.rain ?? 0;
+      beds.update(passed, around);
+      if (thunderIn > 0 && (thunderIn -= passed) <= 0) play('thunder', thunder);
+      if (ctx.clock) bell.update(passed, ctx.clock.minutes);
       singles.update(passed, e[12], e[13], e[14], around);
     },
     dispose() {

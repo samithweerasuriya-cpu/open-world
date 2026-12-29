@@ -1,9 +1,14 @@
 import { RACE } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { findPath } from '../roads/lane-graph.js';
+import { closestOn, pointAlong } from '../roads/polyline.js';
 import { planSpawn } from '../world/plan-streets.js';
 
-const middle = ({ points: [p, q] }) => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 });
+const middle = (lane) => {
+  const { x, z } = pointAlong(lane, lane.length / 2);
+  return { x, z };
+};
+const half = (lane, after) => lane.points.filter((_, i) => (after ? lane.lengths[i] > lane.length / 2 : lane.lengths[i] < lane.length / 2 && i > 0));
 const closest = (lanes, x, z) => {
   let best = null;
   for (const lane of lanes) {
@@ -21,7 +26,7 @@ const closest = (lanes, x, z) => {
  *   The last checkpoint is the finish, on the start line. `at` is an index into `points`.
  */
 export function planCourse({ seed, network }) {
-  const { graph, roads, cityRect } = network;
+  const { graph, roads, segments, cityRect } = network;
   const rng = createRng(seed, 'race');
   const spawn = planSpawn(network).player;
   const lanes = graph.edges.filter((e) => e.kind === 'lane' && e.length > 40 && middle(e).x < cityRect.x1);
@@ -29,21 +34,33 @@ export function planCourse({ seed, network }) {
   const line = middle(startLane);
   const centre = { x: (cityRect.x0 + cityRect.x1) / 2, z: (cityRect.z0 + cityRect.z1) / 2 };
   const turn = Math.atan2(line.z - centre.z, line.x - centre.x);
-  const way = rng.pick([-1, 1]);
-  const edges = [startLane];
-  let node = startLane.to;
-  const visit = (lane) => {
-    for (const id of findPath(graph, node, lane.from) ?? []) edges.push(graph.edges[id]);
-    edges.push(lane);
-    node = lane.to;
-  };
-  for (let i = 1; i <= RACE.corners; i++) {
-    const angle = turn + way * ((i / (RACE.corners + 1)) * Math.PI * 2 + rng.range(-0.15, 0.15));
-    const reach = rng.range(0.6, 0.85);
-    const lane = closest(lanes, centre.x + Math.cos(angle) * reach * (cityRect.x1 - centre.x), centre.z + Math.sin(angle) * reach * (cityRect.z1 - centre.z));
-    if (!edges.includes(lane)) visit(lane);
+  // Streets that end or do not line up can force a long way round, so a few loops are drawn and the best is kept.
+  let edges = null;
+  let least = Infinity;
+  for (let k = 0; k < RACE.drafts; k++) {
+    const way = rng.pick([-1, 1]);
+    const loop = [startLane];
+    let node = startLane.to;
+    const visit = (lane) => {
+      for (const id of findPath(graph, node, lane.from) ?? []) loop.push(graph.edges[id]);
+      loop.push(lane);
+      node = lane.to;
+    };
+    for (let i = 1; i <= RACE.corners; i++) {
+      const angle = turn + way * ((i / (RACE.corners + 1)) * Math.PI * 2 + rng.range(-0.15, 0.15));
+      const reach = rng.range(0.6, 0.85);
+      const lane = closest(lanes, centre.x + Math.cos(angle) * reach * (cityRect.x1 - centre.x), centre.z + Math.sin(angle) * reach * (cityRect.z1 - centre.z));
+      if (!loop.includes(lane)) visit(lane);
+    }
+    visit(startLane);
+    // Driving a street twice, in either direction, is what makes a loop dull.
+    const used = loop.slice(1).filter((e) => e.kind === 'lane').map((e) => e.segment);
+    const again = used.length - new Set(used).size;
+    const around = loop.filter((e) => e.turn === 'around').length;
+    const length = loop.slice(1).reduce((sum, e) => sum + e.length, 0);
+    const score = Math.max(0, RACE.length[0] - length, length - RACE.length[1]) + again * 250 + around * 2000;
+    if (score < least) [edges, least] = [loop, score];
   }
-  visit(startLane);
 
   const points = [line];
   const checkpoints = [];
@@ -58,26 +75,28 @@ export function planCourse({ seed, network }) {
     since += step;
   };
   const mark = (edge, spot) => {
-    const road = roads[edge.roadId]; // on the centre line, so either side of the road counts
-    const onAxis = road.axis === 'x' ? { x: spot.x, z: road.pos } : { x: road.pos, z: spot.z };
-    checkpoints.push({ ...onAxis, radius: road.half + 1.5, at: points.length - 1 });
+    const segment = segments[edge.segment]; // on the centre line, so either side of the road counts
+    const { x, z } = closestOn(segment, spot.x, spot.z);
+    checkpoints.push({ x, z, radius: segment.half + 1.5, at: points.length - 1 });
     since = 0;
     turned = false;
   };
-  go(startLane.points[1]);
+  half(startLane, true).forEach(go);
   for (const edge of edges.slice(1, -1)) {
     if (edge.kind === 'turn' && edge.turn !== 'straight') turned = true;
     if (edge.kind === 'lane' && (since > RACE.maxGap || (turned && since > RACE.minGap))) {
+      half(edge, false).forEach(go);
       go(middle(edge));
       mark(edge, middle(edge));
-    }
-    edge.points.slice(1).forEach(go);
+      half(edge, true).forEach(go);
+    } else edge.points.slice(1).forEach(go);
   }
+  half(startLane, false).forEach(go);
   go(line);
   mark(startLane, line);
-  const [p, q] = startLane.points;
+  const { dirX, dirZ } = pointAlong(startLane, startLane.length / 2);
   return {
-    start: { x: line.x, z: line.z, dirX: (q.x - p.x) / startLane.length, dirZ: (q.z - p.z) / startLane.length },
+    start: { x: line.x, z: line.z, dirX, dirZ },
     length, checkpoints, points,
   };
 }

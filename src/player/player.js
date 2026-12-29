@@ -140,12 +140,13 @@ export function createPlayerSystem(ctx) {
       const side = input.axis('left', 'right');
       wish.set(side, 0, -ahead);
       const moving = wish.lengthSq() > 0;
+      const share = Math.min(1, wish.length()); // a stick can be pushed halfway
       const sprinting = moving && input.isHeld('sprint');
       const sprintSpeed = stamina.update(sprinting, dt);
       if (moving) {
         wish.normalize().applyAxisAngle(UP, yaw);
         player.yaw = Math.atan2(-wish.x, -wish.z);
-        wish.multiplyScalar(sprinting ? sprintSpeed : PLAYER.walkSpeed);
+        wish.multiplyScalar(sprinting ? sprintSpeed : PLAYER.walkSpeed * share);
       }
       const { position } = transform.current;
       if (walker.step(player, position, wish, input.wasPressed('jump'), dt)) stamina.use(STAMINA.jump);

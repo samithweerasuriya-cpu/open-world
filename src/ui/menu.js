@@ -1,0 +1,157 @@
+import { challengeLink } from '../activities/challenge.js';
+import { formatTime } from '../activities/race.js';
+import { CAR_NAMES } from '../names.js';
+import { createSettingsMenu } from './settings-menu.js';
+
+const element = (id) => document.getElementById(id);
+const STOPS = 'button, input:not([type="file"]), a[href]';
+
+/**
+ * Moves the focus inside one page of the menu. Things in a `data-row` count as one step up or down,
+ * and left and right move between them. For the arrow keys, and later for a gamepad.
+ * @param {HTMLElement} page
+ * @param {number} x -1 left, 1 right
+ * @param {number} y -1 up, 1 down
+ */
+export function moveFocus(page, x, y) {
+  const stops = [...page.querySelectorAll(STOPS)].filter((stop) => !stop.disabled && stop.getClientRects().length > 0);
+  if (stops.length === 0) return undefined;
+  const rowOf = (stop) => stop.closest('[data-row]') ?? stop;
+  const inRow = (row) => stops.filter((stop) => rowOf(stop) === row);
+  const now = stops.includes(document.activeElement) ? document.activeElement : null;
+  if (!now) return stops[0].focus();
+  if (x) {
+    const row = inRow(rowOf(now));
+    row[(row.indexOf(now) + x + row.length) % row.length].focus();
+    return;
+  }
+  const rows = [...new Set(stops.map(rowOf))];
+  const next = inRow(rows[(rows.indexOf(rowOf(now)) + y + rows.length) % rows.length]);
+  (next.find((stop) => stop.matches('[aria-pressed="true"], [aria-selected="true"]')) ?? next[0]).focus();
+}
+
+/**
+ * The start menu and the pause menu, and the pages both lead to. `ctx.pause`, `ctx.resume`, `ctx.openMap`
+ * and `ctx.closeMap` decide whether any of it is on screen; this only decides what it shows.
+ */
+export function createMenu(ctx) {
+  const overlay = element('overlay');
+  const pages = new Map([...element('menu').querySelectorAll('[data-page]')].map((page) => [page.dataset.page, page]));
+  const settings = createSettingsMenu(ctx);
+  const trail = []; // pages to go back through, each with what had the focus
+  let page = 'root';
+  let played = false;
+
+  const showPage = (name, focus) => {
+    page = name;
+    for (const [key, shown] of pages) shown.hidden = key !== name;
+    settings.closeQuestion();
+    (focus ?? [...pages.get(name).querySelectorAll(STOPS)].find((stop) => !stop.hidden))?.focus({ preventScroll: true });
+    pages.get(name).scrollTop = 0;
+  };
+  const showScreen = (screen) => {
+    const main = screen === 'main';
+    menu.screen = screen;
+    overlay.dataset.screen = document.body.dataset.screen = screen;
+    element('overlay-status').textContent = main ? '' : 'Paused';
+    element('resume').textContent = main ? (played ? 'Continue' : 'Play') : 'Resume';
+    for (const id of ['open-saved', 'open-credits', 'version']) element(id).hidden = !main;
+    element('main-menu').hidden = element('open-photo').hidden = main;
+    element('menu').hidden = false;
+    trail.length = 0;
+    menu.refresh();
+    showPage('root');
+  };
+
+  element('resume').addEventListener('click', () => ctx.play());
+  element('open-map').addEventListener('click', () => ctx.openMap());
+  element('open-photo').addEventListener('click', () => ctx.openPhoto());
+  element('race-restart').addEventListener('click', () => {
+    ctx.race.begin();
+    ctx.play();
+  });
+  element('challenge-start').addEventListener('click', () => {
+    ctx.race.accept();
+    ctx.play();
+  });
+  element('challenge-copy').addEventListener('click', async () => {
+    const { car } = ctx.race.result;
+    const link = challengeLink({ seed: ctx.plan.seed, car, time: ctx.race.records.best(car) ?? ctx.race.result.time });
+    try {
+      await navigator.clipboard.writeText(link);
+      element('challenge-copy').textContent = 'Link copied';
+    } catch {
+      // Not allowed: show it, so that it can be copied by hand.
+      const field = element('challenge-link');
+      field.hidden = false;
+      field.value = link;
+      field.focus();
+      field.select();
+    }
+  });
+  element('race-quit').addEventListener('click', () => {
+    ctx.race.quit();
+    menu.refresh();
+    element('resume').focus();
+  });
+  element('main-menu').addEventListener('click', () => ctx.toStart());
+  for (const link of element('menu').querySelectorAll('[data-open]')) {
+    link.addEventListener('click', () => {
+      trail.push({ page, focus: link });
+      showPage(link.dataset.open);
+    });
+  }
+  for (const button of element('menu').querySelectorAll('.back')) button.addEventListener('click', () => menu.back());
+  overlay.addEventListener('keydown', (event) => {
+    const x = Number(event.code === 'ArrowRight') - Number(event.code === 'ArrowLeft');
+    const y = Number(event.code === 'ArrowDown') - Number(event.code === 'ArrowUp');
+    if ((!x && !y) || element('menu').hidden) return;
+    if (x && event.target.type === 'range') return; // the slider moves
+    event.preventDefault();
+    moveFocus(pages.get(page), x, y);
+  });
+
+  const menu = {
+    /** 'loading' until the city is ready, then 'main' or 'pause': the last one shown. */
+    screen: 'loading',
+    /** The page on screen. */
+    get element() {
+      return pages.get(page);
+    },
+    get page() {
+      return page;
+    },
+    closeQuestion: settings.closeQuestion,
+    /** One step back. @returns {boolean} false on the first page */
+    back() {
+      const last = trail.pop();
+      if (!last) return false;
+      showPage(last.page, last.focus);
+      return true;
+    },
+    /** After the map: the same page as before it. */
+    focus() {
+      element('open-map').focus({ preventScroll: true });
+    },
+    refresh() {
+      settings.refresh();
+      element('race-actions').hidden = ctx.race.phase === 'idle' || menu.screen === 'main';
+      element('race-quit').hidden = !ctx.race.active;
+      const { challenge, result } = ctx.race;
+      element('challenge-start').hidden = !challenge || menu.screen !== 'main'; // never the first button in a paused race
+      element('challenge-note').hidden = !challenge && !ctx.oldChallenge;
+      element('challenge-note').textContent = challenge
+        ? `Challenge: beat ${formatTime(challenge.time)} in the ${CAR_NAMES[challenge.car]}.`
+        : 'This challenge comes from another version of the city, so its time does not count here. The race works as usual.';
+      element('challenge-copy').hidden = !result || menu.screen === 'main';
+      element('challenge-copy').textContent = 'Copy challenge link';
+      element('challenge-link').hidden = true;
+    },
+    /** @param {boolean} started false for the start menu, once the city is ready; true each time the game pauses */
+    show(started) {
+      played ||= started;
+      showScreen(started ? 'pause' : 'main');
+    },
+  };
+  return menu;
+}

@@ -13,6 +13,9 @@
  *   slower weight shift  lower suspension.compression and relaxation
  *   more lean            raise bodyRoll
  */
+
+/** Raise when a value below or the race course changes, so that older best times are no longer compared. */
+export const HANDLING_VERSION = 1;
 export const HANDLING = {
   saloon: {
     mass: 1450, // kg
@@ -37,6 +40,7 @@ export const HANDLING = {
     downforce: 0.2, // extra weight at top speed, as a share of the car's weight
 
     looseGrip: 0.6, // grip multiplier on dirt and gravel
+    wetGrip: 0.84, // the same on wet streets; races are driven on dry ones
     looseDrag: 3.2, // m/s² extra slowdown on dirt and gravel
 
     centreOfMass: -0.18, // metres above the hull's middle; lower resists rolling over
@@ -68,6 +72,7 @@ export const HANDLING = {
     downforce: 0.4,
 
     looseGrip: 0.45,
+    wetGrip: 0.74,
     looseDrag: 5,
 
     centreOfMass: -0.16,
@@ -99,6 +104,7 @@ export const HANDLING = {
     downforce: 0.1,
 
     looseGrip: 0.95,
+    wetGrip: 0.9,
     looseDrag: 0.8,
 
     centreOfMass: -0.32,

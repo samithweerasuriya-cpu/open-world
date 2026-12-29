@@ -2,6 +2,7 @@ import { FIXED_DT, GRAVITY } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { BODIES } from './car-models.js';
 import { HANDLING } from './handling.js';
+import { WORLD } from '../worlds/world.js';
 
 const KMH = 1 / 3.6;
 const DEG = Math.PI / 180;
@@ -49,6 +50,8 @@ export function createCarBody(physics, id) {
     shape(RAPIER.ColliderDesc.cuboid(cabin.topWidth / 2, cabin.height / 2, (cabin.t1 - cabin.t0) / 2 + 0.1)
       .setTranslation(0, H / 2 + cabin.height / 2, (cabin.t0 + cabin.t1) / 2)),
   ];
+  // Otherwise it has no mass until the next step, and driving it before that makes Rapier switch it off.
+  rigid.recomputeMassPropertiesFromColliders();
 
   const controller = world.createVehicleController(rigid);
   controller.indexUpAxis = 1;
@@ -78,7 +81,7 @@ const scratch = { velocity: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, ro
 
 /**
  * Apply one step of driving.
- * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean }} controls
+ * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number }} controls
  *   throttle and steer are -1..1; steer > 0 is right. Pass null for a parked car.
  * @returns {number} forward speed in m/s
  */
@@ -94,7 +97,7 @@ export function driveCar(car, controls) {
   const speed = v.x * fx + v.y * fy + v.z * fz;
   const top = h.topSpeed * KMH;
   const parked = !controls;
-  const { throttle = 0, steer = 0, handbrake = false, offRoad = false, flooded = false } = controls ?? {};
+  const { throttle = 0, steer = 0, handbrake = false, offRoad = false, flooded = false, wet = 0 } = controls ?? {};
 
   let engine = 0;
   let brake = 0;
@@ -125,7 +128,7 @@ export function driveCar(car, controls) {
   const slip = Math.hypot(v.x, v.z) < 2 ? 0 : Math.abs(Math.atan2(across, Math.abs(speed))) / DEG;
   const catching = h.slideLimit === null ? 0 : clamp01((slip - h.slideLimit * 0.5) / (h.slideLimit * 0.5));
 
-  const surface = offRoad ? h.looseGrip : 1;
+  const surface = (offRoad ? h.looseGrip : 1 - (1 - h.wetGrip) * wet) * WORLD.grip;
   const drivenWheels = h.drive === 'all' ? 4 : 2;
   let grounded = 0;
   for (let i = 0; i < 4; i++) {

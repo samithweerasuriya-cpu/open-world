@@ -46,10 +46,12 @@ src/
                     building-mesh.js turn the plan into meshes and colliders, surfaces.js
                     holds the materials, atlases.js draws signs, decals and leaves,
                     shader-kit.js the shared shader code, atmosphere.js sky, sun and sea,
+                    daylight.js the sky by the hour, city-lights.js lamps at night,
                     tone-curve.js the last step of every colour, street-picture.js what
                     windows, cars and puddles reflect; underfoot.js tells what is underfoot
   render/           last-pass.js: contact shade, reflections and bloom for ultra
-  roads/            road grid, lane graph, path queries
+  roads/            street-plan.js draws the streets of a seed, road-network.js turns them into junctions, segments and
+                    blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
                     health and stamina (vitals.js applies damage)
     character/      reusable animated person: rig, body, material, poses
@@ -57,7 +59,7 @@ src/
   vehicles/         handling.js holds every handling value; physics, models, visuals
   camera/           first- and third-person rigs, collision
   input/            keyboard and mouse to named actions
-  ui/               HUD, pause menu, speedometer, street sign, race HUD; map-art.js draws the
+  ui/               HUD, start and pause menu, settings, speedometer, street sign, race HUD; map-art.js draws the
                     static city and icons, minimap.js and city-map.js show it, navigation.js
                     holds the waypoint and its route
   activities/       checkpoint race: race-course.js plans it, race.js runs it, markers.js
@@ -139,7 +141,7 @@ things mix as on high. The passes undo the curve (`plainLight`), add contact sha
 light and apply the curve again. Edges are smooth because the picture has 4 samples a pixel, as the page has on
 the other levels. SMAA is not used: it broke thin distant things such as lamp posts. With `ctx.lastPass.effects` all
 off the picture is that of high; a test compares them. Numbers are in `ULTRA` in `config.js`. Bloom is off
-(`ULTRA.bloom.on`) until v0.1.5 brings lamps at night; its pass and pictures are then not made at all.
+(`ULTRA.bloom.on`) for now; its pass and pictures are then not made at all.
 
 **Screen reflections.** Part of the last pass. A material that adds `envColor` calls `MIRROR(share)` beside it.
 On ultra (`MIRRORS`, set by `setDetail`) opaque materials then leave 1 minus that share in alpha; elsewhere it
@@ -208,6 +210,39 @@ player or the car changes, both start afresh, so resets and teleports never hurt
 race stops, keys are ignored, the screen goes dark and the player wakes at the start spot.
 Scripted drives set `health.least = 1`, so they cannot be knocked out.
 
+**Streets.** `street-plan.js` starts from a warped grid with a straight core, then bends the shore road, shifts rows into
+T-junctions, removes streets, and adds a long slanting avenue, a roundabout and dead ends. A plan that breaks a rule
+(kerbs that do not meet, a bend that is too sharp, a street nobody can reach) is thrown away and the next attempt of
+the same seed is tried. A segment is a line of points with lengths; ask `pointAlong`, `closestOn` and `nearestRoad`, and never
+assume that a street runs north or east. Blocks are polygons, cut into convex pieces by `world/block-shapes.js`;
+`blockAt` says which one a spot is on. Buildings are convex quads facing their street (`tier.quad`).
+`tests/layout.test.js` checks ten seeds. Whoever changes the streets on purpose raises `LAYOUT_VERSION`, and renews
+the fingerprints only once those checks pass.
+
+**Input.** Gameplay asks `input` for named actions. An action has a strength from 0 to 1, so sticks, triggers and touch can be pushed
+partly (`push(source, action, strength)`); keys count as 1. `input.source` is what the player used last: `keys`, `pad` or `touch`, and
+`input.label(action)` is what a prompt calls it. `input/gamepad.js` is read once a frame, before the fixed steps and also while paused,
+because it moves the focus in the menu too. Start and go on with `ctx.play()`, stop with `ctx.stopPlay()`: only they know about the mouse.
+
+**Phones.** `start.js` decides once whether this is a phone or tablet: touch, and nothing precise to point with. That becomes `ctx.phone`: the
+level `phone` below low, 30 frames a second, no single settings, and never high or ultra, also not through the address or an old save.
+`input/touch.js` draws the controls and shows them while `input.source` is `touch`, so a laptop with a touch screen gets them at the
+first touch and loses them at the first key. Every finger is followed by its `pointerId`; pausing lets go of all. Upright, a note asks to
+turn the phone. A device that stays under 20 frames a second on the lowest level is told so once.
+
+**Challenge links and the ghost.** `activities/challenge.js` writes and reads `?seed=7&race=coupe-83400-2-1`: car, milliseconds, layout and
+handling version. The link comes from a stranger, so whatever does not fit exactly is ignored; one from another version only says so.
+`activities/ghost.js` records the race ten times a second and shows the own best run with the same city, car and versions as a see-through
+car without a body. `activities/ghost-path.js` holds the format (seven 16-bit numbers a sample, about 45 kB for four minutes), and
+`save/ghosts.js` keeps the last six under `open-world:ghosts`, apart from the save; when storage is full the oldest go. A ghost is shown
+only when its time equals the stored best time. It is not in the link: 32,000 characters are too many for a chat.
+
+**Places and street life.** `choosePlaces` in `plan-blocks.js` gives every city one park, one square and one car park
+(`block.place`); a large block is shared with houses. Some blocks have an alley (`block.alley`), open for a car from street to
+street. `plan-places.js` puts in what stands there, and the tables and boards outside shops. The shapes are in `street-life.js`,
+one instanced mesh each, tinted per instance, with a simpler one at mid distance. The single setting "Street life"
+(`life` in `QUALITY`) is the share that is still drawn beyond `PROPS_NEAR`; closer by everything is drawn, because it is solid.
+
 **Lane graph.** Built once for the whole map, independent of chunks, with no Three.js
 dependency. Nodes are lane endpoints; directed edges are lanes or junction turns with
 length, speed limit and road id. Traffic drives on the right. Minimap, parking and race
@@ -220,10 +255,22 @@ the shops and landmarks that already exist. They are markers only until v0.5. Ro
 planned again only when the player leaves the route.
 
 **Race.** One loop per seed. The car that started must pass each checkpoint in order. R costs
-time only. Best times are under `races[seed][car]` in the save.
+time only. Best times are under `races[rules][seed][car]` in
+the save, where rules is `LAYOUT_VERSION.HANDLING_VERSION`: times from other streets or other handling are kept, never compared.
 
 **Screens.** The menu, the city map and play exclude each other. `ctx.pause`, `ctx.resume`,
-`ctx.openMap` and `ctx.closeMap` are the only ways between them.
+`ctx.openMap` and `ctx.closeMap` are the only ways between them. A map opened from a menu leads back to it.
+The menu (`ui/menu.js`) has two faces, `main` and `pause`, over the same pages; `ctx.toStart` shows the first, also in
+the middle of a game, which waits. Behind it `menu-camera.js` moves the camera; on low it stands still. While loading, the
+same panel shows `media/start.webp`, a picture of our own game. Esc goes back one page. The arrow keys use `moveFocus`,
+which treats everything inside a `data-row` as one step; a gamepad can call it too.
+
+**Lettering.** Barlow and Barlow Condensed, in `fonts/`, cut down by `tools/make_font.py`. A character that is missing
+there falls back to a system font: add it to `CHARACTERS` and run the script on the original files again.
+
+**Single settings.** `core/single-settings.js` lays the player's picks (`settings.graphics`) over the level, and
+`ctx.quality` is the result: read that, never `QUALITY[ctx.qualityName]`. Each pick takes one part of another level.
+Picking a level clears them, a level in the address ignores them. `edges` is fixed when the page loads, so it asks for a reload.
 
 **Quality.** On `auto` the game starts at medium and steps down, and says so, when frames stay over 20 ms on average
 for 4 s, or 1.2 times what the frame limit gives a frame if that is longer (`AUTO_QUALITY`). It also acts on earlier
@@ -256,13 +303,63 @@ refresh without a picture costs nothing, and physics gets its time with the next
 60 Hz, every fifth at 144 Hz. Order: `?limit=screen|60|30` for one visit, the saved choice, `frameLimit`
 of the level in `QUALITY`, no limit. `bench=1` ignores the saved choice.
 
-**Light and weather.** v0.1.5 adds night and rain, so new code must not assume daylight or dry
-roads: take light from `world.atmosphere`, and keep markers unlit.
+**Day and night.** `ctx.clock` (`core/clock.js`) counts the minutes of the day in fixed steps, so it stops with the game. A
+day lasts 24 minutes, or what the player sets. `world/daylight.js` holds a few skies by the hour and blends between them; the world
+hands the result to `atmosphere.follow` four times a second. The daytime sky is `ATMOSPHERE`, and benchmarks stand still in it.
+There is one light with shadows: the sun, and from 20:18 to 5:42 the moon. They change places while neither gives light.
+`uNight` in `shader-kit.js` goes from 0 by day to 1; `uWindows` is the share of lit windows.
+
+**Clock tower.** One on the market square of every city, `plan.clockTower`. `world/clock-tower.js` plans its walls as structures of
+the chunk; dials and hands are two draw calls of their own, and the hands move when the time on screen does.
+
+**Weather.** `ctx.weather` (`core/weather.js`) goes from one kind to the next (`WEATHER` in config.js) and blends each part of it
+over 45 seconds; the ground gets wet and dries by itself, more slowly. It knows nothing of pictures: `underWeather` in
+`daylight.js` changes the sky of the hour, `uWet` and `uRain` make streets dark, mirroring and full of rings in `surfaces.js`,
+`world/rain.js` draws the drops as lines in a box that travels with the camera, `vehicles/wipers.js` moves the wipers of the player's car,
+and the bed `rain` and the sound `thunder` are in `audio/`. `wetGrip` in handling.js is the grip on wet streets; loose ground
+keeps `looseGrip`. In a race streets count as dry, and wet grip comes back over 4 seconds after it (`wetFelt` in vehicles.js).
+Thunder has loudness limits of its own in `tests/ambience.test.js`: a near one lies between a footstep and a crash. `cloudy` is the usual sky, unchanged; benchmarks and driving checks stand still in it.
+Lamps mirrored in the ground know nothing of walls.
+
+**Rain cover.** `world/cover.js` draws the roofs, awnings and bridges near the camera from above into a small depth picture, only when it rains and only
+after 8 m of driving or a change of chunks. Drops and splashes stop at that height, so it is dry under a roof. Phones have none.
+
+**In the air.** `world/particles.js` draws every puff, drop and leaf in one draw call from one pool; the oldest gives way. Kinds are data (`PARTICLES` in
+config.js). `vehicles/tyre-effects.js` throws up spray, smoke and dust from the tyres of the player's car, `world/drift.js` lets mist, leaves
+and paper drift by. Colours are lit by the hour and by street lamps, never plain.
+
+**Light in the haze.** `world/lamp-cones.js`: cones under street lamps and before headlamps, in fog and rain at night, on medium and up. `world/neon.js`: signs
+of the plan's shops, one draw call, with a glow in the picture of the lamps. Ultra has shafts of sunlight in `render/last-pass.js`. A planar
+reflection was timed on ultra (the scene once more at half size): 1.6 ms, above the 16 ms aim together with the rest, so there is none.
+
+**World rules.** `worlds/world.js` names the world being played, `worlds/port-calder.js` holds its gravity, grip, sky, weather, hour, vehicles and
+hazards. Values that belong to a place go there, values of the game stay in config.js. There is one world so far.
+
+**Tower bell.** `audio/tower-bell.js` strikes the hour of `ctx.clock`, once for each hour on the dial.
+
+**Lamps.** No lamp is a light source. `world/city-lights.js` adds up the pools of all street lamps in a picture of the ground seen
+from above, 512 m wide, and draws it again every 24 m. `nightLight` in `shader-kit.js` reads it for every material made with
+`extend()`, and works out the headlamps of the player's car there too. The lamps themselves are glowing points in one draw
+call; `vehicles/car-lights.js` adds those of the car. A lamp that is knocked over goes out. The light has no shadows: it also
+reaches behind walls.
+
+**Ground marks.** `world/ground-marks.js`: rubber where the tyres of the player's car slide on hard ground, tracks and footprints on
+sand, soil and grass. One mesh with a ring of 1600 quads: the oldest is overwritten, and each fades after two minutes. The end of a line
+follows its wheel at every step; only the quads that changed are sent to the graphics chip.
+
+**Photo mode.** `camera/photo-mode.js`. The loop is paused but `input.enabled` stays true, so keys, sticks and touch move the camera
+with the actions they have in play. A ball is swept along each direction, so the camera stops at walls, cars and the ground, and it stays
+within 14 m of the player. The picture is the canvas, read right after drawing it; it has the size the game is drawn at.
 
 **Save.** One localStorage key, `open-world:save`, holding `{ version, ... }`. Handle
-missing, corrupt and blocked storage without crashing. The menu writes the save to a file and reads one
+missing, corrupt and blocked storage without crashing. `upgradeSave` brings an older version up to date, from the browser and
+from a file; version 1 (up to v0.1.3) kept best times without rules, which become `1.1`. The menu writes the save to a file and reads one
 back: `readSaveFile` checks the whole file and copies only known parts, the player confirms, then the page
-reloads. A file from a newer version is refused.
+reloads. A file from a newer version is refused. A version 1 save is copied to `open-world:save-v1` before it is converted, a save from a newer
+version is never written over, and nothing is stored after a save was replaced from a file. `core/visit.js`: a time or weather in the
+address wins for one visit and does not reach the save.
+
+**Esc.** With the mouse captured the browser keeps the key and the game pauses because the mouse is free; without it `ui/escape.js` pauses.
 
 **Sound.** Every sound is data in `audio/sounds.js`: layers of noise, ringing modes and grains.
 A worker (`sound-worker.js`), started before anything else, computes them while the city is built, with a fixed seed, so they are the

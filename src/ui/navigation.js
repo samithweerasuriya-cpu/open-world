@@ -13,9 +13,7 @@ export function createRouteGraph(graph) {
   const groups = new Map();
   for (const edge of graph.edges) {
     if (edge.kind !== 'lane') continue;
-    const [p, q] = edge.points;
-    const alongX = Math.abs(q.x - p.x) > Math.abs(q.z - p.z);
-    const key = [edge.roadId, alongX ? p.x.toFixed(1) : p.z.toFixed(1), Math.sign(alongX ? q.x - p.x : q.z - p.z)].join();
+    const key = `${edge.segment},${edge.forward}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(edge);
   }
@@ -38,8 +36,7 @@ export function createRouteGraph(graph) {
 /** The nearest lane, and the nearest one going the other way on the same road. */
 function lanesBeside(graph, x, z) {
   const near = nearestLanePoint(graph, x, z);
-  const back = { edges: graph.edges.filter((e) => e.kind === 'lane' && e.roadId === near.edge.roadId
-    && (e.points[1].x - e.points[0].x) * near.dirX + (e.points[1].z - e.points[0].z) * near.dirZ < 0) };
+  const back = { edges: graph.edges.filter((e) => e.kind === 'lane' && e.segment === near.edge.segment && e.forward !== near.edge.forward) };
   return [near, nearestLanePoint(back, x, z)];
 }
 
@@ -67,7 +64,9 @@ export function planRoute(graph, from, to) {
   const { a, b, path, direct } = best;
   const start = { x: a.x, z: a.z };
   const end = { x: b.x, z: b.z };
-  return direct ? [start, end] : [start, a.edge.points[1], ...path.flatMap((id) => graph.edges[id].points.slice(1)), end];
+  const within = (edge, after, before) => edge.points.filter((_, i) => edge.lengths[i] > after && edge.lengths[i] < before);
+  if (direct) return [start, ...within(a.edge, a.along, b.along), end];
+  return [start, ...within(a.edge, a.along, Infinity), ...path.flatMap((id) => graph.edges[id].points.slice(1)), ...within(b.edge, 0, b.along), end];
 }
 
 /** Where along a route a point is closest. */

@@ -16,6 +16,8 @@ export function createSaveMenu({ save }, restart = () => location.reload()) {
     note.textContent = text;
   };
 
+  const NEWER = 'This browser holds a game saved by a newer version. It is left alone, so nothing from this visit is kept.';
+  if (save.newer) settle(NEWER);
   element('save-export').addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([save.toFile()], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -47,6 +49,7 @@ export function createSaveMenu({ save }, restart = () => location.reload()) {
   element('save-cancel').addEventListener('click', () => settle('Nothing was changed.'));
   element('save-replace').addEventListener('click', () => {
     if (save.replace(waiting)) restart();
+    else if (save.newer) settle(NEWER);
     else settle('This browser does not let the game store anything, so the file was not loaded.');
   });
 }

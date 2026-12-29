@@ -1,11 +1,12 @@
-/** Tuning constants shared across modules. Car handling lives in vehicles/handling.js. */
+/** Tuning constants shared across modules. Car handling lives in vehicles/handling.js, what differs between worlds in worlds/. */
+import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.1.3';
+export const GAME_VERSION = '0.1.5';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
-export const GRAVITY = 18; // heavier than real life: jumps and cars feel less floaty
+export const GRAVITY = WORLD.gravity;
 
 export const CHUNK_SIZE = 128;
 export const CHUNK_MIN = -5; // chunk indices, inclusive
@@ -76,11 +77,28 @@ export const KNOCKOUT = {
 
 export const RACE = {
   corners: 4, // places the loop is pulled toward
+  drafts: 12, // loops to choose from
+  length: [1500, 2500], // metres a good loop has
   minGap: 60, // metres between checkpoints
   maxGap: 170,
   countdown: 3,
   startReach: 9, // metres from the start marker
 };
+
+/**
+ * Controls on the screen. stick: pixels from the middle to full strength, at normal size; sprint: share of that from which the
+ * player runs. split: share of the screen's width that belongs to the left thumb. look: mouse pixels for each pixel dragged.
+ * tap, crashMs: vibration in milliseconds; crash: impulse from which a crash is felt.
+ */
+export const TOUCH = { stick: 56, deadZone: 0.1, sprint: 0.95, split: 0.45, look: 2.2, tap: 12, crash: 2500, crashMs: 60 };
+/** A device too slow for the lowest level: seconds with fewer than `fps`. */
+export const TOO_SLOW = { fps: 20, seconds: 10 };
+
+/** Dead zone and outer edge of the sticks; look in mouse pixels a second at full tilt; repeat: seconds between steps in the menu. */
+export const GAMEPAD = { deadZone: 0.16, full: 0.95, look: 1250, repeat: 0.22 };
+
+/** The player's own best run. clear: metres away from the player's car where it is fully visible; least: share of it close by; night: share of its brightness left at night. */
+export const GHOST = { color: 0xb9dbe6, opacity: 0.42, least: 0.12, clear: 7, night: 0.3 };
 
 /** Minimap and city map. */
 export const MAP = {
@@ -116,6 +134,23 @@ export const AUTO_QUALITY = {
  */
 export const FRAME_LIMIT = { samples: 40, fastest: 0.2, spread: 1.4, startMs: 1000 / 60, lenience: 0.55 };
 
+/**
+ * Skid marks, tyre tracks and footprints, see world/ground-marks.js. most: pieces kept, each up to `piece` metres long;
+ * lasts: seconds until one is gone; lift: metres above the ground; jump: metres between two steps that break a line.
+ * slip in degrees and pace in m/s: where rubber begins, and where it is darkest. locked: share of that with the handbrake on.
+ * washed: share of the rubber that a wet road does not take. slowest: m/s. shoe: metres.
+ */
+export const MARKS = {
+  most: 1600, piece: 0.5, lasts: 120, lift: 0.012, jump: 2, slip: [10, 28], pace: [2, 9], locked: 0.7, washed: 0.75, slowest: 0.4,
+  shoe: { length: 0.29, half: 0.055, apart: 0.1 },
+};
+
+/** Photo mode. speed in m/s, reach: metres from the player, room: metres kept free around the camera. */
+export const PHOTO = { speed: 5, reach: 14, room: 0.3 };
+
+/** Behind the start menu. height in metres, travel: share of the street to each side, period: seconds there and back, swing and pitch in radians. */
+export const MENU_CAMERA = { height: 11, travel: 0.32, period: 150, swing: 0.32, pitch: -0.02 };
+
 export const CAMERA = {
   fov: 68,
   near: 0.12,
@@ -128,10 +163,14 @@ export const CAMERA = {
 };
 
 /**
- * The same on every level. soft: metres a shadow's edge fades over to each side.
+ * The same on every level. soft: metres a shadow's edge fades over to each side, but at most `spread` pixels of the
+ * shadow map: further apart, the samples of world/soft-shadows.js show as separate lines.
  * bias: metres toward the sun, normalBias: metres off the surface; both keep walls from shading themselves.
  */
-export const SHADOWS = { soft: 0.15, bias: 0.2632, normalBias: 0.1 };
+export const SHADOWS = { soft: 0.15, spread: 1.8, bias: 0.2632, normalBias: 0.1 };
+
+/** Metres within which every prop that can be touched is drawn. */
+export const PROPS_NEAR = 30;
 
 const SHADOW_AREA = { reach: 56, ahead: 34, cars: 115, trees: false };
 
@@ -140,6 +179,8 @@ const SHADOW_AREA = { reach: 56, ahead: 34, cars: 115, trees: false };
  * shaderDetail: 2 rooms behind windows, 1 blinds and reflections, 0 cheapest.
  * near / mid: metres within which street-level and rooftop detail exists.
  * fine: metres to bars and rungs too thin to see from further away.
+ * life: share of stalls, tables and clutter still drawn further away than `PROPS_NEAR`; closer by, always all of them.
+ * cover: rain stops at roofs. cones: lamps and headlamps show in fog and rain.
  * props: scales how far small props are drawn. cars: metres to full-detail cars.
  * shadow: one square map, null for none. size: pixels a side. reach: metres from its centre to its
  * edge. ahead: metres its centre lies in front of the player. cars: metres to the last car that casts
@@ -147,48 +188,154 @@ const SHADOW_AREA = { reach: 56, ahead: 34, cars: 115, trees: false };
  * frameLimit: frames per second until the player picks a limit; without it, the screen's own rate.
  */
 export const QUALITY = {
-  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18 },
-  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32 },
-  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50 },
+  // Phones and tablets only: no live shadows, a short view, and about 1280 x 600 pixels.
+  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 20, mid: 55, fine: 15, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30 },
+  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false },
+  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true },
+  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true },
   // Only when picked in the menu or the address, never by auto or F2; changing to or from it needs a reload.
   // Draws through render/last-pass.js, which smooths edges itself.
-  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50 },
+  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true },
+};
+
+/**
+ * Shown beside the single settings: what each value costs the graphics chip against the cheapest one. Measured
+ * with `singleCosts()` in tests/gpu-cost.js: Low under 0.7 ms, Medium up to 1.5, High above. Figures: docs/performance.md.
+ */
+export const SINGLE_COST = {
+  resolution: { low: 'Low', medium: 'Medium', high: 'High' },
+  shadows: { low: 'Low', medium: 'Medium', high: 'High', ultra: 'High' },
+  reflections: { low: 'Low', medium: 'Low', high: 'Low' },
+  distance: { low: 'Low', medium: 'Low', high: 'Low' },
+  life: { low: 'Low', medium: 'Low', high: 'Low' },
+  edges: { off: 'Low', on: 'High' },
+  effects: { off: 'Low', on: 'Medium' },
 };
 
 /**
  * Ultra's passes. shade: contact shade within `radius` metres, gone at `far` metres, drawn at `scale`
  * of the picture's size. mirror: reflections of what is on screen up to `reach` metres from the
  * surface; they fade out over `edge` of the picture's width and height. bloom: glow around light above `threshold`.
- * Bloom is off until there are lamps at night (v0.1.5): in daylight it costs 1.4 ms and changes almost nothing.
- * samples: samples a pixel, for smooth edges.
+ * Bloom is off: it costs 1.4 ms, and lamps glow by themselves.
+ * samples: samples a pixel, for smooth edges. shafts: sunlight past roofs and trees, looked for up to `reach` of the way to the sun on
+ * screen, brightest where the weather's haze passes from the first value of `haze` to the second.
  */
 export const ULTRA = {
   samples: 4,
+  shafts: { samples: 24, scale: 0.5, reach: 0.75, strength: 0.32, haze: [0.05, 0.5] },
   shade: { radius: 0.8, samples: 16, scale: 0.5, far: 150 },
   mirror: { reach: 50, steps: 56, scale: 0.5, edge: 0.16 },
   bloom: { on: false, strength: 0.12, radius: 0.6, threshold: 1 },
 };
 
 /**
- * The sky. Angles in degrees: azimuth clockwise from north. Pass changes to
- * `atmosphere.set()`; light, clouds, haze and reflections all follow.
+ * The time of day, in minutes after midnight. start: where a new player begins. standard: the light of ATMOSPHERE, for
+ * benchmarks. step: minutes the shown time moves by. refresh: seconds between changes of the light.
  */
-export const ATMOSPHERE = {
-  sunAzimuth: 232,
-  sunElevation: 40,
-  sunColor: 0xfff0dc,
-  sunIntensity: 1.5,
-  cloudCover: 0.53, // 0 clear, 1 solid
-  cloudLight: 0xd0d7da,
-  cloudDark: 0x677886,
-  zenith: 0x6c89a6,
-  horizon: 0xb9c1c5,
-  ambientSky: 0xcfd8de,
-  ambientGround: 0x8a857c,
-  ambientIntensity: 3.4,
-  daylight: 1, // scales reflections, water and unlit rooms
-  // The tone curve and grade.
-  exposure: 0.68,
-  saturation: 1.1,
-  shadows: 0.16, // higher opens dark places up
+export const DAY = { start: WORLD.day.start, standard: 962, step: 5, refresh: 0.25 };
+
+/**
+ * Weather, see core/weather.js. Of each kind: gloom takes the sun away and greys the sky, bright does the opposite,
+ * haze shortens the view, and it lasts so many hours of the game. cover: clouds. next: what may follow, and how likely.
+ * Seconds: change from one kind to the next, wetting and drying of the ground, and between two flashes, which are kept far
+ * apart for people who cannot bear flicker.
+ */
+export const WEATHER = {
+  kinds: {
+    cloudy: { cover: 0.53, gloom: 0, bright: 0, haze: 0, rain: 0, storm: 0, hours: [4, 8] },
+    clear: { cover: 0.22, gloom: 0, bright: 1, haze: 0, rain: 0, storm: 0, hours: [4, 9] },
+    rain: { cover: 0.92, gloom: 0.75, bright: 0, haze: 0.3, rain: 0.65, storm: 0, hours: [3, 6] },
+    storm: { cover: 1, gloom: 1, bright: 0, haze: 0.42, rain: 1, storm: 1, hours: [2, 4] },
+    fog: { cover: 0.7, gloom: 0.6, bright: 0, haze: 1, rain: 0, storm: 0, hours: [2, 4] },
+  },
+  next: WORLD.weather.next,
+  change: 45, wetting: 40, drying: 150,
+  // thunder: seconds until it is heard, near and far, and how strong it is then.
+  lightning: { every: [9, 28], fades: 0.5, thunder: { delay: [0.6, 5.5], strength: [1, 0.12] } },
+  // Drops drawn at once by level of street life; area: metres around the camera that they fill.
+  // splash: how many land at once around the camera, within `span` metres; lasts: seconds; size: metres.
+  rain: {
+    most: 2600, least: 500, area: [26, 16, 26], speed: 11.5, slant: 0.16, length: 0.42,
+    splash: { most: 700, span: 22, lasts: 0.32, size: 0.13 },
+  },
 };
+
+/**
+ * What keeps the rain off, seen from above, see world/cover.js. size: pixels a side for `span` metres; drawn again every
+ * `step` metres; top, bottom: heights between which it looks.
+ */
+export const COVER = { size: 256, span: 72, step: 10, top: 60, bottom: -4 };
+
+/**
+ * Everything small that flies, see world/particles.js. most: alive at once on the highest level. Of each kind: its shape
+ * (puff, streak, flat, glow), size in metres at the start and at the end, life in seconds, falls: m/s2 downwards, air:
+ * how soon the air stops it, per second.
+ */
+export const PARTICLES = {
+  most: 1200,
+  kinds: {
+    spray: { shape: 'puff', color: 0xaeb6ba, size: [0.2, 1.3], life: [0.5, 1], strength: 0.26, falls: 4, air: 2.2 },
+    smoke: { shape: 'puff', color: 0xb9b9b6, size: [0.35, 2.4], life: [0.9, 1.9], strength: 0.3, falls: -0.5, air: 1.6 },
+    dust: { shape: 'puff', color: 0xa8987a, size: [0.4, 2.8], life: [0.9, 2.1], strength: 0.75, falls: 0.3, air: 1.5 },
+    mist: { shape: 'puff', color: 0xb4bbbe, size: [4, 7], life: [6, 10], strength: 0.16, falls: 0, air: 0.05 },
+    leaf: { shape: 'flat', color: 0x7a5a2c, size: [0.1, 0.1], life: [4, 7], strength: 1, falls: 1.1, air: 0.7 },
+    paper: { shape: 'flat', color: 0xb6b2a6, size: [0.2, 0.2], life: [5, 8], strength: 1, falls: 0.9, air: 0.6 },
+  },
+};
+
+/** Leaves, paper and mist, see world/drift.js. wind in m/s, toward: its direction. every: seconds between two, away: metres. */
+export const DRIFT = {
+  wind: 2.6, toward: [0.86, 0.51],
+  litter: { every: [1.2, 4], away: [5, 26], tree: 14 },
+  mist: { every: 0.3, away: [9, 34] },
+};
+
+/**
+ * Spray, smoke and dust behind the wheels of the car being driven, see vehicles/tyre-effects.js. slip in degrees and paces in
+ * m/s: where it begins and where it is strongest. rate: particles a second for each wheel. carried: share of the car's
+ * speed they keep, up: m/s.
+ */
+export const TYRE_EFFECTS = {
+  slip: [11, 30], slidePace: [3, 10], sprayPace: [6, 28], dustPace: [5, 24],
+  rate: { spray: 34, smoke: 26, dust: 20 },
+  spray: { carried: 0.45, up: 1.5 }, smoke: { carried: 0.25, up: 0.6 }, dust: { carried: 0.2, up: 0.9 },
+};
+
+/**
+ * Light that shows in fog and rain, see world/lamp-cones.js. most: lamps near the camera, up to `seen` metres away, looked for
+ * again every `step` metres. width: of the cone at the ground, as a share of the lamp's height. beam: the headlamps, in metres.
+ */
+export const LAMP_CONES = {
+  most: 36, seen: 95, step: 8, width: 0.62, strength: 0.34,
+  beam: { apart: 0.62, width: 2.3, length: 17, strength: 0.13 },
+};
+
+/**
+ * Neon signs, see world/neon.js. Metres: letter by letter below each other, tube: half its width. out, height: from the wall and
+ * above the ground to the middle, beside: next to the shop's door. share: of the buildings with a bar, a diner or the like.
+ * glow, strength: width and brightness of the light around it.
+ */
+export const NEON = {
+  letter: { width: 0.3, height: 0.36, apart: 0.46 }, tube: 0.022, out: -1.05, height: 4.9, beside: 1.7,
+  board: 0x1b1d20, share: 0.55, strength: 0.32, colors: [0xff3b3f, 0x35c8ff, 0xffa02e, 0x4dff9a, 0xff5bd0], glow: 3.4,
+};
+
+/**
+ * Light at night, see world/city-lights.js. The picture of the ground has `size` pixels for `span` metres and is drawn
+ * again every `step` metres. Lamps glow up to `seen` metres away, at most `glows` of them.
+ * lamp: head above and beside its foot, light on the ground out to `radius`, and the glow's colour and width.
+ * beam: the player's headlamps. lift: how much light on the ground also reaches walls and people.
+ */
+export const CITY_LIGHTS = {
+  size: 256, span: 512, step: 24, seen: 540, glows: 1000,
+  lamp: { height: 6.8, arm: 2, radius: 17, spread: 7.5, color: [1, 0.62, 0.28], light: [1.25, 0.72, 0.33], glow: 2.6 },
+  // Glows of the car being driven: colour, and width in metres.
+  car: {
+    head: { color: [1, 0.94, 0.8], glow: 1.1 }, tail: { color: [0.5, 0.03, 0.02], glow: 0.5 },
+    brake: { color: [1.3, 0.1, 0.05], glow: 0.9 }, reverse: { color: [0.8, 0.8, 0.75], glow: 0.55 },
+  },
+  beam: { reach: 70, light: [2.3, 2.12, 1.75], down: 0.05 },
+};
+
+/** The sky. Pass changes to `atmosphere.set()`; light, clouds, haze and reflections all follow. */
+export const ATMOSPHERE = WORLD.sky;

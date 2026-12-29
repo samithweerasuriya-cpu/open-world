@@ -155,6 +155,15 @@ const HIT = {
       { grains: [1500, 7000], count: 16, over: 0.13, decay: 0.002, level: 0.2 },
     ],
   },
+  slat: {
+    level: 0.43, seconds: 0.4,
+    layers: [
+      { modes: [[322, 0.022, 1], [548, 0.019, 0.8], [871, 0.014, 0.6], [1390, 0.01, 0.4]], drop: 0.1, level: 0.8 },
+      { noise: [900, 5200], decay: 0.007, level: 0.5 },
+      { modes: [[286, 0.02, 1], [497, 0.016, 0.7]], at: 0.07, level: 0.45 },
+      { grains: [2200, 8000], count: 12, over: 0.1, decay: 0.002, level: 0.2 },
+    ],
+  },
   pole: {
     level: 0.53, seconds: 1.5, drive: 1.5,
     layers: [
@@ -374,6 +383,31 @@ ambient('steam', {
     layers: [
       { noise: [500, 3800], attack: 0.55, decay: 0.26, level: 0.8 },
       { noise: [180, 900], attack: 0.4, decay: 0.24, level: 0.35 },
+    ],
+  },
+});
+
+/** The bell in the clock tower: the hum an octave below the note, the note, and a third that makes it a bell. */
+ambient('tower-bell', {
+  level: 0.041, variants: 1, gap: 1, near: 45, far: 420,
+  make: {
+    seconds: 4.2, vary: 0, coarse: 2, echo: [[0.19, 0.22, 900], [0.47, 0.14, 600]],
+    layers: [
+      { modes: [[196, 1.1, 0.5], [392, 0.85, 1], [466, 0.7, 0.62], [588, 0.45, 0.4], [784, 0.5, 0.62], [1046, 0.25, 0.3], [1180, 0.22, 0.26], [1610, 0.14, 0.18]], attack: 0.002, level: 1 },
+      { noise: [900, 3200], attack: 0.001, decay: 0.012, level: 0.22 },
+    ],
+  },
+});
+
+/** Thunder: a crack that rolls away. The nearer the flash, the stronger it is played. */
+ambient('thunder', {
+  level: 0.45, variants: 3, gap: 2,
+  make: {
+    seconds: 5.2, vary: 0.2, coarse: 4, echo: [[0.42, 0.6, 420], [0.95, 0.45, 300], [1.7, 0.35, 240]],
+    layers: [
+      { noise: [60, 900], attack: 0.05, decay: 0.22, level: 0.8 },
+      { noise: [40, 260], at: 0.12, attack: 0.3, decay: 0.75, level: 1 },
+      { noise: [40, 180], at: 1.1, attack: 0.5, decay: 0.8, level: 0.6 },
     ],
   },
 });

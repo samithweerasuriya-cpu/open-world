@@ -1,6 +1,7 @@
 import { SEA_LEVEL } from '../src/config.js';
 import { hashSeed } from '../src/core/rng.js';
 import { findPath, nearestLanePoint } from '../src/roads/lane-graph.js';
+import { pointAlong } from '../src/roads/polyline.js';
 import { createRoadNetwork } from '../src/roads/road-network.js';
 import { createTerrain } from '../src/world/terrain.js';
 import { assert } from './run.js';
@@ -23,12 +24,15 @@ function reachable(graph, key) {
   return seen.size;
 }
 
+/** To the millimetre: browsers may differ in the last digits of a sine. */
+export const graphHash = (graph) => hashSeed(JSON.stringify(graph, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) : v)));
+
 export default async function (test) {
-  await test('road grid and lane graph match the approved v0.1 layout', () => {
-    // Fingerprints from before the city was reskinned. Update only for a deliberate change.
-    const approved = { 1: 916128781, 2: 3113862890, 7: 792595634, 42: 599896049, 99: 1334451488 };
+  await test('streets and lanes match the approved layout', () => {
+    // Layout 2, bent streets. Update only for a deliberate change, and raise LAYOUT_VERSION with it.
+    const approved = { 1: 1316727048, 2: 2010248574, 7: 1380068346, 42: 3204768968, 99: 2081054552 };
     for (const [seed, hash] of Object.entries(approved)) {
-      assert(hashSeed(JSON.stringify(createRoadNetwork(Number(seed)).graph)) === hash, `seed ${seed} changed`);
+      assert(graphHash(createRoadNetwork(Number(seed)).graph) === hash, `seed ${seed} changed`);
     }
   });
 
@@ -49,10 +53,12 @@ export default async function (test) {
 
   await test('traffic keeps right and edges join up', () => {
     const { graph, junctions, segments } = createRoadNetwork(1);
-    const segment = segments.find((s) => s.axis === 'x');
-    const a = junctions[segment.a];
-    const lane = nearestLanePoint(graph, a.x + 30, a.z + 1.75);
-    assert(lane.dirX === 1, 'eastbound traffic must be on the south side');
+    for (const segment of segments) {
+      const middle = pointAlong(segment, segment.length / 2, 1.75);
+      const lane = nearestLanePoint(graph, middle.x, middle.z);
+      assert(lane.distance < 0.3 && lane.dirX * middle.dirX + lane.dirZ * middle.dirZ > 0.98, `segment ${segment.id}: traffic on the right must head along it`);
+    }
+    assert(junctions.length > 40);
     for (const edge of graph.edges) {
       const from = graph.nodes[edge.from];
       const last = edge.points[edge.points.length - 1];

@@ -171,7 +171,7 @@ const WALLS = {
         float item = hash1(vec2(id, 9.0));
         if (shelves < 0.5) c = mix(c, vec3(0.13, 0.11, 0.1), step(0.45, item) * band(along / size.x, 0.2 + 0.4 * fract(item * 9.0), 0.5 + 0.4 * fract(item * 9.0), max(0.004, pixel.x / size.x)) * below(1.1 + item, hit.y, pixel.y));
       }
-      float glow = mix(0.17 * uDaylight * (1.0 - 0.65 * hit.z / depth), 0.85, lit);
+      float glow = mix(0.17 * uDaylight * (1.0 - 0.65 * hit.z / depth) * (1.0 - 0.8 * uNight), 0.85, lit);
       return c * glow * mix(vec3(1.0), vec3(1.15, 0.98, 0.74), lit);
     }
   `,
@@ -218,11 +218,11 @@ const WALLS = {
       float open = step(0.22, fract(seed * 7.3));
       #if DETAIL > 0
         vec2 size = vec2(vFacade.z, 3.5);
-        vec3 inside = vec3(0.05);
+        vec3 inside = vec3(0.05) * (1.0 - 0.8 * uNight);
         if (mask.r > 0.02 && dist < 80.0) inside = room(f * size, size, 5.5, ray, seed * 91.0, open, step(0.3, seed), pixel, dist);
-        inside = mix(inside, vec3(0.16, 0.15, 0.13) * (0.5 + open), smoothstep(50.0, 80.0, dist));
+        inside = mix(inside, vec3(0.16, 0.15, 0.13) * (0.5 * (1.0 - uNight) + open), smoothstep(50.0, 80.0, dist));
       #else
-        vec3 inside = vec3(0.09, 0.085, 0.075) * (0.6 + open);
+        vec3 inside = vec3(0.09, 0.085, 0.075) * (0.6 * (1.0 - uNight) + open * (1.0 + uNight));
       #endif
       float gloss = clamp(fresnel * 0.9 + 0.05, 0.0, 1.0);
       glow = mix(inside, envColor(reflect(view, n)) * uDaylight, gloss) * mask.r;
@@ -279,9 +279,11 @@ const WALLS = {
         frame = clamp(frame, 0.0, 1.0) * (1.0 - far);
         vec3 frameColor = style < 0.5 ? mix(vec3(0.36, 0.35, 0.32), vec3(0.1, 0.13, 0.12), step(0.55, fract(vFacade.y * 13.0))) : vec3(0.13, 0.14, 0.145);
 
-        float lit = step(0.87, id);
-        vec3 inside = mix(vec3(0.03, 0.034, 0.036), vec3(0.36, 0.3, 0.19), lit);
-        vec3 typical = vec3(0.073, 0.069, 0.056); // every window at once
+        float lit = step(1.0 - uWindows, id);
+        vec3 dark = vec3(0.03, 0.034, 0.036) * (1.0 - 0.8 * uNight);
+        vec3 bright = vec3(0.36, 0.3, 0.19) * (0.7 + 0.6 * fract(id * 77.0) * uNight + 0.3 * (1.0 - uNight));
+        vec3 inside = mix(dark, bright, lit);
+        vec3 typical = mix(dark, vec3(0.36, 0.3, 0.19), uWindows); // every window at once
         #if DETAIL > 1
           if (dist < 55.0) {
             vec3 deepRoom = room(clamp((g * (hi - lo) + lo) * size, vec2(0.0), size), size, 4.2, ray, id * 53.0, lit, 0.0, pixel, dist);
@@ -295,8 +297,9 @@ const WALLS = {
           vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit);
           float shade = kind < 0.38 ? (1.0 - below(1.0 - drop, g.y, gw.y)) * slats
             : step(0.7, kind) * (1.0 - below(0.27 + 0.03 * sin(g.y * 9.0), abs(g.x - 0.5), gw.x)) * (0.75 + 0.25 * sin(g.x * 70.0) * smoothstep(0.028, 0.012, gw.x));
-          inside = mix(inside, cloth * uDaylight, clamp(shade, 0.0, 1.0) * (style > 1.5 ? 0.45 : 0.9));
-          typical = mix(typical, vec3(0.202, 0.182, 0.154) * uDaylight, style > 1.5 ? 0.13 : 0.26);
+          float behind = mix(1.0, 0.12 + 0.75 * lit, uNight); // at night only a lamp in the room lights a blind
+          inside = mix(inside, cloth * uDaylight * behind, clamp(shade, 0.0, 1.0) * (style > 1.5 ? 0.45 : 0.9));
+          typical = mix(typical, vec3(0.202, 0.182, 0.154) * uDaylight * mix(1.0, 0.12 + 0.75 * uWindows, uNight), style > 1.5 ? 0.13 : 0.26);
         #endif
         inside = mix(inside, typical, far);
         // Each pane leans a little differently, so reflections break up like old glass.
@@ -349,7 +352,7 @@ const SOIL = {
     }
     float puddleMask(vec2 p) {
       float n = texture2D(uNoise, p * 0.017).g * 0.62 + texture2D(uNoise, p * 0.083).r * 0.38;
-      return smoothstep(0.605, 0.655, n);
+      return smoothstep(0.605, 0.655, n + 0.05 * uWet);
     }
   `,
   color: `
@@ -464,9 +467,28 @@ const SOIL = {
         #endif
       }
     }
+    if (uWet > 0.0) {
+      // Rain: everything darker, hard ground with a film of water between the puddles.
+      bool loose = kind == 2 || kind == 3;
+      c *= 1.0 - uWet * (loose ? 0.3 : 0.24);
+      wet = max(wet, uWet * vWorldNormal.y * (kind == 0 ? 0.42 : loose ? 0.05 : 0.3) * (0.7 + 0.6 * mid.g));
+    }
     if (wet > 0.004) {
       c *= 1.0 - 0.55 * wet;
-      vec3 ripple = normalize(vec3((fine.g - 0.5) * 0.02, 1.0, (fine.a - 0.5) * 0.02));
+      vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet));
+      if (uRain > 0.0 && dist < 22.0) {
+        // Drops: a ring that widens and fades in some cells of a grid, at a new place every time.
+        for (int i = 0; i < 2; i++) {
+          vec2 q = p * (i == 0 ? 2.6 : 3.7) + float(i) * 5.3;
+          vec2 cell = floor(q);
+          float beat = uTime * 1.7 + hash1(cell) * 7.0;
+          float age = fract(beat);
+          vec2 to = fract(q) - 0.5 - 0.5 * (vec2(hash1(cell + floor(beat)), hash1(cell + floor(beat) + 9.0)) - 0.5);
+          float ring = length(to) - age * 0.24;
+          rough += to * smoothstep(0.05, 0.0, abs(ring)) * (1.0 - age) * uRain * 2.2 * smoothstep(22.0, 9.0, dist);
+        }
+      }
+      vec3 ripple = normalize(vec3(rough.x, 1.0, rough.y));
       float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(-view.y, 0.0, 1.0), 4.0);
       #if DETAIL > 0
         vec3 mirror = envColor(reflect(view, ripple));
@@ -476,6 +498,7 @@ const SOIL = {
       float amount = wet * min(fresnel, 0.7);
       c *= 1.0 - amount;
       totalEmissiveRadiance += mirror * amount * uDaylight;
+      if (uNight > 0.0) totalEmissiveRadiance += lampMirror(vWorld, reflect(view, ripple)) * wet * (0.12 + 0.8 * fresnel);
       MIRROR(amount)
     }
     diffuseColor.rgb = c;

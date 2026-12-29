@@ -1,5 +1,5 @@
 /** In-browser tests. Open ./?test=1 */
-const files = ['./core.test.js', './roads.test.js', './world.test.js', './cars.test.js', './play.test.js', './walking.test.js', './props.test.js', './vitals.test.js', './tone-curve.test.js', './street-picture.test.js', './last-pass.test.js', './foliage.test.js', './audio.test.js', './loops.test.js', './car-sounds.test.js', './ambience.test.js'];
+const files = ['./core.test.js', './roads.test.js', './layout.test.js', './world.test.js', './cars.test.js', './play.test.js', './walking.test.js', './props.test.js', './vitals.test.js', './tone-curve.test.js', './street-picture.test.js', './last-pass.test.js', './foliage.test.js', './audio.test.js', './loops.test.js', './car-sounds.test.js', './ambience.test.js', './menu.test.js', './challenge.test.js', './gamepad.test.js', './touch.test.js', './daylight.test.js', './weather.test.js', './photo.test.js', './marks.test.js', './visit.test.js', './air.test.js'];
 
 export async function runTests() {
   const results = [];

@@ -1,12 +1,24 @@
-import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, PLAY_LIMIT, STREAMING } from '../config.js';
+import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, DAY, PLAY_LIMIT, STREAMING } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createAtmosphere } from './atmosphere.js';
 import { buildChunkColliders, buildLayer, CHUNK_LAYERS } from './chunk-builder.js';
+import { createCityLights } from './city-lights.js';
 import { chunkKey, chunkOf } from './city-plan.js';
 import { createPropBodies } from './prop-bodies.js';
+import { createClockTower } from './clock-tower.js';
+import { createSky, skyAt, underWeather } from './daylight.js';
+import { createCover } from './cover.js';
+import { createDrift } from './drift.js';
+import { createLampCones } from './lamp-cones.js';
+import { createNeon, planNeon } from './neon.js';
+import { createParticles } from './particles.js';
 import { createProps } from './props.js';
+import { createRain } from './rain.js';
+import { shared } from './shader-kit.js';
 import { createSteam } from './steam.js';
 import { createMaterials } from './surfaces.js';
+
+const CAR_ROOF = 2.2; // metres around the driver's eye without rain
 
 /**
  * Streams chunks around the player. Visuals and colliders load separately: visuals by view
@@ -22,6 +34,20 @@ export function createWorldSystem(ctx) {
   const layerReach = { far: 380, mid: 120, near: 45 };
   const partReach = { mid: 120, near: 45, fine: 40 };
   const atmosphere = createAtmosphere(scene, plan);
+  const neon = createNeon(scene, planNeon(plan));
+  const lights = createCityLights(scene, plan, props, neon.signs);
+  const cones = createLampCones(scene, lights.lamps, props);
+  const cover = createCover();
+  const rain = createRain(scene, cover);
+  const particles = createParticles(scene);
+  const drift = createDrift(ctx, particles);
+  let covered = false; // on this level rain stops at roofs
+  let shownLayers = 0; // counts layers that came or went
+  const clockTower = plan.clockTower && createClockTower(scene, plan.clockTower);
+  const sky = createSky();
+  const skyNow = () => (ctx.weather ? underWeather(skyAt(sky, ctx.clock.minutes), ctx.weather.now) : skyAt(sky, ctx.clock.minutes));
+  const roofs = [];
+  let sinceSky = Infinity;
   createEdgeWalls(physics);
   const isSolidAt = (x, z) => solids.has(chunkKey(chunkOf(x), chunkOf(z)));
   const propBodies = createPropBodies(ctx, props, isSolidAt);
@@ -52,6 +78,10 @@ export function createWorldSystem(ctx) {
     visuals.get(key)[name] = group;
     if (name === 'far') props.addChunk(key, chunk);
   };
+  const findRoofs = () => {
+    roofs.length = 0;
+    for (const layers of visuals.values()) for (const name in layers) roofs.push(layers[name]);
+  };
   let job = null; // the layer being built, a slice per frame
   const arriving = []; // { group, mesh } still to be added to a layer on show
   /** Show a layer one mesh per frame, since each uploads its geometry when first drawn. */
@@ -62,7 +92,9 @@ export function createWorldSystem(ctx) {
   };
   const addArriving = () => {
     const next = arriving.shift();
-    if (next) next.group.add(next.mesh);
+    if (!next) return;
+    next.group.add(next.mesh);
+    shownLayers += 1;
   };
   const wanted = [];
   /** Missing layers, nearest first; a chunk's far layer always comes before its details. */
@@ -95,6 +127,16 @@ export function createWorldSystem(ctx) {
   const system = {
     stats: { emergencyLoads: 0, slowestBuildMs: 0 },
     atmosphere,
+    lights,
+    particles,
+    neon,
+    cones,
+    cover,
+    /** Give the sky the time of the clock now, for a jump in time. */
+    showTime() {
+      atmosphere.set(skyNow());
+      sinceSky = 0;
+    },
     materials,
     propBodies,
     isSolidAt,
@@ -160,6 +202,31 @@ export function createWorldSystem(ctx) {
     update(dt) {
       const { x, z } = ctx.camera.position;
       steam.update(dt, ctx.camera.position, ctx.renderer.domElement.height);
+      // Without a clock, as in some tests, the sky stays as it is set.
+      if (ctx.clock && !ctx.clock.still && (sinceSky += dt) > DAY.refresh) {
+        sinceSky = 0;
+        atmosphere.follow(skyNow());
+      }
+      if (ctx.weather) {
+        const { weather } = ctx;
+        shared.uWet.value = weather.wet;
+        shared.uRain.value = weather.now.rain;
+        atmosphere.setFlash(weather.flash);
+        const driving = ctx.cameraRig?.view === 'first' && ctx.player.state.vehicleId !== null;
+        const { height } = ctx.renderer.domElement;
+        if (covered && weather.now.rain > 0.02) {
+          const start = performance.now();
+          findRoofs();
+          cover.update(ctx.renderer, ctx.camera.position, roofs, shownLayers);
+          profiler.mark('cover', start);
+        }
+        rain.update(dt, weather.now.rain, ctx.camera, driving ? CAR_ROOF : 0.4, height);
+        cones.update(ctx.camera, Math.min(1, weather.now.haze + 0.35 * weather.now.rain));
+        if (dt > 0) drift.update(dt);
+      }
+      clockTower?.update(ctx.clock?.minutes ?? DAY.standard, ctx.camera);
+      lights.update(ctx.camera, ctx.renderer.domElement.height);
+      particles.update(ctx.renderer.domElement.height);
       atmosphere.update(dt, ctx.focus.renderPosition, ctx.camera);
       const start = performance.now();
       addArriving();
@@ -204,14 +271,29 @@ export function createWorldSystem(ctx) {
     /** Fade lamp posts and signals that stand between the camera and what it follows. */
     fadePoles: (dt, camera, target) => props.fadePoles(dt, camera, target),
 
+    /** Draw what only bad weather needs once, while loading: its first time takes 50 ms. */
+    warmUp() {
+      if (!covered) return;
+      findRoofs();
+      cover.update(ctx.renderer, ctx.camera.position, roofs, -1);
+      cover.clear();
+    },
+
     setQuality(quality) {
       layerReach.far = quality.viewDistance;
       layerReach.mid = partReach.mid = quality.mid;
       layerReach.near = partReach.near = quality.near;
       partReach.fine = quality.fine;
       materials.setDetail(quality.shaderDetail, quality.lastPass);
-      props.setReach(quality.props, quality.viewDistance, quality.shadow?.trees);
+      props.setReach(quality.props, quality.viewDistance, quality.shadow?.trees, quality.life);
       atmosphere.setQuality(quality);
+      rain.setShare(quality.life);
+      particles.setShare(quality.life);
+      covered = quality.cover;
+      if (!covered) cover.clear();
+      cones.setOn(quality.cones);
+      neon.setReach(quality.viewDistance);
+      clockTower?.setReach(quality.viewDistance);
     },
   };
   return system;

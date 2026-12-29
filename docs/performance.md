@@ -330,6 +330,77 @@ known, and it did not come back in the eight runs of ultra with load after it.
 | All sounds in memory | 18.6 MB | 20 MB |
 | Longer loading than v0.1.2 (high, median of 9) | 172 ms | 300 ms |
 
+### Single settings (after v0.1.3)
+
+`singleCosts()` in `tests/gpu-cost.js`, worst view, 1920x1080 at a pixel ratio of 1, plugged in, in ms against the cheapest value:
+
+| Setting | On high | On ultra |
+|---|---|---|
+| Resolution medium, high | 1.24, 1.00 (the same picture at this ratio; high is more on a scaled screen) | 2.24, 2.44 |
+| Shadows medium, high, ultra | 0.95, 1.56, 4.73 | 0.38, 0.79, 4.48 |
+| Reflections medium, high | 0.02, 0.07 | 0.83, 0.05 (noise) |
+| View distance medium, high | 0.18, 0.36 | 0.42, 0.54 |
+| Light effects on | | 1.47 |
+
+Smooth edges, on medium, three page loads each in turn: 4.93 ms with, 2.69 ms without. It is the dearest single setting.
+Loading to the start menu, medium, median of five in turn: 2.50 s, v0.1.3 2.47 s. Fonts and the start picture add 121 kB.
+
+### v0.1.5 and the skid marks, first timing
+
+Plugged in, 1920x1080, 20 seconds a run, commit 4ab77af. Other programs were open and used 15 to 25% of the processor, so
+the CPU figures are too high to compare with v0.1.3. GPU p95 / CPU p95 in ms; with load the median of three runs, GPU range in
+brackets. The night is `time=23&weather=storm`. The night column for high comes from a separate set of runs.
+
+| Level | No load | `load=1` | `load=1`, night and storm | Fast route |
+|---|---|---|---|---|
+| low | 6.6 / 4.2 | 7.0 (7.0-7.1) / 6.9 | 7.3 (7.0-7.7) / 6.3 | 7.0 / 5.5 |
+| medium | 8.3 / 4.5 | 9.2 (9.1-9.2) / 7.8 | 9.4 (9.3-9.6) / 7.3 | 8.4 / 6.7 |
+| high | 10.0 / **7.6** | 9.7 (9.6-9.8) / 7.7 | 10.0 (9.9-10.2) / 8.0 | 9.1 / 7.0 |
+| ultra | 16.7 / 4.9 | 16.7 (16.5-16.8) / 8.2 | 16.7 (16.7-16.9) / 7.5 | 16.3 / 6.9 |
+
+High with `load=1`, that separate set, three runs each in turn: day dry 9.7, day storm 10.0, night dry 9.9, night storm 10.0 ms GPU.
+
+Missed, causes not known:
+- High without load: CPU 7.6 ms, limit 7.5. One run.
+- Ultra, night and storm: one of three runs had frames of 50 and 33 ms, limit 40.
+- High with load, day dry: one of the six runs had a frame of 33 ms, limit 20.
+- Ultra is over its aim of 16 ms GPU at 60 fps. v0.1.3 had 15.4 with load.
+
+Still to do: v0.1.3 and this version in turn, for the CPU time.
+
+### v0.1.5 by day and at night in a storm
+
+Plugged in, visible window, 1920x1080, 20 seconds a run, commit 91e1e53, 2026-12-29. Every run held 60 fps and every limit is met. GPU p95 /
+CPU p95 in ms, then the worst frame; with load the median of three runs. Night is 22:00 in a storm.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Fast route |
+|---|---|---|---|---|
+| low | 6.95 / 3.7, 16.9 | 6.95 / 4.2, 16.9 | 7.66 / 4.0, 16.9 | 7.06 / 4.1, 16.9 |
+| medium | 8.55 / 4.1, 16.9 | 9.35 / 4.6, 17.0 | 10.09 / 4.6, 18.2 | 8.33 / 4.3, 16.9 |
+| high | 9.03 / 3.2, 18.9 | 9.70 / 4.9, 17.0 | 10.60 / 5.1, 17.9 | 9.10 / 4.1, 16.9 |
+| ultra | 15.07 / 3.7, 16.9 | 14.95 / 5.2, 18.2 | 15.88 / 5.8, 17.2 | 14.61 / 4.6, 16.9 |
+
+- High with load, v0.1.3 and this version in turn, three runs each: GPU p95 10.1 and 9.69 ms, CPU p95 4.3 and 4.7 ms.
+- Driving through the full market, two rows: high GPU p95 10.2 and 9.2 ms, worst frame 19.6 ms. Medium 9.4 and 8.8 ms, but 7 of 722 frames
+  took 20 to 21.1 ms. These are not on the benchmark's route.
+- The ghost costs nothing that can be measured (0.02 ms at 7 m).
+- Street life, `singleCosts()`: under 0.4 ms between low and high, on high and on ultra. Contact shade and mirrors on ultra: 1.6 ms.
+
+### Particles, rain cover, cones, neon and shafts of light
+
+Measured as in the section above. GPU p95 / CPU p95 in ms, then the worst frame.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Fast route |
+|---|---|---|---|---|
+| low | 6.60 / 2.7, 16.9 | 6.91 / 4.1, 16.9 | 7.68 / 4.2, 17.1 | 6.70 / 4.1, 16.9 |
+| medium | 8.17 / 3.0, 16.9 | 9.70 / 4.9, 17.0 | 10.34 / 4.7, 16.9 | 8.24 / 4.5, 16.9 |
+| high | 8.84 / 3.3, 17.0 | 9.70 / 4.7, 17.0 | 10.56 / 5.0, 17.2 | 8.84 / 4.4, 16.9 |
+| ultra | 14.75 / 3.5, 16.9 | 14.07 / 5.4, 17.1 | 14.93 / 6.0, 17.7 | 14.18 / 4.9, 16.9 |
+
+All limits are met. Off and on in turn on high: cones 0.15 ms, rain and splashes 0.05, neon 0.05, 120 puffs of smoke before the camera 0.14. On ultra: cones 0.27 ms,
+shafts 0.19, smoke 0.30. Drawing the rain cover takes 0.1 ms of the processor, only after 8 m. A second, half-size drawing of the scene for
+a planar reflection costs 1.59 ms on ultra, so it was left out.
+
 ### Reading GPU times
 
 The graphics chip lowers its clock when it has little to do, so `bench=1` hides savings: halving
@@ -352,3 +423,7 @@ its figures only with each other, not with the limits. High, worst of ten downto
 | lamp posts and signals | 0.3 |
 
 Shader detail costs almost nothing: level 0 instead of 2 saved under 0.1 ms.
+
+### Release check for v0.1.5
+
+High with `load=1` at 22:00 in a storm, plugged in, 1920x1080, three runs: GPU p95 10.0 to 10.3 ms, CPU p95 6.0 ms, worst frame 17 ms.

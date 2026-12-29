@@ -24,8 +24,12 @@ export function createRaceHud(ctx) {
       if (!visible) return;
       write('count', counting ? String(Math.max(1, Math.ceil(race.countdown))) : '');
       write('clock', formatTime(time));
-      const bestText = best === null ? 'no best time yet' : `best ${formatTime(best)}`;
-      if (phase === 'finished') write('detail', `${record ? 'New best' : 'Finished'} in the ${CAR_NAMES[race.car]}, ${bestText}. T to race again`);
+      const rival = race.challenge?.car === race.car ? race.challenge : null;
+      const bestText = rival && phase !== 'finished' ? `${formatTime(rival.time)} to beat` : best === null ? 'no best time yet' : `best ${formatTime(best)}`;
+      if (phase === 'finished' && rival) {
+        const gap = Math.abs(rival.time - time).toFixed(1);
+        write('detail', `${time < rival.time ? `Challenge won by ${gap} s` : `${gap} s short of the challenge`}, ${bestText}. ${ctx.input.label('restart_race')} to race again`);
+      } else if (phase === 'finished') write('detail', `${record ? 'New best' : 'Finished'} in the ${CAR_NAMES[race.car]}, ${bestText}. ${ctx.input.label('restart_race')} to race again, ${ctx.input.label('pause')} for a challenge link`);
       else write('detail', `${counting ? PLACE_NAMES.race : `Checkpoint ${index + 1} of ${course.checkpoints.length}`}, ${bestText}`);
     },
   };

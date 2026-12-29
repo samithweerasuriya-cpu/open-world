@@ -51,7 +51,7 @@ export default async function (test) {
       const plain = read();
       post = createLastPass(renderer, scene, camera);
       post.resize();
-      Object.assign(post.effects, { shade: false, mirror: false, bloom: false });
+      Object.assign(post.effects, { shade: false, mirror: false, shafts: false, bloom: false });
       post.render();
       const own = read();
       assert(new Set(plain).size > 8, 'nothing was drawn');
@@ -115,7 +115,7 @@ export default async function (test) {
       post = createLastPass(renderer, scene, camera);
       post.resize();
       const draw = (mirror) => {
-        Object.assign(post.effects, { shade: false, bloom: false, mirror });
+        Object.assign(post.effects, { shade: false, shafts: false, bloom: false, mirror });
         post.render();
         return read();
       };

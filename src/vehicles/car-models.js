@@ -202,6 +202,7 @@ export function buildCarGeometry(id) {
   addInterior(trim, shape, eye);
 
   // Bumpers, grille, lamps.
+  const lamps = { front: null, back: null }; // middle of the right one, seen from the driver
   const wide = boxy ? 0.96 : 0.9;
   for (const [z, d] of [[front, -1], [back, 1]]) {
     const end = shape.half(z) * 2;
@@ -239,6 +240,7 @@ export function buildCarGeometry(id) {
       trim.box(tx - side * tw2 * 0.3, ty + th * 0.15, back + 0.01, tw2 * 0.26, th * 0.7, 0.03, 0xc9cccb, { bottom: true });
       trim.box(tx + side * tw2 * 0.25, ty + th * 0.2, back + 0.01, tw2 * 0.32, th * 0.6, 0.03, 0xd23a30, { bottom: true });
     }
+    if (side > 0) Object.assign(lamps, { front: [x, lampY + lampH / 2, front], back: [tx, ty + th / 2, back] });
     // Mirror on a stalk, in body colour.
     trim.box(side * (bw + 0.05), belt + 0.05, c.z0 + 0.42, 0.14, 0.03, 0.04, DARK, { bottom: true });
     paint.box(side * (bw + 0.16), belt + 0.03, c.z0 + 0.4, 0.17, 0.12, 0.1, WHITE, { bottom: true, topX: 0.15, topZ: 0.06 });
@@ -263,7 +265,6 @@ export function buildCarGeometry(id) {
   const lineAt = (z, w) => trim.box(0, shape.top(z) + 0.012, z, w, 0.012, 0.012, 0x0c0d0e);
   lineAt(c.z0 - 0.07, W * 0.8);
   if (back - c.z1 > 0.35) lineAt(c.z1 + 0.1, W * 0.78);
-  for (const x of [-0.42, 0.12]) trim.box(x, belt + 0.035, c.z0 + 0.03, 0.46, 0.014, 0.014, BLACK);
   trim.box(W * 0.28, -belt - 0.01, back - 0.02, 0.07, 0.06, 0.14, 0x6b6f70, { bottom: true });
   trim.box(-tw * 0.8, top + 0.02, c.t1 - 0.12, 0.012, 0.42, 0.012, BLACK, { shiftZ: 0.16 });
   if (id === 'coupe') {
@@ -284,7 +285,20 @@ export function buildCarGeometry(id) {
     }
     for (let i = 0; i < 4; i++) trim.box(0, top + 0.09, mix(c.t0 + 0.25, c.t1 - 0.25, i / 3), tw * 1.66, 0.03, 0.05, DARK, { bottom: true });
   }
-  return { paint: paint.smooth(35).build(), trim: trim.build(), glass: glass.build(), far: buildFar(shape) };
+  return { paint: paint.smooth(35).build(), trim: trim.build(), glass: glass.build(), far: buildFar(shape), lamps, wipers: wiperSpots(shape) };
+}
+
+/** Where the wipers turn, and the way up the windscreen. */
+function wiperSpots({ c, belt }) {
+  const tilt = Math.atan2(c.height, c.t0 - c.z0);
+  return { pivots: [-0.65, -0.11], y: belt + 0.03, z: c.z0 + 0.02, up: [0, Math.sin(tilt), Math.cos(tilt)], out: [0, Math.cos(tilt), -Math.sin(tilt)] };
+}
+
+/** One wiper blade, from where it turns along +x. */
+export function buildWiperGeometry() {
+  const g = new GeoBuilder();
+  g.box(0.23, 0, 0, 0.46, 0.014, 0.014, BLACK, { bottom: true });
+  return g.build();
 }
 
 /** Room inside the sloping glass at a height: back, front and half width, less a safe gap. */

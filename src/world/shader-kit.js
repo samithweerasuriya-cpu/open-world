@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.js';
+import { CITY_LIGHTS } from '../config.js';
 import { STREET_GLSL } from './street-picture.js';
 
 /** Uniforms every world shader shares. atmosphere.js owns the sky values. */
@@ -15,6 +16,16 @@ export const shared = {
   uCloudDark: { value: new THREE.Color() },
   uCover: { value: 0.7 },
   uDaylight: { value: 1 },
+  uNight: { value: 0 }, // 0 by day, 1 when every lamp is on
+  uWet: { value: 0 }, // how wet the ground is
+  uRain: { value: 0 }, // how hard it rains
+  uFlash: { value: 0 }, // lightning, read by the sky only
+  uMist: { value: 0 }, // haze that hides the sky too
+  uWindows: { value: 0.13 }, // share of windows with a light behind them
+  uCityLight: { value: null }, // see city-lights.js
+  uCityArea: { value: new THREE.Vector3() }, // corner of that picture, and its size upside down
+  uBeam: { value: new THREE.Vector4() }, // the headlamps of the player's car: place and strength
+  uBeamDir: { value: new THREE.Vector3(0, 0, -1) },
   uStreet: { value: null }, // see street-picture.js
   uGrade: { value: new THREE.Vector3(1, 1, 0.1) }, // see tone-curve.js
 };
@@ -24,7 +35,7 @@ uniform float uTime;
 uniform sampler2D uNoise;
 uniform sampler2D uGrain;
 uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uCloudLight, uCloudDark;
-uniform float uCover, uDaylight;
+uniform float uCover, uDaylight, uNight, uWindows, uWet, uRain, uMist;
 float hash1(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -50,6 +61,42 @@ vec3 envColor(vec3 d) {
   sky += uSunColor * 0.25 * pow(max(dot(d, uSunDir), 0.0), 10.0);
   return mix(uHorizon * 0.22, sky, smoothstep(0.02, 0.42, d.y));
 #endif
+}
+`;
+
+const vec3 = (values) => `vec3(${values.map((v) => v.toFixed(3)).join(', ')})`;
+const { lamp, beam } = CITY_LIGHTS;
+/** Light from street lamps and the player's headlamps. By day it costs one comparison. */
+export const NIGHT_GLSL = `
+uniform sampler2D uCityLight;
+uniform vec3 uCityArea, uBeamDir;
+uniform vec4 uBeam;
+vec3 nightLight(vec3 at, vec3 n) {
+  // Read a little in front of a wall: its own side of the street counts, not the one behind it.
+  vec2 spot = (at.xz + n.xz * 2.0 - uCityArea.xy) * uCityArea.z;
+  float pool = texture2D(uCityLight, spot).r * 2.0;
+  vec2 rim = abs(spot - 0.5);
+  pool *= smoothstep(0.5, 0.44, max(rim.x, rim.y)) * smoothstep(${(lamp.height + 1.5).toFixed(1)}, ${(lamp.height - 3).toFixed(1)}, at.y);
+  vec3 light = ${vec3(lamp.light)} * pool * (0.55 + 0.45 * n.y) * uNight;
+  if (uBeam.w > 0.0) {
+    vec3 ray = at - uBeam.xyz;
+    float dist = length(ray);
+    ray /= max(dist, 0.01);
+    float aim = dot(ray, uBeamDir);
+    float cone = smoothstep(0.86, 0.985, aim) * 0.8 + smoothstep(0.55, 0.95, aim) * 0.2;
+    float facing = 0.4 + 0.6 * clamp(-dot(ray, n) * 3.0, 0.0, 1.0);
+    light += ${vec3(beam.light)} * uBeam.w * cone * facing * smoothstep(${beam.reach.toFixed(1)}, 4.0, dist) / (1.0 + dist * dist * 0.0025);
+  }
+  return light;
+}
+/** Street lamps mirrored in wet ground: where a ray from it reaches the height of the lamps, there is one or not. */
+vec3 lampMirror(vec3 at, vec3 ray) {
+  float up = max(ray.y, 0.03);
+  vec2 spot = (at.xz + ray.xz * (${lamp.height.toFixed(1)} - at.y) / up - uCityArea.xy) * uCityArea.z;
+  float near = min(1.0, texture2D(uCityLight, spot).r * 2.0);
+  vec2 rim = step(abs(spot - 0.5), vec2(0.5));
+  near *= near;
+  return ${vec3(lamp.light)} * near * near * uNight * rim.x * rim.y;
 }
 `;
 
@@ -100,9 +147,11 @@ export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBo
           kitWorld = instanceMatrix * kitWorld;
         #endif
         vWorld = (modelMatrix * kitWorld).xyz;`);
-    shader.fragmentShader = varyings + SHARED_GLSL + MIRROR_GLSL + fragmentHead + shader.fragmentShader
+    shader.fragmentShader = varyings + SHARED_GLSL + NIGHT_GLSL + MIRROR_GLSL + fragmentHead + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ ${color} }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ ${normal} }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (uNight > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * nightLight(vWorld, normalize(vWorldNormal));`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${MIRROR_ALPHA_GLSL}`);
   };
   return material;

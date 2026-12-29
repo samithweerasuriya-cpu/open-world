@@ -1,13 +1,14 @@
 import { DECK_HEIGHT, PAVEMENT_HEIGHT } from '../config.js';
+import { blockAt } from './block-shapes.js';
+import { insidePolygon } from './polygon.js';
 
 export const SURFACES = ['asphalt', 'pavement', 'planks', 'grass', 'soil', 'sand'];
 
-const PARK_EDGE = 4; // metres of pavement around the grass of a park
 const SHORE = 12; // metres past the city's edge where the ground turns to sand
 const ON_TOP = 1; // metres above the ground: standing on a container, a car or a roof
 const ON_TOP_OUTSIDE = 2; // the drawn hills cut corners, by more than a metre on the ridge
 
-const inside = (r, x, z, margin = 0) => x >= r.x0 + margin && x <= r.x1 - margin && z >= r.z0 + margin && z <= r.z1 - margin;
+const inside = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
 
 /**
  * What someone at a point stands on. Follows what `addGround` in chunk-builder.js draws, the highest first;
@@ -20,11 +21,13 @@ const inside = (r, x, z, margin = 0) => x >= r.x0 + margin && x <= r.x1 - margin
  * @returns {string} one of SURFACES
  */
 export function groundAt(plan, x, z, y = -Infinity) {
-  const { cityRect, outerRects, blocks } = plan.network;
+  const { cityRect, outerRects } = plan.network;
   if (inside(cityRect, x, z)) {
-    for (const block of blocks) {
-      if (!inside(block, x, z)) continue;
-      return block.park && inside(block, x, z, PARK_EDGE) && y < PAVEMENT_HEIGHT + ON_TOP ? 'grass' : 'pavement';
+    const block = blockAt(plan.network, x, z);
+    if (block) {
+      if (y >= PAVEMENT_HEIGHT + ON_TOP) return 'pavement';
+      if (block.green && insidePolygon(block.green.points, x, z)) return 'grass';
+      return block.tarmac && insidePolygon(block.tarmac.points, x, z) ? 'asphalt' : 'pavement';
     }
     return y > ON_TOP ? 'pavement' : 'asphalt';
   }

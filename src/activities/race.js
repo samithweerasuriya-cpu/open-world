@@ -1,17 +1,22 @@
 import { RACE } from '../config.js';
 import { yawOf } from '../core/transform.js';
 import { CAR_NAMES } from '../names.js';
+import { LAYOUT_VERSION } from '../roads/road-network.js';
+import { HANDLING_VERSION } from '../vehicles/handling.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 
-/** Best times by city seed and car type, kept in the save. */
-export function createRecords(save, seed) {
+/** Times are only compared when they were driven on the same streets, with the same handling. */
+export const RACE_RULES = `${LAYOUT_VERSION}.${HANDLING_VERSION}`;
+
+/** Best times by rules, city seed and car type, kept in the save. */
+export function createRecords(save, seed, rules = RACE_RULES) {
   const all = () => {
     const stored = save.get('races', null);
     return stored && typeof stored === 'object' ? stored : {};
   };
   return {
     best(car) {
-      const time = all()[seed]?.[car];
+      const time = all()[rules]?.[seed]?.[car];
       return Number.isFinite(time) && time > 0 ? time : null;
     },
     /** @returns {boolean} true when it is a new best */
@@ -19,7 +24,7 @@ export function createRecords(save, seed) {
       const best = this.best(car);
       if (best !== null && best <= time) return false;
       const races = all();
-      save.set('races', { ...races, [seed]: { ...races[seed], [car]: +time.toFixed(3) } });
+      save.set('races', { ...races, [rules]: { ...races[rules], [seed]: { ...races[rules]?.[seed], [car]: +time.toFixed(3) } } });
       return true;
     },
   };
@@ -51,6 +56,10 @@ export function createRace(ctx, course) {
     car: null,
     best: null,
     record: false,
+    runs: 0, // starts so far
+    /** Set by a challenge link: { car, time }. */
+    challenge: null,
+    result: null, // the last finished race, { car, time }
     get active() {
       return race.phase === 'countdown' || race.phase === 'running';
     },
@@ -60,6 +69,15 @@ export function createRace(ctx, course) {
     /** True when the player is at the start line. */
     atStart: false,
 
+    /** Take the car of the challenge, wherever one stands, and start. */
+    accept() {
+      const { car } = race.challenge;
+      const own = player.state.vehicleId;
+      if (own !== null && entities.get(own, 'vehicle').type === car) race.vehicleId = own;
+      else for (const [id, vehicle] of entities.all('vehicle')) if (vehicle.type === car && id !== own) { race.vehicleId = id; break; }
+      race.phase = 'finished'; // so that `begin` takes that car
+      race.begin();
+    },
     begin() {
       const id = race.active || race.phase === 'finished' ? race.vehicleId : player.state.vehicleId;
       if (id === null) return;
@@ -76,7 +94,7 @@ export function createRace(ctx, course) {
       ctx.hud.flash();
       vehicles.holdStill(RACE.countdown);
       Object.assign(race, {
-        phase: 'countdown', time: 0, index: 0, countdown: RACE.countdown, vehicleId: id, car: type, best: records.best(type), record: false,
+        runs: race.runs + 1, phase: 'countdown', time: 0, index: 0, countdown: RACE.countdown, vehicleId: id, car: type, best: records.best(type), record: false,
       });
     },
     quit() {
@@ -124,6 +142,7 @@ export function createRace(ctx, course) {
       race.phase = 'finished';
       race.record = records.submit(race.car, race.time);
       race.best = records.best(race.car);
+      race.result = { car: race.car, time: race.time };
       events.emit('race_finished', { ...state, best: race.best, record: race.record });
       return undefined;
     },
@@ -134,7 +153,7 @@ export function createRace(ctx, course) {
       if (player.state.vehicleId === null) return 'Bring a car here to start the race';
       const { type } = entities.get(player.state.vehicleId, 'vehicle');
       const best = records.best(type);
-      return `F  Start the race${best === null ? '' : `   ${CAR_NAMES[type]} best ${formatTime(best)}`}`;
+      return `${input.label('start_race')}  Start the race${best === null ? '' : `   ${CAR_NAMES[type]} best ${formatTime(best)}`}`;
     },
   };
 

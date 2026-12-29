@@ -1,3 +1,4 @@
+import { RACE_RULES } from '../src/activities/race.js';
 import { createAutopilot } from '../src/debug/benchmark.js';
 import { createSim } from './drive-check.js';
 
@@ -8,6 +9,7 @@ import { createSim } from './drive-check.js';
 export function race(game = window.openWorld) {
   const s = createSim(game);
   const { race: r, plan, events } = game;
+  const ghosts = [...game.save.ghosts.all()];
   const saved = game.save.get('races', null);
   game.save.set('races', {}); // the driver here must not set the player's records
   const seen = [];
@@ -52,8 +54,9 @@ export function race(game = window.openWorld) {
   report.onFoot = r.phase;
   r.quit();
   report.quit = r.phase;
-  report.stored = JSON.stringify(game.save.get('races', null)?.[plan.seed]);
+  report.stored = JSON.stringify(game.save.get('races', null)?.[RACE_RULES]?.[plan.seed]);
   off.forEach((stop) => stop());
   game.save.set('races', saved);
+  game.save.ghosts.replace(ghosts);
   return report;
 }

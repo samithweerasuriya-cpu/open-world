@@ -1,5 +1,5 @@
 /*
- * Runs before the game: is this a device and a browser that can play it? Then download with a
+ * Runs before the game: can this browser play it, and is it a phone? Then download with a
  * loading bar and start. A classic script in old syntax, so that old browsers can still read it
  * and show the message. Nothing large is fetched before the checks have passed.
  */
@@ -132,12 +132,11 @@
 
   /** The game reports back here while it builds the city. */
   window.gameLoader = {
+    phone: isTouchOnly(), // touch controls, and nothing heavier than a phone can take
     building: function (share) { progress(DOWNLOAD_SHARE + share * (1 - DOWNLOAD_SHARE)); },
     finished: function () { bar.hidden = true; }
   };
 
-  if (isTouchOnly()) {
-    message('A computer is needed', 'This game does not have touch controls yet. Please open it on a computer with a keyboard and mouse.',
-      'I have a keyboard and mouse', start);
-  } else start();
+  if (window.gameLoader.phone) document.body.setAttribute('data-phone', '');
+  start();
 })();

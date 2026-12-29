@@ -1,4 +1,6 @@
 import { createRng } from '../core/rng.js';
+import { cornersOf, insideCorners } from './footprint.js';
+import { insetPolygon } from './polygon.js';
 import { DECALS, SHOP_UNITS } from './atlases.js';
 import { bayCount, groundUnits, isShop, OPEN_SHOPS, shopSigns, wallPlane } from './shop-fronts.js';
 import { FACADE } from './surfaces.js';
@@ -54,34 +56,49 @@ export function addBuildingShell(b, walls, far) {
       walls.facade = [FACADE[t.wall], style, face.width / bays, (t.h - from) / floors];
       face.panel(walls, 0, from, 0, face.width, t.h - from, t.tint, [side * 40, index * 60, side * 40 + bays, index * 60 + floors]);
     }
-    const x = b.x + t.ox;
-    const z = b.z + t.oz;
     const brick = b.cornice && t.wall === 'brick';
-    const lip = brick ? 0.7 : 0.16;
-    far.box(x, t.y + t.h - 0.25, z, t.sx + lip * 0.4, 0.8, t.sz + lip * 0.4, b.cornice ? b.trim : b.roof, { topX: t.sx + lip, topZ: t.sz + lip, top: null });
-    // A real parapet: the roof sits below its rim.
-    const rim = 0.35;
-    const topY = t.y + t.h + 0.55;
-    for (const [px, pz, w, d] of [[0, -1, t.sx + lip, rim], [0, 1, t.sx + lip, rim], [-1, 0, rim, t.sz + lip], [1, 0, rim, t.sz + lip]]) {
-      const ox = x + px * ((t.sx + lip) / 2 - rim / 2);
-      const oz = z + pz * ((t.sz + lip) / 2 - rim / 2);
-      far.box(ox, topY - 0.02, oz, w, 0.3, d, brick ? b.trim : 0x77766f);
-    }
-    far.flat(x - (t.sx + lip) / 2, z - (t.sz + lip) / 2, x + (t.sx + lip) / 2, z + (t.sz + lip) / 2, topY, b.roof);
+    addRoof(cornersOf(b, t), t.y + t.h, brick ? 0.7 : 0.16, b.cornice ? b.trim : b.roof, brick ? b.trim : 0x77766f, b.roof, far);
   });
   const top = b.tiers[b.tiers.length - 1];
-  const roofX = b.x + top.ox;
-  const roofZ = b.z + top.oz;
+  const corners = cornersOf(b, top);
   const roofY = top.y + top.h + 0.55;
   if (b.mast) {
-    far.box(roofX + top.sx * 0.2, roofY, roofZ, 0.7, b.mast, 0.7, 0x5d6468, { topX: 0.15, topZ: 0.15 });
-    far.box(roofX - top.sx * 0.15, roofY, roofZ, top.sx * 0.4, 3, top.sz * 0.5, 0x6d6c68);
+    onRoof(far, corners, 0.7, 0.5, (x, z) => far.box(x, roofY, z, 0.7, b.mast, 0.7, 0x5d6468, { topX: 0.15, topZ: 0.15 }));
+    onRoof(far, corners, 0.35, 0.5, (x, z) => far.box(x, roofY, z, top.sx * 0.4, 3, top.sz * 0.5, 0x6d6c68));
   }
   if (b.clutter && !b.mast) {
     const [u, v] = b.clutter;
-    far.box(roofX - v * top.sx, roofY, roofZ - u * top.sz, 2.2, 2.3, 2.6, b.trim, { top: b.roof });
+    onRoof(far, corners, 0.5 - v, 0.5 - u, (x, z) => far.box(x, roofY, z, 2.2, 2.3, 2.6, b.trim, { top: b.roof }));
   }
-  if (b.tank) addTank(roofX - top.sx * 0.2, roofY, roofZ + top.sz * 0.2, far);
+  if (b.tank) onRoof(far, corners, 0.3, 0.7, (x, z) => addTank(x, roofY, z, far));
+}
+
+/** Work at a place on the roof, u and v from 0 to 1, turned the way the building stands. */
+function onRoof(builder, corners, u, v, work) {
+  const { x, z } = insideCorners(corners, u, v);
+  const [a, b] = corners;
+  const width = Math.hypot(b.x - a.x, b.z - a.z);
+  builder.turn = { x, z, cos: (b.x - a.x) / width, sin: (b.z - a.z) / width };
+  work(x, z);
+  builder.turn = null;
+}
+
+/** A real parapet: a ledge that leans out, a rim on it, and the roof below that rim. */
+function addRoof(corners, y, lip, ledge, rimColor, roof, far) {
+  const RIM = 0.35;
+  const foot = insetPolygon(corners, -lip * 0.2);
+  const out = insetPolygon(corners, -lip * 0.5);
+  const back = insetPolygon(out, RIM);
+  const at = ({ x, z }, height) => [x, height, z];
+  const [low, edge, rim] = [y - 0.25, y + 0.55, y + 0.83];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    far.quad(at(foot[j], low), at(foot[i], low), at(out[i], edge), at(out[j], edge), ledge);
+    far.quad(at(out[j], edge - 0.02), at(out[i], edge - 0.02), at(out[i], rim), at(out[j], rim), rimColor);
+    far.quad(at(back[i], edge), at(back[j], edge), at(back[j], rim), at(back[i], rim), rimColor);
+    far.quad(at(out[j], rim), at(out[i], rim), at(back[i], rim), at(back[j], rim), rimColor);
+  }
+  far.shape(back, edge, roof);
 }
 
 function addTank(x, y, z, far) {
@@ -141,32 +158,31 @@ export function addBuildingRelief(b, mid, fine) {
     }
   }
 
-  const x = b.x + top.ox;
-  const z = b.z + top.oz;
+  const corners = cornersOf(b, top);
   const y = top.y + top.h + 0.55;
-  const spot = () => [x + rng.range(-0.34, 0.34) * top.sx, z + rng.range(-0.34, 0.34) * top.sz];
+  const somewhere = (work) => onRoof(mid, corners, rng.range(0.16, 0.84), rng.range(0.16, 0.84), work);
   const plant = Math.min(5, 1 + Math.floor((top.sx * top.sz) / 90));
   for (let i = 0; i < plant; i++) {
-    const [px, pz] = spot();
-    const w = rng.range(1.2, 2.4);
-    mid.box(px, y, pz, w, 0.25, w * 0.8, DARK);
-    mid.box(px, y + 0.25, pz, w, rng.range(0.7, 1.2), w * 0.75, 0x86898a, { top: 0x6d7071 });
-    mid.prism(px, y + 0.25 + 1.2, pz, w * 0.3, w * 0.3, 0.12, 8, DARK, { top: 0x1d2022 });
+    somewhere((px, pz) => {
+      const w = rng.range(1.2, 2.4);
+      mid.box(px, y, pz, w, 0.25, w * 0.8, DARK);
+      mid.box(px, y + 0.25, pz, w, rng.range(0.7, 1.2), w * 0.75, 0x86898a, { top: 0x6d7071 });
+      mid.prism(px, y + 0.25 + 1.2, pz, w * 0.3, w * 0.3, 0.12, 8, DARK, { top: 0x1d2022 });
+    });
   }
-  for (let i = 0; i < 3; i++) {
-    const [px, pz] = spot();
-    mid.prism(px, y, pz, 0.12, 0.12, rng.range(0.5, 1.3), 6, 0x6a6d6c, { top: 0x1d2022 });
-  }
+  for (let i = 0; i < 3; i++) somewhere((px, pz) => mid.prism(px, y, pz, 0.12, 0.12, rng.range(0.5, 1.3), 6, 0x6a6d6c, { top: 0x1d2022 }));
   if (rng.chance(0.6)) {
-    const [px, pz] = spot();
-    const run = rng.range(3, 6);
-    mid.box(px, y + 0.35, pz, run, 0.5, 0.6, 0x90928f, { bottom: true });
-    mid.box(px + run / 2, y, pz, 0.6, 1.1, 0.7, 0x90928f);
+    const run = Math.min(rng.range(3, 6), top.sx * 0.3);
+    somewhere((px, pz) => {
+      mid.box(px, y + 0.35, pz, run, 0.5, 0.6, 0x90928f, { bottom: true });
+      mid.box(px + run / 2, y, pz, 0.6, 1.1, 0.7, 0x90928f);
+    });
   }
   if (rng.chance(0.5)) {
-    const [px, pz] = spot();
-    mid.box(px, y, pz, 0.06, 3.4, 0.06, 0x4d5052);
-    for (const h of [2.2, 2.7, 3.2]) mid.box(px, y + h, pz, 1.3 - h * 0.2, 0.04, 0.04, 0x4d5052);
+    somewhere((px, pz) => {
+      mid.box(px, y, pz, 0.06, 3.4, 0.06, 0x4d5052);
+      for (const h of [2.2, 2.7, 3.2]) mid.box(px, y + h, pz, 1.3 - h * 0.2, 0.04, 0.04, 0x4d5052);
+    });
   }
 }
 

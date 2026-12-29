@@ -1,28 +1,28 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
 import { createRng } from '../core/rng.js';
+import { pointAlong } from '../roads/polyline.js';
 
 const WHITE = 0xaeada6;
 const YELLOW = 0xab8a40;
 const PATCHES = [0x3b3d3f, 0x434547, 0x5a5b5a, 0x36383a];
 
+/** Turn that lays the length of something along a direction, and the one that makes a prop face that way. */
+export const yawAlong = (dirX, dirZ) => Math.atan2(-dirZ, dirX);
+export const yawFacing = (dirX, dirZ) => Math.atan2(-dirX, -dirZ);
+
 /** Lane paint, patched tarmac, street furniture, vents and kerbside parking. */
-export function planStreets(seed, { junctions, segments }, add) {
+export function planStreets(seed, { segments }, add) {
   const parking = [];
   const vents = [];
 
   for (const segment of segments) {
     const rng = createRng(seed, 'segment', segment.id);
     const wear = createRng(seed, 'wear', segment.id); // separate, so looks never move parked cars
-    const a = junctions[segment.a];
-    const b = junctions[segment.b];
-    const alongX = segment.axis === 'x';
-    const start = alongX ? a.x + a.halfX : a.z + a.halfZ;
-    const end = alongX ? b.x - b.halfX : b.z - b.halfZ;
-    const centre = alongX ? a.z : a.x;
-    const point = (along, across) => (alongX ? [along, centre + across] : [centre + across, along]);
+    const start = segment.startClear;
+    const end = segment.length - segment.endClear;
     const strip = (along, across, length, width, hex, y = 0.03) => {
-      const [x, z] = point(along, across);
-      add.marking({ x, z, sx: alongX ? length : width, sz: alongX ? width : length, hex, y });
+      const { x, z, dirX, dirZ } = pointAlong(segment, along, across);
+      add.marking({ x, z, sx: length, sz: width, yaw: yawAlong(dirX, dirZ), hex, y });
     };
     const line = (...args) => {
       if (!wear.chance(0.12)) strip(...args); // some paint has worn away
@@ -59,7 +59,7 @@ export function planStreets(seed, { junctions, segments }, add) {
     if (segment.kind === 'outer') continue;
 
     if (wear.chance(0.5)) {
-      const [x, z] = point(wear.range(start + 8, end - 8), wear.pick([-1, 1]) * wear.range(0.9, 1.6));
+      const { x, z } = pointAlong(segment, wear.range(start + 8, end - 8), wear.pick([-1, 1]) * wear.range(0.9, 1.6));
       vents.push({ x, z, phase: wear.next() });
       add.prop('vent', x, 0.02, z);
     }
@@ -69,13 +69,12 @@ export function planStreets(seed, { junctions, segments }, add) {
     // Furniture stops short of the corner so nothing stands in the junction.
     const furnish = (type, s, side, inset, yaw, scale) => {
       if (s > end - 2) return;
-      const [x, z] = point(s, side * (segment.half + inset));
-      add.prop(type, x, PAVEMENT_HEIGHT, z, yaw, scale);
+      const { x, z, dirX, dirZ } = pointAlong(segment, s, side * (segment.half + inset));
+      add.prop(type, x, PAVEMENT_HEIGHT, z, yaw ?? yawFacing(dirZ * side, -dirX * side), scale);
     };
     for (let s = start + 8; s < end - 6; s += 24) {
       for (const side of [-1, 1]) {
-        const yaw = alongX ? (side > 0 ? 0 : Math.PI) : side > 0 ? Math.PI / 2 : -Math.PI / 2;
-        furnish('lamp', s + (side > 0 ? 12 : 0), side, 0.7, yaw);
+        furnish('lamp', s + (side > 0 ? 12 : 0), side, 0.7);
         if (wear.chance(segment.kind === 'avenue' ? 0.85 : 0.5)) {
           furnish(wear.chance(0.65) ? 'tree' : 'treeRust', s + (side > 0 ? 0 : 12), side, 1.1, wear.range(0, 6.28), wear.range(0.8, 1.15));
         }
@@ -89,9 +88,8 @@ export function planStreets(seed, { junctions, segments }, add) {
       for (let s = start + 12; s < end - 12; s += 7) {
         for (const side of [-1, 1]) {
           if (!rng.chance(0.13)) continue;
-          const [x, z] = point(s, side * (segment.half - 1.25));
-          // Right-hand traffic: the south side heads east, the east side heads north.
-          parking.push(alongX ? { x, z, dirX: side, dirZ: 0 } : { x, z, dirX: 0, dirZ: -side });
+          const { x, z, dirX, dirZ } = pointAlong(segment, s, side * (segment.half - 1.25));
+          parking.push({ x, z, dirX: dirX * side, dirZ: dirZ * side }); // traffic keeps right
         }
       }
     }
@@ -100,19 +98,24 @@ export function planStreets(seed, { junctions, segments }, add) {
 }
 
 /** Start on the pavement of a central street, next to one of each car. */
-export function planSpawn({ segments, junctions }) {
-  const suitable = segments.filter((s) => s.parking && s.axis === 'z');
+export function planSpawn({ segments }) {
   let best = null;
-  for (const segment of suitable) {
-    const a = junctions[segment.a];
-    const b = junctions[segment.b];
-    const z = (a.z + b.z) / 2;
-    const score = Math.hypot(a.x + 110, z - 60) - (b.z - a.z) * 0.3;
-    if (!best || score < best.score) best = { score, x: a.x, z, half: segment.half };
+  for (const segment of segments) {
+    const s = segment.length / 2;
+    const { x, z, dirX, dirZ } = pointAlong(segment, s);
+    if (!segment.parking || Math.abs(dirZ) < 0.95) continue;
+    const room = segment.length - segment.startClear - segment.endClear;
+    if (room < 36) continue;
+    const score = Math.hypot(x + 110, z - 60) - room * 0.3;
+    if (!best || score < best.score) best = { score, segment, s: (segment.startClear + segment.length - segment.endClear) / 2, dirX, dirZ };
   }
-  const x = best.x + best.half - 1.25;
-  return {
-    player: { x: best.x + best.half + 1.8, z: best.z + 1, yaw: 0.15 },
-    cars: [-8, 0, 8].map((offset) => ({ x, z: best.z + offset, dirX: 0, dirZ: -1 })),
-  };
+  // The east side of the street, where traffic heads north.
+  const side = best.dirZ > 0 ? -1 : 1;
+  const { segment, s } = best;
+  const cars = [-8, 0, 8].map((offset) => {
+    const { x, z, dirX, dirZ } = pointAlong(segment, s - side * offset, side * (segment.half - 1.25));
+    return { x, z, dirX: dirX * side, dirZ: dirZ * side };
+  });
+  const at = pointAlong(segment, s - side, side * (segment.half + 1.8));
+  return { player: { x: at.x, z: at.z, yaw: yawFacing(at.dirX * side, at.dirZ * side) + 0.15 }, cars };
 }

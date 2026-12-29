@@ -1,4 +1,5 @@
 import { MAP } from '../config.js';
+import { cornersOf } from '../world/footprint.js';
 
 /** Colours shared by the minimap, the city map and its legend. */
 export const MAP_COLORS = {
@@ -6,6 +7,11 @@ export const MAP_COLORS = {
   building: '#77776f', deck: '#7d7364', works: '#6a675e', route: '#6fb4ea', race: '#f0b04a', player: '#ffffff',
 };
 
+const shapeOf = (g, points) => {
+  g.beginPath();
+  for (const p of points) g.lineTo(p.x, p.z);
+  g.fill();
+};
 const rectOf = (g, r) => g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
 
 /**
@@ -32,8 +38,15 @@ export function drawCity(plan) {
   g.fillStyle = MAP_COLORS.road;
   for (const r of [cityRect, ...outerRects]) rectOf(g, r);
   for (const b of blocks) {
-    g.fillStyle = b.park ? MAP_COLORS.park : MAP_COLORS.block;
-    rectOf(g, b);
+    g.fillStyle = b.kind === 'verge' ? MAP_COLORS.land : MAP_COLORS.block;
+    shapeOf(g, b.points);
+    if (b.tarmac) {
+      g.fillStyle = MAP_COLORS.road;
+      shapeOf(g, b.tarmac.points);
+    }
+    if (!b.green || b.kind === 'verge') continue;
+    g.fillStyle = MAP_COLORS.park;
+    shapeOf(g, b.green.points);
   }
   g.fillStyle = MAP_COLORS.deck;
   for (const deck of plan.decks) rectOf(g, deck);
@@ -49,7 +62,7 @@ export function drawCity(plan) {
       }
     }
     g.fillStyle = MAP_COLORS.building;
-    for (const b of chunk.buildings) g.fillRect(b.x - b.tiers[0].sx / 2, b.z - b.tiers[0].sz / 2, b.tiers[0].sx, b.tiers[0].sz);
+    for (const b of chunk.buildings) shapeOf(g, cornersOf(b, b.tiers[0]));
   }
   return canvas;
 }
@@ -136,9 +149,23 @@ const ICONS = {
     g.fillRect(12.6, 6, 3.6, 12);
     line(g, [14.4, 6], [14.4, 3.8]);
   }],
+  clock: ['#8a5a4c', (g) => {
+    ring(g, 12, 12, 5.8, 0, Math.PI * 2);
+    line(g, [12, 8.4], [12, 12], [14.6, 13.6]);
+  }],
   park: ['#4a7a45', (g) => {
     shape(g, [12, 5], [17, 14], [7, 14]);
     g.fillRect(11, 14, 2, 4);
+  }],
+  square: ['#a8654a', (g) => {
+    shape(g, [5.6, 10.6], [7.4, 6.6], [16.6, 6.6], [18.4, 10.6]);
+    g.fillRect(7.2, 10.6, 1.4, 7);
+    g.fillRect(15.4, 10.6, 1.4, 7);
+    g.fillRect(7.2, 13.6, 9.6, 1.6);
+  }],
+  carPark: ['#4a6b96', (g) => {
+    g.fillRect(8.6, 6, 2.4, 12);
+    ring(g, 11.6, 9.4, 2.6, -Math.PI / 2, Math.PI / 2);
   }],
   race: ['#c08a2c', (g) => {
     line(g, [7.4, 18.4], [7.4, 5.6]);

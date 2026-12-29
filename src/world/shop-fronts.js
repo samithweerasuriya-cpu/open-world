@@ -1,4 +1,5 @@
 import { createRng } from '../core/rng.js';
+import { cornersOf, WALL_ENDS } from './footprint.js';
 
 const SHOPS = ['grocery', 'laundry', 'diner', 'hardware', 'electronics', 'bakery', 'bar', 'shutter', 'taggedShutter', 'boarded'];
 export const OPEN_SHOPS = new Set(['grocery', 'laundry', 'diner', 'hardware', 'electronics', 'bakery', 'bar']);
@@ -9,17 +10,19 @@ export const SIGN_COUNT = 32; // matches SHOP_NAMES
 export const bayCount = (width) => Math.max(1, Math.round(width / 4));
 
 /**
- * One side of a box, in local terms: s metres along the wall from its middle, y up from the
+ * One wall of a building, in local terms: s metres along the wall from its middle, y up from the
  * tier's base, out metres from the wall. 0 north, 1 south, 2 east, 3 west.
  */
 export function wallPlane(b, t, side) {
-  const [nx, nz] = [[0, -1], [0, 1], [1, 0], [-1, 0]][side];
-  const [tx, tz] = [nz, -nx]; // along the wall, left to right as seen from outside
-  const reach = (nx ? t.sx : t.sz) / 2;
-  const cx = b.x + t.ox + nx * reach;
-  const cz = b.z + t.oz + nz * reach;
+  const corners = cornersOf(b, t);
+  const [from, to] = WALL_ENDS[side].map((i) => corners[i]);
+  const width = Math.hypot(to.x - from.x, to.z - from.z);
+  const [tx, tz] = [(to.x - from.x) / width, (to.z - from.z) / width]; // along the wall, left to right as seen from outside
+  const [nx, nz] = [-tz, tx];
+  const cx = (from.x + to.x) / 2;
+  const cz = (from.z + to.z) / 2;
   return {
-    width: nx ? t.sz : t.sx,
+    width,
     at: (s, y, out) => [cx + tx * s + nx * out, t.y + y, cz + tz * s + nz * out],
   };
 }
@@ -42,8 +45,9 @@ export function groundUnits(b, t, side, count) {
 
 /**
  * Every shop sign on a building, in the order the street-level mesh draws them. `name` is an
- * index into SHOP_NAMES, and (x, z) is the pavement in front of the door.
- * @returns {{ unit: string, name: number, x: number, z: number }[]}
+ * index into SHOP_NAMES, and (x, z) is the pavement in front of the door, (outX, outZ) points away from the
+ * wall `side`.
+ * @returns {{ unit: string, name: number, x: number, z: number, outX: number, outZ: number, side: number }[]}
  */
 export function shopSigns(b) {
   const t = b.tiers[0];
@@ -56,8 +60,10 @@ export function shopSigns(b) {
     groundUnits(b, t, side, count).forEach((unit, i) => {
       if (!isShop(unit)) return;
       name = (name + 7) % SIGN_COUNT; // neighbours never match
-      const [x, , z] = at(((i + 0.5) * width) / count - width / 2, 0, 1.6);
-      signs.push({ unit, name, x, z });
+      const s = ((i + 0.5) * width) / count - width / 2;
+      const [x, , z] = at(s, 0, 1.6);
+      const [x1, , z1] = at(s, 0, 2.6);
+      signs.push({ unit, name, x, z, outX: x1 - x, outZ: z1 - z, side });
     });
   }
   return signs;

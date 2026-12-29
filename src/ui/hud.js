@@ -41,7 +41,7 @@ export function createHud(ctx) {
       let text = '';
       if (player.state.vehicleId === null) {
         const nearby = vehicles.nearest(player.transform.current.position);
-        if (nearby !== null) text = `E  Drive ${vehicles.label(nearby)}`;
+        if (nearby !== null) text = ctx.input.source === 'touch' ? vehicles.label(nearby) : `${ctx.input.label('interact')}  Drive ${vehicles.label(nearby)}`;
       }
       text ||= ctx.race.prompt();
       if (text !== promptText) {

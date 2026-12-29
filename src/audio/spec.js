@@ -48,12 +48,13 @@ export const FEET = {
  */
 export const PROP_MATERIAL = {
   bin: 'tin', newsRed: 'box', newsBlue: 'box', newsGreen: 'box', barrel: 'drum', scrap: 'scrap', bag: 'rubbish', bench: 'wood',
+  crate: 'slat', pallet: 'scrap', cableDrum: 'wood', aBoard: 'slat', cafeTable: 'box', stall: 'wood', planter: 'stone',
   lamp: 'pole', signal: 'pole', busPole: 'thin-pole', hydrant: 'iron', bollard: 'iron',
   tree: 'trunk', treeRust: 'trunk', rubble: 'stone', busStop: 'glass',
 };
 
 /** Heavy props are heard on the car as well: this share of the strength. */
-export const PROP_THUMP = { lamp: 0.75, signal: 0.8, hydrant: 0.75, busPole: 0.4, bench: 0.6, barrel: 0.4, newsRed: 0.5, newsBlue: 0.5, newsGreen: 0.5 };
+export const PROP_THUMP = { lamp: 0.75, signal: 0.8, hydrant: 0.75, busPole: 0.4, bench: 0.6, barrel: 0.4, cafeTable: 0.42, stall: 0.9, planter: 0.92, cableDrum: 0.62, newsRed: 0.5, newsBlue: 0.5, newsGreen: 0.5 };
 
 /**
  * From a speed in m/s to a strength: `least` at `from`, 1 at `to`, rising fast at first.
@@ -151,6 +152,11 @@ export const BEDS = {
     { loop: 'air-low', level: 0.02, low: 0.35, bright: [400, 1100], sway: GUSTS },
     { loop: 'air-high', level: 0.01, low: 0.15, bright: [900, 3000], sway: GUSTS },
   ],
+  /** Everywhere, by how hard it rains. */
+  rain: [
+    { loop: 'rain', level: 0.026, low: 0.75, bright: [2200, 5200], sway: LONG },
+    { loop: 'sea-near', level: 0.0074, low: 0.4, bright: [900, 1900], speed: 0.8, sway: GUSTS },
+  ],
   /** Slower and lower than by the sea. */
   wasteland: [
     { loop: 'air-low', level: 0.022, low: 0.3, bright: [300, 900], speed: 0.8, sway: { up: [3, 7], down: [4, 10] } },
@@ -175,6 +181,8 @@ export const AROUND = {
   /** one: a buzzing sign on one of so many buildings. */
   sign: { every: [5, 16], one: 7, height: 3.2 },
   steam: { every: [3, 9], height: 0.3 },
+  /** The clock tower strikes the hour: seconds between two strikes; jump: minutes of the game that pass at once when the time is set. */
+  bell: { height: 19.5, every: 1.9, jump: 30 },
 };
 
 /**

@@ -1,3 +1,4 @@
+import { centreOf } from '../src/world/polygon.js';
 import { Object3D, Quaternion, Vector3 } from 'three';
 import { createAudioSystem } from '../src/audio/audio.js';
 import { createBreath } from '../src/audio/breath.js';
@@ -202,7 +203,7 @@ export default async function (test) {
     const again = {};
     for (const _ of makeSounds(again));
     for (const [id, { variants, level, exact }] of Object.entries(SOUNDS)) {
-      assert(made[id].length === variants && (variants > 1 || exact || ['ship-horn', 'far-siren'].includes(id)) && level > 0 && level <= 1, id);
+      assert(made[id].length === variants && (variants > 1 || exact || ['ship-horn', 'far-siren', 'tower-bell'].includes(id)) && level > 0 && level <= 1, id);
       const seen = new Set();
       made[id].forEach((buffer, i) => {
         const data = buffer.getChannelData(0);
@@ -353,10 +354,14 @@ export default async function (test) {
       return heard;
     };
     const stand = (x, z, y) => Object.assign(position, { x, z, y: y + PLAYER.halfHeight + PLAYER.radius });
-    const park = blocks.find((b) => b.park);
+    const green = blocks.find((b) => b.kind === 'promenade' && b.green).green.pieces[0].points;
+    const lawn = centreOf(green);
+    const road = plan.network.segments[0].points[0];
+    const paved = blocks.find((b) => b.kind === 'block' && !b.place);
+    const kerbside = { x: (paved.points[0].x + paved.inner[0].x) / 2, z: (paved.points[0].z + paved.inner[0].z) / 2 };
     const spots = {
-      asphalt: [cityRect.x0 + 2, 0, 0], pavement: [blocks[0].x0 + 1, blocks[0].z0 + 1, 0.15], planks: [cityRect.x0 - 5, 0, 0.04],
-      grass: park && [(park.x0 + park.x1) / 2, (park.z0 + park.z1) / 2, 0.18], sand: [cityRect.x0 - 20, 60, -0.4],
+      asphalt: [road.x, road.z, 0], pavement: [kerbside.x, kerbside.z, 0.15], planks: [cityRect.x0 - 5, 0, 0.04],
+      grass: [lawn.x, lawn.z, 0.18], sand: [cityRect.x0 - 20, 60, -0.4],
       soil: [cityRect.x1 + 40, 60, plan.terrain.height(cityRect.x1 + 40, 60)],
     };
     state.velocity.x = PLAYER.walkSpeed;

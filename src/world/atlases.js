@@ -447,11 +447,12 @@ tiles.arrow = rect(512, 768, 128, 256);
 tiles.busStop = rect(640, 768, 128, 256);
 tiles.carrier0 = rect(1024, 768, 512, 64);
 tiles.carrier1 = rect(1536, 768, 512, 64);
-const STREETS = [...STREET_NAMES.z, ...STREET_NAMES.x];
-const streetCell = (i) => (i < 12 ? [1024 + (i % 4) * 256, 832 + Math.floor(i / 4) * 64] : [768 + ((i - 12) % 1) * 256, 768 + (i - 12) * 32]);
+const STREETS = [...STREET_NAMES.z, ...STREET_NAMES.x, ...STREET_NAMES.d];
+const SMALL_SIGN = 28; // nine of them in the gap beside the bus stop sign
+const streetCell = (i) => (i < 12 ? [1024 + (i % 4) * 256, 832 + Math.floor(i / 4) * 64] : [768, 768 + (i - 12) * SMALL_SIGN]);
 STREETS.forEach((name, i) => {
   const [x, y] = streetCell(i);
-  tiles[`street:${name}`] = rect(x, y, 256, i < 12 ? 64 : 32);
+  tiles[`street:${name}`] = rect(x, y, 256, i < 12 ? 64 : SMALL_SIGN);
 });
 for (let i = 0; i < 32; i++) tiles[`sign${i}`] = rect((i % 4) * 512, 1024 + Math.floor(i / 4) * 128, 512, 128);
 
@@ -677,7 +678,7 @@ export function createDecalAtlas() {
   }));
   STREETS.forEach((name, i) => {
     const [x, y] = streetCell(i);
-    const h = i < 12 ? 64 : 32;
+    const h = i < 12 ? 64 : SMALL_SIGN;
     cell(x, y, 256, h, () => {
       g.fillStyle = '#d9d9d0';
       g.fillRect(0, 0, 256, h);

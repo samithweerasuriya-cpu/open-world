@@ -30,7 +30,7 @@ export function createSway(random, { up, down }) {
 }
 
 /** Shares of nothing, for `createPlaces().at` to fill in. */
-export const noPlace = () => ({ city: 0, waves: 0, boardwalk: 0, wasteland: 0, industry: 0 });
+export const noPlace = () => ({ city: 0, waves: 0, boardwalk: 0, wasteland: 0, industry: 0, rain: 0 });
 
 /**
  * The sound of a place that never stops. The loops themselves are even hiss and hum; all that swells and

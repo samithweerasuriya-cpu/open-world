@@ -45,6 +45,8 @@ const NAMES = {
   'far-siren': ['Far siren', 'streets away, every 4 to 10 minutes'],
   'far-clank': ['Yard', 'distant industry in the wasteland'],
   'sign-buzz': ['Buzzing sign', 'some bars, diners and electronics shops'],
+  'tower-bell': ['Tower clock', 'strikes the hour on the market square'],
+  thunder: ['Thunder', 'in a storm, after the flash'],
   steam: ['Steam vent', 'in the street, where the steam rises'],
   'car-starter': ['Starter', 'before the engine catches'],
   'car-door-open': ['Door opens', 'handle and latch'],
@@ -55,6 +57,7 @@ const NAMES = {
   'hit-scrap': ['Scrap', 'planks and bent sheet on the ground'],
   'hit-rubbish': ['Rubbish bag', 'full plastic bags'],
   'hit-wood': ['Bench', 'wood'],
+  'hit-slat': ['Crate, shop board', 'thin wood'],
   'hit-pole': ['Lamp post, traffic light', 'large steel pole'],
   'hit-thin-pole': ['Bus stop pole', 'thin steel pole'],
   'hit-iron': ['Hydrant, bollard', 'cast iron'],
@@ -66,7 +69,7 @@ const NAMES = {
 };
 
 /** Metres from which each is usually heard. */
-const AWAY = { gull: 22, ship: 300, 'far-siren': 380, 'far-clank': 110, sign: 4, steam: 3 };
+const AWAY = { gull: 22, ship: 300, 'far-siren': 380, 'far-clank': 110, sign: 4, steam: 3, thunder: 0, 'tower-bell': 45 };
 const spotOf = (id) => {
   const away = Object.entries(AWAY).find(([start]) => id.startsWith(start))[1];
   return { x: -away * 0.5, y: 0, z: -away * 0.87 };
@@ -76,6 +79,7 @@ const PLACE_NOTES = {
   city: ['Downtown', 'fans and mains hum behind the walls'],
   waves: ['Waterfront', 'waves on the beach'],
   boardwalk: ['Boardwalk', 'wind from the sea'],
+  rain: ['Rain', 'everywhere, louder in a storm'],
   wasteland: ['Wasteland', 'wind over open ground, distant industry'],
 };
 

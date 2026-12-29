@@ -1,6 +1,7 @@
 import { PLAYER, PLAY_LIMIT, SAFETY } from '../config.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 import { BODIES } from '../vehicles/car-models.js';
+import { WORLD } from '../worlds/world.js';
 
 const FEET = PLAYER.halfHeight + PLAYER.radius;
 
@@ -41,7 +42,7 @@ export function createSafetySystem(ctx) {
         const p = player.transform.current.position;
         const feet = p.y - FEET;
         const depth = terrain.waterDepth(p.x, feet, p.z);
-        if (isBad(p) || depth > SAFETY.playerDrownDepth) {
+        if (isBad(p) || (WORLD.hazards.deepWater && depth > SAFETY.playerDrownDepth)) {
           if (isBad(p)) stats.falls += 1;
           else hud.toast('Too deep. Back to shore.');
           hud.flash();
@@ -56,15 +57,15 @@ export function createSafetySystem(ctx) {
           safe.y = feet + 0.1;
           safe.z = p.z;
         }
-        if (input.wasPressed('reset')) hud.toast('R resets a car while you are driving');
+        if (input.wasPressed('reset')) hud.toast(`${input.label('reset')} resets a car while you are driving`);
       } else {
         const vehicle = entities.get(vehicleId, 'vehicle');
         const p = entities.get(vehicleId, 'transform').current.position;
         const underside = p.y - BODIES[vehicle.type].hull / 2;
         if (input.wasPressed('reset')) {
-          hud.toast(vehicles.reset(vehicleId) === 'road' ? 'Back on the road' : 'Car reset. Press R again for the nearest road.');
+          hud.toast(vehicles.reset(vehicleId) === 'road' ? 'Back on the road' : `Car reset. Press ${input.label('reset')} again for the nearest road.`);
         }
-        vehicle.flooded = terrain.waterDepth(p.x, underside, p.z) > SAFETY.carFloodDepth;
+        vehicle.flooded = WORLD.hazards.deepWater && terrain.waterDepth(p.x, underside, p.z) > SAFETY.carFloodDepth;
         if (vehicle.flooded && sinking === 0) hud.toast('Engine flooded');
         sinking = vehicle.flooded ? sinking + dt : 0;
         if (sinking > SAFETY.carFloodSeconds) {
@@ -77,7 +78,7 @@ export function createSafetySystem(ctx) {
         flippedFor = vehicles.isFlipped(vehicleId) ? flippedFor + dt : 0;
         if (flippedFor > 1.5) {
           flippedFor = -4;
-          hud.toast('Press R to flip the car back over');
+          hud.toast(`Press ${input.label('reset')} to flip the car back over`);
         }
         safe.x = p.x;
         safe.z = p.z;

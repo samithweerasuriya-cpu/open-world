@@ -1,19 +1,30 @@
+import { closestOn, cutLine, directionFrom, lengthsOf, meeting, offsetLine, pointAlong, simplify, tightestRadius } from './polyline.js';
+
 /**
  * Directed lane graph for the whole map. Pure data, no Three.js.
  *
  * nodes: { id, x, z, out: edgeId[], in: edgeId[] }
- * edges: { id, from, to, kind: 'lane' | 'turn', roadId, laneIndex, turn, speed, length, points }
+ * edges: { id, from, to, kind: 'lane' | 'turn', roadId, segment, forward, laneIndex, turn, speed, length, points, lengths }
  *
  * Traffic drives on the right. Lane 0 is nearest the centre line. `points` is a polyline
- * of { x, z } from the start node to the end node.
+ * of { x, z } from the start node to the end node; `lengths` holds the distance to each point.
+ * `speed` is what the sharpest bend of the edge allows, at most the speed of the road.
  */
 export const LANE_WIDTH = 3.5;
+const TURN_SPEED = 7;
+const SIDE_GRIP = 4; // m/s2 sideways that traffic accepts in a bend
+const LANE_START = 3; // metres between the crossing traffic and the end of a lane
+const RING_LANE = 14.5; // radius of the line round a roundabout
+const DEAD_END_LANE = 5;
+const TURN_RADIUS = 12;
+const STRAIGHT_ON = 0.6; // radians
+const HAIRPIN = 1.85; // a right turn sharper than this is only made when there is no other way
 
-const rightOf = (d) => ({ x: -d.z, z: d.x });
+const withLengths = (points) => ({ points, lengths: lengthsOf(points) });
+const bendSpeed = (points, most) => Math.min(most, Math.max(TURN_SPEED, Math.sqrt(SIDE_GRIP * tightestRadius(points))));
 
 /**
- * @param {{ junctions: any[], segments: any[] }} network
- *   junctions: { id, x, z, halfX, halfZ }; segments: { id, a, b, roadId, lanes, speed }
+ * @param {{ junctions: any[], segments: any[] }} network as made by road-network.js
  */
 export function buildLaneGraph({ junctions, segments }) {
   const nodes = [];
@@ -21,17 +32,14 @@ export function buildLaneGraph({ junctions, segments }) {
   const arriving = junctions.map(() => []);
   const leaving = junctions.map(() => []);
 
-  const addNode = (x, z) => {
+  const addNode = ({ x, z }) => {
     const node = { id: nodes.length, x, z, out: [], in: [] };
     nodes.push(node);
     return node;
   };
   const addEdge = (from, to, points, data) => {
-    let length = 0;
-    for (let i = 1; i < points.length; i++) {
-      length += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
-    }
-    const edge = { id: edges.length, from: from.id, to: to.id, points, length, ...data };
+    const lengths = lengthsOf(points);
+    const edge = { id: edges.length, from: from.id, to: to.id, points, lengths, length: lengths[lengths.length - 1], ...data };
     edges.push(edge);
     from.out.push(edge.id);
     to.in.push(edge.id);
@@ -39,91 +47,120 @@ export function buildLaneGraph({ junctions, segments }) {
   };
 
   for (const segment of segments) {
-    for (const [start, end] of [[segment.a, segment.b], [segment.b, segment.a]]) {
-      const a = junctions[start];
-      const b = junctions[end];
-      const span = Math.hypot(b.x - a.x, b.z - a.z);
-      const dir = { x: (b.x - a.x) / span, z: (b.z - a.z) / span };
-      const right = rightOf(dir);
-      const trim = (j) => (dir.x !== 0 ? j.halfX : j.halfZ) + 3;
-      for (let lane = 0; lane < segment.lanes; lane++) {
-        const offset = (lane + 0.5) * LANE_WIDTH;
-        const at = (j, along) => ({
-          x: j.x + dir.x * along + right.x * offset,
-          z: j.z + dir.z * along + right.z * offset,
-        });
-        const p = at(a, trim(a));
-        const q = at(b, -trim(b));
-        const from = addNode(p.x, p.z);
-        const to = addNode(q.x, q.z);
-        addEdge(from, to, [p, q], {
-          kind: 'lane', roadId: segment.roadId, laneIndex: lane, turn: null, speed: segment.speed,
-        });
-        leaving[start].push({ node: from, dir, lane, lanes: segment.lanes, roadId: segment.roadId, speed: segment.speed });
-        arriving[end].push({ node: to, dir, lane, lanes: segment.lanes });
+    const { id, lanes, speed, roadId, startClear, endClear, length } = segment;
+    const middle = cutLine(segment, startClear + LANE_START, length - endClear - LANE_START);
+    for (const forward of [true, false]) {
+      const line = forward ? middle : [...middle].reverse();
+      const [start, end] = forward ? [segment.a, segment.b] : [segment.b, segment.a];
+      // The rest of the road, up to the middle of the junctions: turns follow it until they bend off.
+      const [before, after] = [cutLine(segment, 0, startClear + LANE_START), cutLine(segment, length - endClear - LANE_START, length)];
+      const [head, tail] = forward ? [before, after] : [after.reverse(), before.reverse()];
+      for (let lane = 0; lane < lanes; lane++) {
+        const points = offsetLine(line, (lane + 0.5) * LANE_WIDTH);
+        const from = addNode(points[0]);
+        const to = addNode(points[points.length - 1]);
+        addEdge(from, to, points, { kind: 'lane', roadId, segment: id, forward, laneIndex: lane, turn: null, speed: bendSpeed(points, speed) });
+        const back = directionFrom(points, false);
+        leaving[start].push({ node: from, dir: directionFrom(points, true), lane, lanes, roadId, segment: id, speed, way: withLengths(offsetLine(head, (lane + 0.5) * LANE_WIDTH)) });
+        arriving[end].push({ node: to, dir: { x: -back.x, z: -back.z }, lane, lanes, roadId, segment: id, way: withLengths(offsetLine(tail, (lane + 0.5) * LANE_WIDTH)) });
       }
     }
   }
 
-  const turnBetween = (from, to) => {
-    const dot = from.dir.x * to.dir.x + from.dir.z * to.dir.z;
-    if (dot < -0.5) return null; // no U-turns
-    if (dot > 0.5) return 'straight';
-    return from.dir.x * to.dir.z - from.dir.z * to.dir.x > 0 ? 'right' : 'left';
-  };
+  const angleBetween = (from, to) => Math.atan2(from.dir.x * to.dir.z - from.dir.z * to.dir.x, from.dir.x * to.dir.x + from.dir.z * to.dir.z);
   const followsLaneRules = (from, to, turn) => {
     if (turn === 'straight') return to.lane === Math.min(from.lane, to.lanes - 1);
     if (turn === 'right') return from.lane === from.lanes - 1 && to.lane === to.lanes - 1;
     return from.lane === 0 && to.lane === 0;
   };
-  const connect = (from, to, turn) => {
-    addEdge(from.node, to.node, turnPoints(from, to, turn), {
-      kind: 'turn', roadId: to.roadId, laneIndex: to.lane, turn,
-      speed: turn === 'straight' ? to.speed : 7,
-    });
-  };
 
   junctions.forEach((junction, index) => {
+    const connect = ({ from, to, turn }) => {
+      const points = turnPoints(from, to, turn, junction);
+      addEdge(from.node, to.node, points, {
+        kind: 'turn', roadId: to.roadId, segment: null, laneIndex: to.lane, turn,
+        speed: turn === 'straight' && !junction.circle ? bendSpeed(points, to.speed) : TURN_SPEED,
+      });
+    };
     const pairs = [];
     for (const from of arriving[index]) {
-      for (const to of leaving[index]) {
-        const turn = turnBetween(from, to);
-        if (turn) pairs.push({ from, to, turn, gap: Math.abs(from.lane - to.lane) });
+      const exits = leaving[index].filter((to) => to.segment !== from.segment || junction.arms.length === 1);
+      const least = Math.min(...exits.map((to) => Math.abs(angleBetween(from, to))));
+      for (const to of exits) {
+        const angle = angleBetween(from, to);
+        const turn = junction.arms.length === 1 ? 'around' : Math.abs(angle) === least || Math.abs(angle) < least + 0.02 ? (least < STRAIGHT_ON ? 'straight' : angle > 0 ? 'right' : 'left') : angle > 0 ? 'right' : 'left';
+        const hairpin = turn === 'right' && angle > HAIRPIN;
+        pairs.push({ from, to, turn, hairpin, gap: Math.abs(from.lane - to.lane) + (hairpin ? 10 : 0) });
       }
     }
-    for (const { from, to, turn } of pairs) if (followsLaneRules(from, to, turn)) connect(from, to, turn);
+    for (const pair of pairs) if (!pair.hairpin && followsLaneRules(pair.from, pair.to, pair.turn)) connect(pair);
     // T-junctions and corners can leave a lane without an entry or exit: use the closest lane.
     pairs.sort((a, b) => a.gap - b.gap);
-    for (const from of arriving[index]) {
-      if (from.node.out.length) continue;
-      const pair = pairs.find((p) => p.from === from);
-      connect(pair.from, pair.to, pair.turn);
-    }
-    for (const to of leaving[index]) {
-      if (to.node.in.length) continue;
-      const pair = pairs.find((p) => p.to === to);
-      connect(pair.from, pair.to, pair.turn);
-    }
+    for (const from of arriving[index]) if (!from.node.out.length) connect(pairs.find((p) => p.from === from));
+    for (const to of leaving[index]) if (!to.node.in.length) connect(pairs.find((p) => p.to === to));
   });
 
   return { nodes, edges };
 }
 
-function turnPoints(from, to, turn) {
-  const a = { x: from.node.x, z: from.node.z };
-  const b = { x: to.node.x, z: to.node.z };
-  if (turn === 'straight') return [a, b];
-  // Roads are axis-aligned, so the control point is where the two lanes cross.
-  const c = from.dir.x !== 0 ? { x: b.x, z: a.z } : { x: a.x, z: b.z };
-  const points = [];
-  for (let i = 0; i <= 6; i++) {
-    const t = i / 6;
-    const u = 1 - t;
-    points.push({
-      x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
-      z: u * u * a.z + 2 * u * t * c.z + t * t * b.z,
-    });
+const distanceTo = (way, p) => closestOn(way, p.x, p.z).along;
+
+/** The way across a junction, from the end of one lane to the start of another. */
+function turnPoints(from, to, turn, junction) {
+  const [start, end] = [{ x: from.node.x, z: from.node.z }, { x: to.node.x, z: to.node.z }];
+  let [a, b] = [start, end];
+  if (junction.circle) {
+    // Round the middle, against the clock.
+    const radius = junction.roundabout ? RING_LANE : DEAD_END_LANE;
+    const angleOf = (p) => Math.atan2(p.z - junction.z, p.x - junction.x);
+    const lead = junction.roundabout ? 0.35 : 0.5;
+    const first = angleOf(a) - lead;
+    let last = angleOf(b) + lead;
+    while (last > first - 0.05) last -= 2 * Math.PI;
+    if (first - last > 2 * Math.PI - 0.8) last = first - 0.1; // the next exit
+    const steps = Math.max(1, Math.ceil((first - last) / 0.3));
+    const points = [a];
+    for (let i = 0; i <= steps; i++) {
+      const angle = first + ((last - first) * i) / steps;
+      points.push({ x: junction.x + Math.cos(angle) * radius, z: junction.z + Math.sin(angle) * radius });
+    }
+    points.push(b);
+    return points;
   }
+  if (turn === 'straight' && from.roadId === to.roadId && from.lane === to.lane) {
+    // The same street goes on: along its lane.
+    return simplify([start, ...from.way.points.slice(1, -1), ...to.way.points.slice(1, -1), end], 0.02);
+  }
+  const met = meeting(from.way, to.way);
+  const cross = from.dir.x * to.dir.z - from.dir.z * to.dir.x;
+  let c1;
+  let c2;
+  if (met && (turn !== 'straight' || Math.abs(cross) > 0.2)) {
+    // Straight on until the bend: a wide sweep from lane to lane would cut the corner.
+    const lead = Math.max(6, TURN_RADIUS * Math.tan(Math.abs(Math.atan2(cross, from.dir.x * to.dir.x + from.dir.z * to.dir.z)) / 2));
+    const c = pointAlong(from.way, met[0]);
+    if (met[0] > lead + 1) a = pointAlong(from.way, met[0] - lead);
+    const reach = to.way.lengths[to.way.lengths.length - 1];
+    if (reach - met[1] > lead + 1) b = pointAlong(to.way, met[1] + lead);
+    const pull = turn === 'right' ? 0.84 : 0.67; // a right turn keeps well off the corner
+    c1 = { x: a.x + (c.x - a.x) * pull, z: a.z + (c.z - a.z) * pull };
+    c2 = { x: b.x + (c.x - b.x) * pull, z: b.z + (c.z - b.z) * pull };
+  } else {
+    // Lanes that hardly cross get a soft S.
+    const reach = Math.hypot(b.x - a.x, b.z - a.z) / 3;
+    c1 = { x: a.x + from.dir.x * reach, z: a.z + from.dir.z * reach };
+    c2 = { x: b.x - to.dir.x * reach, z: b.z - to.dir.z * reach };
+  }
+  const STEPS = 6;
+  const points = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const q = i / STEPS;
+    const u = 1 - q;
+    const [k0, k1, k2, k3] = [u * u * u, 3 * u * u * q, 3 * u * q * q, q * q * q];
+    points.push({ x: k0 * a.x + k1 * c1.x + k2 * c2.x + k3 * b.x, z: k0 * a.z + k1 * c1.z + k2 * c2.z + k3 * b.z });
+  }
+  if (a !== start) points.unshift(start, ...from.way.points.filter((_, i) => i > 0 && from.way.lengths[i] < distanceTo(from.way, a) - 0.5));
+  if (b !== end) points.push(...to.way.points.filter((_, i) => i < to.way.points.length - 1 && to.way.lengths[i] > distanceTo(to.way, b) + 0.5), end);
   return points;
 }
 
@@ -133,16 +170,14 @@ function turnPoints(from, to, turn) {
  */
 export function nearestLanePoint(graph, x, z) {
   let best = null;
+  let spare = {};
   for (const edge of graph.edges) {
     if (edge.kind !== 'lane') continue;
-    const [p, q] = edge.points;
-    const dirX = (q.x - p.x) / edge.length;
-    const dirZ = (q.z - p.z) / edge.length;
-    const along = Math.max(0, Math.min(edge.length, (x - p.x) * dirX + (z - p.z) * dirZ));
-    const px = p.x + dirX * along;
-    const pz = p.z + dirZ * along;
-    const distance = Math.hypot(x - px, z - pz);
-    if (!best || distance < best.distance) best = { x: px, z: pz, dirX, dirZ, edge, along, distance };
+    const found = closestOn(edge, x, z, spare);
+    if (best && found.distance >= best.distance) continue;
+    spare = best ?? {};
+    best = found;
+    best.edge = edge;
   }
   return best;
 }

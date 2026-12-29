@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.1.3 is released. More updates come next, then v0.1.5. Build only what the current round lists.
+v0.1.5 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -21,7 +21,7 @@ v0.1.3 is released. More updates come next, then v0.1.5. Build only what the cur
   characters or UI.
 - Display names live only in `src/names.js`. Code uses neutral ids (`saloon`, `coupe`,
   `offroader`).
-- No external assets: geometry, textures and sounds are generated in code.
+- No external assets: geometry, textures and sounds are generated in code. The one exception is the lettering in `fonts/` (OFL).
 - No build step, no npm, no CDN at runtime. Plain ES modules plus an import map.
 - Relative paths only (`./src/main.js`, never `/src/main.js`). The site is hosted at
   `/open-world/` on GitHub Pages. File name case must match exactly.
@@ -46,7 +46,7 @@ machine only, under the same subpath as GitHub Pages and with caching off.
 Opening `index.html` from disk does not work: ES modules need a server.
 
 URL parameters: `?seed=<int>` picks the city, `?quality=low|medium|high|ultra|auto`,
-`?limit=screen|60|30` sets the frame limit, `?debug=1`
+`?limit=screen|60|30` sets the frame limit, `?time=21.5` the hour, `?weather=clear|cloudy|rain|storm|fog` the weather it starts with, `?debug=1`
 exposes the game as `openWorld` in the console, `?test=1` runs the in-browser tests,
 `?bench=1` drives a fixed downtown route and
 reports frame times. F3 shows fps, draw calls and
@@ -69,7 +69,7 @@ After changing driving, streaming or cameras, also run `measure()`, `safety()` a
 `tests/race-check.js` drives the whole race and leaves the player's records alone.
 
 `python tools/bench.py` times every level and checks the limits below: plugged in, nothing else running,
-its window in front (about 12 minutes; `--levels` and `--runs` choose less).
+its window in front (about 17 minutes; `--levels` and `--runs` choose less; the run `night` is 22:00 in a storm).
 
 Measure performance only in a normal, visible browser window with hardware acceleration
 on. Report resolution, average fps and worst frame time.
@@ -124,8 +124,11 @@ order. Never use `Math.random()` for world generation. A chunk builds its meshes
 from the plan and frees both on unload. Generators must yield between buildings. Prefer textures,
 shaders and instancing to geometry.
 
-**Fingerprints.** `tests/world.test.js` holds fingerprints of the colliders and roads; they must
-not change by accident. Street furniture has its own random streams and no colliders.
+**Streets.** They bend: never assume that a street runs north or east. Use `roads/polyline.js`, `nearestRoad` and `blockAt`.
+To change streets on purpose, raise `LAYOUT_VERSION`; a changed race course or handling raises `HANDLING_VERSION`.
+
+**Fingerprints.** `tests/world.test.js` and `tests/roads.test.js` hold fingerprints of the colliders and roads; they must
+not change by accident. Renew them only when `tests/layout.test.js` passes on its ten seeds. Street furniture has its own random streams and no colliders.
 
 **Poles.** Lamp posts and signals fade out in front of the camera, so their colliders use
 `COLLISION.pole`.
@@ -150,15 +153,16 @@ Traffic drives on the right.
 
 **Race.** One loop per seed, checkpoints in order. R costs time only.
 
-**Screens.** The menu, the city map and play exclude each other. `ctx.pause`, `ctx.resume`,
-`ctx.openMap` and `ctx.closeMap` are the only ways between them.
+**Screens.** The menu, the city map, photo mode and play exclude each other. `ctx.pause`, `ctx.resume`, `ctx.openMap`, `ctx.closeMap`,
+`ctx.openPhoto` and `ctx.closePhoto` are the only ways between them. Every page of the menu must work with the arrow keys.
 
-**Quality.** Only `auto` may change the level by itself, and it says so. A level the player picks
+**Quality.** Read `ctx.quality`, the level with the player's single settings on top. Only `auto` may change the level by itself, and it says so. A level the player picks
 is never changed, and `auto` never picks ultra. `?quality=` and `?limit=` win for one visit and are not saved,
 until the player picks something else in the menu. Changing to or from ultra needs a reload.
 
-**Light and weather.** v0.1.5 adds night and rain, so new code must not assume daylight or dry
-roads: take light from `world.atmosphere`, and keep markers unlit.
+**Light and weather.** It is day or night by `ctx.clock`: never assume daylight or dry roads. Take light from
+`world.atmosphere`, and keep markers unlit. No light sources for lamps: a world material made with `extend()` gets street
+lamps and headlamps by itself (`world/city-lights.js`). `uNight` is 0 by day, `uWet` is how wet the ground is. Races are driven with dry grip, so best times stay comparable. Anything drawn in a plain colour must darken with it.
 
 **Sound.** Generated while loading, from the data in `audio/sounds.js`; no audio files. Play through
 `ctx.audio.play(id, strength, position)`. A new prop type needs a material in `audio/spec.js`, a new
@@ -171,8 +175,9 @@ must hold no swell, or it is recognised. Hear every sound at `tests/sounds/` on 
 corrupt and blocked storage without crashing. Anything new in the save must also be added to
 `readSaveFile` in `save/save-file.js`, or loading a save file drops it.
 
-**Start.** `src/start.js` runs before the game and must stay a classic script in old syntax. Phones and
-unsupported browsers must get their message before anything large is downloaded.
+**Start.** `src/start.js` runs before the game and must stay a classic script in old syntax. Unsupported
+browsers must get their message before anything large is downloaded. It also decides whether this is a phone (`ctx.phone`): phones
+get the level `phone` and never high or ultra. Every new control needs a touch version (`input/touch.js`).
 
 ## Conventions
 
@@ -220,7 +225,7 @@ On battery the processor and graphics chip slow down, so the rule there is only 
 Measured results, and where they miss: [docs/performance.md](docs/performance.md).
 
 - `load=1` stands in for v0.3: about 30 moving cars and 40 pedestrians. Another 1.5 ms GPU above
-  11 ms is kept for night and rain in v0.1.5. Do not spend either on scenery.
+  11 ms is kept for night and rain. Do not spend either on scenery.
 - One slice of a chunk build stays under 6 ms.
 - Over budget on high: cut distant detail first.
 - Repeated props use `InstancedMesh`; chunk buildings are merged; share materials.
@@ -236,8 +241,8 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.1** the first public release: city, on foot, three cars, maps, race, health and stamina
 - **v0.1.1, v0.1.2** light, reflections, the ultra level and a frame limit
 - **v0.1.3** first sounds
-- **Updates before v0.1.5** menus and fonts, surfaces, people and movement, streets, challenge links, phones and tablets
-- **v0.1.5** day, night and weather
+- **v0.1.5** day, night and weather, menus and fonts, streets, challenge links, gamepad, phones and tablets
+- **Next updates** photographed surfaces, people and movement
 - **v0.2** driving, damage, full car sound and the first music
 - **v0.3** traffic and pedestrians that react and flee
 - **v0.4** a bigger map with more regions, and wildlife

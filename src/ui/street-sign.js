@@ -1,33 +1,27 @@
 import { streetName } from '../names.js';
+import { nearestRoad } from '../roads/nearest-road.js';
 
 const PAVEMENT = 4.5; // metres beside the road that still count as being on it
 const SHOW_FOR = 3.5;
+const found = {};
 
 /**
  * The street a point is on. At a junction two match, so the current one is kept.
  * @returns {string | null}
  */
 export function streetAt(network, x, z, current = null) {
-  const { cityRect, outerRects, roads } = network;
-  const inCity = x > cityRect.x0 - PAVEMENT && x < cityRect.x1 + PAVEMENT && z > cityRect.z0 - PAVEMENT && z < cityRect.z1 + PAVEMENT;
-  let best = null;
-  let nearest = Infinity;
-  for (const road of roads) {
-    const outer = road.kind === 'outer';
-    if (outer) {
-      const r = outerRects[outerRects.length - 1];
-      if (z < r.z0 || z > r.z1) continue;
-    } else if (!inCity && !(road.axis === 'x' && outerRects.some((r) => x > r.x0 && x < r.x1 && road.pos > r.z0 && road.pos < r.z1))) continue;
-    const distance = Math.abs((road.axis === 'x' ? z : x) - road.pos);
-    if (distance > road.half + PAVEMENT) continue;
-    const name = streetName(road);
-    if (name === current) return name;
-    if (distance < nearest) {
-      nearest = distance;
-      best = name;
-    }
-  }
-  return best;
+  const { roads, segments, junctions } = network;
+  const near = nearestRoad(network, x, z, found);
+  if (near.beyond > PAVEMENT) return null;
+  const name = streetName(roads[near.segment.roadId]);
+  if (current === null || name === current) return name;
+  // In a junction every street that meets there counts.
+  const { segment, along } = near;
+  const atStart = along < segment.length / 2;
+  const arm = atStart ? segment.startClear : segment.endClear;
+  if ((atStart ? along : segment.length - along) > arm) return name;
+  const { arms } = junctions[atStart ? segment.a : segment.b];
+  return arms.some((other) => streetName(roads[segments[other.segment].roadId]) === current) ? current : name;
 }
 
 /** Shows the street name for a moment when it changes. */

@@ -12,8 +12,17 @@ const BINDINGS = {
   KeyF: 'start_race',
   KeyT: 'restart_race',
   KeyM: 'toggle_map',
+  KeyP: 'photo', // opens photo mode, and takes the picture there
+  KeyQ: 'lower', // the camera in photo mode
   F2: 'cycle_quality',
   F3: 'toggle_stats',
+};
+
+/** What the prompts call an action, by what the player uses now. */
+const LABELS = {
+  keys: { interact: 'E', start_race: 'F', restart_race: 'T', reset: 'R', pause: 'Esc' },
+  touch: { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', pause: 'Pause' },
+  pad: { interact: 'Y', start_race: 'B', restart_race: 'D-pad down', reset: 'X', pause: 'Menu' },
 };
 
 /** @param {HTMLElement} canvas */
@@ -23,6 +32,9 @@ export function createInput(canvas) {
   const listeners = new Map();
   const codesDown = new Set();
   const look = { x: 0, y: 0 };
+  const strengths = { pad: {}, touch: {} }; // of each action, 0 to 1
+  const strengthOf = (action) => Math.max(Number(held.has(action)), strengths.pad[action] ?? 0, strengths.touch[action] ?? 0);
+  const sourceListeners = [];
 
   const refresh = () => {
     held.clear();
@@ -35,6 +47,7 @@ export function createInput(canvas) {
     // Menus keep the keys that move sliders and press buttons.
     if (!input.enabled && /^(Arrow|Space)/.test(event.code)) return;
     event.preventDefault();
+    input.use('keys');
     if (event.repeat) return;
     codesDown.add(event.code);
     refresh();
@@ -55,10 +68,29 @@ export function createInput(canvas) {
     enabled: false,
     /** Read mouse movement without pointer lock. */
     freeLook: false,
-    isHeld: (action) => input.enabled && held.has(action),
+    /** What the player uses now: 'keys' (with the mouse), 'pad' or 'touch'. */
+    source: 'keys',
+    use(source) {
+      if (input.source === source) return;
+      input.source = source;
+      for (const handler of sourceListeners) handler(source);
+    },
+    onSource: (handler) => sourceListeners.push(handler),
+    label: (action) => LABELS[input.source]?.[action] ?? LABELS.keys[action],
+    /** Hold an action down partly, for sticks and triggers. */
+    push(source, action, strength) {
+      strengths[source][action] = strength;
+    },
+    /** Look around, in mouse pixels. */
+    look(x, y) {
+      look.x += x;
+      look.y += y;
+    },
+    isHeld: (action) => input.enabled && strengthOf(action) > 0.5,
     /** True during the first fixed step after the key went down. */
     wasPressed: (action) => pressed.has(action),
-    axis: (negative, positive) => Number(input.isHeld(positive)) - Number(input.isHeld(negative)),
+    /** -1 to 1. */
+    axis: (negative, positive) => (input.enabled ? strengthOf(positive) - strengthOf(negative) : 0),
     press(action) {
       listeners.get(action)?.forEach((handler) => handler());
       if (input.enabled) pressed.add(action);
@@ -91,6 +123,7 @@ export function createInput(canvas) {
       codesDown.clear();
       held.clear();
       pressed.clear();
+      for (const source in strengths) for (const action in strengths[source]) strengths[source][action] = 0;
       look.x = 0;
       look.y = 0;
     },

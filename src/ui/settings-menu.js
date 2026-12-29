@@ -1,0 +1,171 @@
+import { SINGLE_COST } from '../config.js';
+import { needsReload, PHONE_CHOICES } from '../core/reload.js';
+import { SINGLES, singleOfLevel } from '../core/single-settings.js';
+import { DAY_LENGTHS, FRAME_LIMITS, QUALITY_CHOICES, SENSITIVITY, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
+
+const element = (id) => document.getElementById(id);
+const title = (name) => name[0].toUpperCase() + name.slice(1);
+const TOUCH_SWITCHES = ['left', 'gas', 'vibrate'];
+const LABELS = { shadows: { low: 'Off' }, reflections: { low: 'Off' } };
+
+/** One button for each value. */
+function addChoices(row, values, label, pick) {
+  for (const value of values) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label(value);
+    button.dataset.value = value;
+    button.addEventListener('click', () => pick(value));
+    row.append(button);
+  }
+}
+
+function showChoice(row, value) {
+  for (const button of row.children) button.setAttribute('aria-pressed', String(button.dataset.value === String(value)));
+}
+
+/** The settings page: graphics, sound, controls and game. */
+export function createSettingsMenu(ctx) {
+  const { settings } = ctx;
+  const question = element('reload-confirm');
+  const slider = element('sensitivity');
+  const invert = element('invert-y');
+  const stats = element('show-stats');
+  const mute = element('mute');
+  let agreed = null; // what happens after "Reload now"
+
+  const ask = (what, action) => {
+    agreed = action;
+    const kept = ctx.save.canStore() ? 'but keep settings and best times' : 'and your best times too, because this browser stores nothing';
+    element('reload-question').textContent = `${what} needs a reload. You lose your place, car, race, health and waypoint, ${kept}.`;
+    question.hidden = false;
+    element('reload-yes').focus();
+  };
+  element('reload-yes').addEventListener('click', () => agreed());
+  element('reload-no').addEventListener('click', () => {
+    menu.closeQuestion();
+    element('quality-choices').querySelector('[aria-pressed="true"]')?.focus();
+  });
+  const pickLevel = (name) => {
+    if (needsReload(ctx.qualityName, name)) ask(name === 'ultra' ? 'Ultra' : 'Leaving ultra', () => ctx.reloadWith(name));
+    else ctx.chooseQuality(name);
+  };
+  addChoices(element('quality-choices'), ctx.phone ? PHONE_CHOICES : QUALITY_CHOICES, title, pickLevel);
+  addChoices(element('limit-choices'), FRAME_LIMITS, (limit) => (limit === 'screen' ? 'Screen rate' : `${limit} fps`), (limit) => ctx.chooseLimit(limit));
+
+  const rows = {};
+  for (const key in SINGLES) {
+    rows[key] = element(`${key}-choices`);
+    addChoices(rows[key], SINGLES[key], (value) => LABELS[key]?.[value] ?? title(value), (value) => {
+      if (key === 'edges' && !ctx.quality.lastPass && value !== (ctx.singles.edges ?? 'on')) ask('Smooth edges', () => ctx.reloadWithSingle(key, value));
+      else ctx.chooseSingle(key, value);
+    });
+  }
+  element('graphics-defaults').addEventListener('click', () => {
+    if (needsReload(ctx.qualityName, 'auto') || ctx.singles.edges === 'off') ask('Restoring the defaults', () => ctx.reloadWithDefaults());
+    else ctx.restoreGraphics();
+  });
+
+  const tabs = [...element('tabs').children];
+  const showTab = (name) => {
+    for (const tab of tabs) {
+      const chosen = tab.dataset.tab === name;
+      tab.setAttribute('aria-selected', String(chosen));
+      element(`tab-${tab.dataset.tab}`).hidden = !chosen;
+    }
+    menu.closeQuestion();
+  };
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => showTab(tab.dataset.tab));
+    tab.addEventListener('focus', () => showTab(tab.dataset.tab));
+  }
+
+  Object.assign(slider, { min: SENSITIVITY.min, max: SENSITIVITY.max, step: 0.05 });
+  slider.addEventListener('input', () => {
+    settings.set('sensitivity', Number(slider.value));
+    menu.refresh();
+  });
+  invert.addEventListener('change', () => settings.set('invertY', invert.checked));
+  stats.addEventListener('change', () => ctx.hud.toggleStats());
+  const setSound = (key, value) => {
+    settings.set(key, value);
+    ctx.audio.setVolumes();
+    menu.refresh();
+  };
+  for (const key of VOLUMES) {
+    const volume = element(key);
+    Object.assign(volume, { min: 0, max: 1, step: 0.05 });
+    volume.addEventListener('input', () => setSound(key, Number(volume.value)));
+  }
+  const setClock = (key, value) => {
+    settings.set(key, value);
+    menu.refresh();
+  };
+  addChoices(element('day-choices'), DAY_LENGTHS, (length) => (length === 'off' ? 'Time stands still' : `${length} min`), (length) => setClock('dayLength', length));
+  addChoices(element('weather-choices'), WEATHER_CHOICES, (kind) => (kind === 'auto' ? 'Changes' : title(kind)), (kind) => ctx.chooseWeather(kind));
+  addChoices(element('hours-choices'), [true, false], (hours24) => (hours24 ? '24 hours' : '12 hours'), (hours24) => setClock('hours24', hours24));
+  const setTouch = (key, value) => {
+    settings.set('touch', { ...settings.values.touch, [key]: value });
+    ctx.touch?.refresh();
+    menu.refresh();
+  };
+  addChoices(element('touch-choices'), TOUCH_CHOICES, title, (value) => setTouch('controls', value));
+  for (const key in TOUCH_RANGE) {
+    const range = element(`touch-${key}`);
+    Object.assign(range, { ...TOUCH_RANGE[key], step: 0.05 });
+    range.addEventListener('input', () => setTouch(key, Number(range.value)));
+  }
+  for (const key of TOUCH_SWITCHES) element(`touch-${key}`).addEventListener('change', (event) => setTouch(key, event.target.checked));
+  element('singles').hidden = ctx.phone;
+  mute.addEventListener('click', () => setSound('muted', !settings.values.muted));
+
+  const menu = {
+    /** Drops an open question about a reload; nothing has changed yet. */
+    closeQuestion() {
+      agreed = null;
+      question.hidden = true;
+    },
+    refresh() {
+      const { singles, qualityMode, qualityName } = ctx;
+      showChoice(element('quality-choices'), qualityMode);
+      showChoice(element('limit-choices'), ctx.frameLimit.limit);
+      element('limit-note').textContent = { address: 'Set by the address of this page.', level: `${title(qualityName)} starts at this limit.` }[ctx.limitFrom] ?? '';
+      let own = false;
+      for (const key in SINGLES) {
+        const value = singles[key] ?? singleOfLevel(key, qualityName);
+        own ||= key in singles;
+        showChoice(rows[key], value);
+        const cost = element(`${key}-cost`);
+        cost.textContent = SINGLE_COST[key][value] ?? '';
+        cost.dataset.cost = cost.textContent;
+      }
+      element('effects-row').hidden = !ctx.quality.lastPass;
+      element('edges-row').hidden = Boolean(ctx.quality.lastPass);
+      element('quality-note').textContent = [
+        qualityMode === 'auto' ? `Now ${qualityName}. Steps down by itself if the game runs slowly.` : '',
+        own ? 'With your own changes below. Picking a level clears them.' : '',
+      ].filter(Boolean).join(' ');
+      slider.value = settings.values.sensitivity;
+      element('sensitivity-value').textContent = `${Number(settings.values.sensitivity).toFixed(2)}x`;
+      const { touch } = settings.values;
+      showChoice(element('touch-choices'), touch.controls);
+      for (const key in TOUCH_RANGE) {
+        element(`touch-${key}`).value = touch[key];
+        element(`touch-${key}-value`).textContent = `${Math.round(touch[key] * 100)}%`;
+      }
+      for (const key of TOUCH_SWITCHES) element(`touch-${key}`).checked = touch[key];
+      showChoice(element('day-choices'), settings.values.dayLength);
+      showChoice(element('weather-choices'), settings.values.weather);
+      showChoice(element('hours-choices'), settings.values.hours24);
+      invert.checked = settings.values.invertY;
+      stats.checked = !element('stats').hidden;
+      for (const key of VOLUMES) {
+        element(key).value = settings.values[key];
+        element(`${key}-value`).textContent = `${Math.round(settings.values[key] * 100)}%`;
+      }
+      mute.setAttribute('aria-pressed', String(settings.values.muted));
+    },
+  };
+  showTab('graphics');
+  return menu;
+}

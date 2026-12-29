@@ -5,6 +5,7 @@ import { createMixer } from '../src/audio/mixer.js';
 import { createPlaces } from '../src/audio/places.js';
 import { makeSounds, SOUNDS } from '../src/audio/sounds.js';
 import { AROUND, AUDIO, BEDS, FEET } from '../src/audio/spec.js';
+import { WEATHER } from '../src/config.js';
 import { createRng } from '../src/core/rng.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { LAPTOP, loudness } from './loudness.js';
@@ -134,7 +135,7 @@ export default async function (test) {
   });
 
   await test('the ambience slider moves the beds, down to silence', async () => {
-    const all = { city: 1, waves: 1, boardwalk: 1, wasteland: 1, industry: 1 };
+    const all = { city: 1, waves: 1, boardwalk: 1, wasteland: 1, industry: 1, rain: 1 };
     const at = async (volumes) => peak(await listen(5, () => all, { volumes: { ...FULL, ...volumes } }), 3, 5);
     const [full, half, none, effects] = [await at({}), await at({ ambience: 0.5 }), await at({ ambience: 0 }), await at({ effects: 0 })];
     assert(Math.abs(half / full - 0.25) < 0.03, `half way leaves ${(half / full).toFixed(2)}`);
@@ -254,13 +255,25 @@ export default async function (test) {
   });
 
   await test('no single sound of the ambience startles: from as near as it comes, all are softer than a walking step', async () => {
-    const nearest = { 'gull-0': 8, 'gull-1': 8, 'gull-2': 8, 'ship-horn': AROUND.horn.out - 60, 'far-siren': AROUND.siren.away[0], 'far-clank': AROUND.clank.away[0], 'sign-buzz': 1.5, steam: 1 };
-    for (const id of Object.keys(SOUNDS).filter((name) => SOUNDS[name].bus === 'ambience')) {
-      assert(nearest[id], `${id}: how near does it come?`);
+    const nearest = { 'gull-0': 8, 'gull-1': 8, 'gull-2': 8, 'ship-horn': AROUND.horn.out - 60, 'far-siren': AROUND.siren.away[0], 'far-clank': AROUND.clank.away[0], 'sign-buzz': 1.5, steam: 1, 'tower-bell': 18 };
+    for (const id of Object.keys(SOUNDS).filter((name) => SOUNDS[name].bus === 'ambience' && name !== 'thunder')) {
+      assert(nearest[id] !== undefined, `${id}: how near does it come?`);
       const heard = await single(id, 1, nearest[id]);
       below(heard, step, 2, id);
       assert(heard[0] > step[0] - 14, `${id} is lost: ${show(heard)} dB`);
     }
+  });
+
+  await test('near thunder is clearly louder than a footstep and quieter than a hard crash, far thunder is soft', async () => {
+    const { strength: [near, far] } = WEATHER.lightning.thunder;
+    const loud = await single('thunder', near);
+    const soft = await single('thunder', far);
+    const run = await single('step-pavement', FEET.sprint);
+    const crash = await single('hit-car-crash');
+    assert(loud[0] - run[0] >= 5 && loud[1] - run[1] >= 3, `near ${show(loud)} dB, a sprinting step ${show(run)}`);
+    assert(crash[0] - loud[0] >= 3 && crash[1] - loud[1] >= 3, `near ${show(loud)} dB, a crash ${show(crash)}`);
+    below(soft, step, 0, 'far thunder');
+    assert(soft[0] > step[0] - 10, `far thunder is lost: ${show(soft)} dB`);
   });
 
   await test('breath is softer than a sprinting step, a click softer than walking, and signals are heard over an engine but not like a hit', async () => {

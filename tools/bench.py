@@ -1,15 +1,16 @@
 """Times the game's own benchmark in a visible Chrome window and checks it against the limits in CLAUDE.md.
 
-Usage: python tools/bench.py [result.json] [--levels low,medium,high,ultra] [--runs plain,load,fast]
+Usage: python tools/bench.py [result.json] [--levels low,medium,high,ultra] [--runs plain,load,night,fast]
        [--loads 3] [--size 1920x1080 | --size window] [--seconds 20] [--port 8131] [--headless]
 
-plain: normal route, once. load: with load=1, --loads times, judged by the median. fast: route=fast, once.
+plain: normal route, once. load: with load=1, --loads times, judged by the median.
+night: the same at 22:00 in a storm. fast: route=fast, once.
 Every run is a fresh page, one after another, levels in turn. --size window renders what a player with a
 maximised window gets, display scaling included; the limits are for 1920x1080, so nothing is judged then.
 Leave the laptop alone while it runs: it stops when the window is covered or the power changes.
 An earlier result at the same path is kept as *.previous.json, and draw calls and triangles are compared
 with it. --seconds other than 20 and --headless only tries the script out: its times mean nothing and are not judged.
-Exit code: 0 all passed (high's known miss included), 1 a limit missed, 2 stopped early.
+Exit code: 0 all passed, 1 a limit missed, 2 stopped early.
 """
 import argparse
 import json
@@ -26,10 +27,10 @@ from urllib.parse import urlsplit
 import serve
 from time_light import CHROME, keep_screen_on, power, raise_window
 
-LEVELS = ("low", "medium", "high", "ultra")
-RUNS = {"plain": "", "load": "&load=1", "fast": "&route=fast"}
+LEVELS = ("phone", "low", "medium", "high", "ultra")
+RUNS = {"plain": "", "load": "&load=1", "night": "&load=1&time=22&weather=storm", "fast": "&route=fast"}
 FULL_RATE = 59.5  # fps that count as 60
-KNOWN_MISS = ("high", "load", "GPU p95")  # accepted until v0.1.5
+LOADED = ("load", "night")
 COUNTS = ("maxDrawCalls", "maxTriangles")
 COUNT_CHANGE = 0.05  # share that is worth a warning
 SETTLE = 15  # seconds on an empty page first: Chrome is still busy with its own start and drops frames
@@ -66,7 +67,7 @@ def plan(levels, kinds, loads, size, seconds=20):
     """Every second round backwards, so a slow drift hits all levels alike."""
     jobs = []
     for kind in kinds:
-        for i in range(loads if kind == "load" else 1):
+        for i in range(loads if kind in LOADED else 1):
             for level in levels if i % 2 == 0 else levels[::-1]:
                 jobs.append({"level": level, "kind": kind, "query": address(level, kind, size, seconds)})
     return jobs
@@ -178,17 +179,17 @@ def checks(level, kind, runs, plugged):
         return [("fps", slowest, FULL_RATE, slowest >= FULL_RATE)] if level == "low" and kind != "fast" else []
     if level == "ultra":
         found = [("worst frame", worst, 40, worst <= 40)]
-        return [("GPU p95", mid("gpuMs"), 25, mid("gpuMs") < 25), *found] if kind == "load" else found
+        return [("GPU p95", mid("gpuMs"), 25, mid("gpuMs") < 25), *found] if kind in LOADED else found
     if kind == "fast":
         return [("worst frame", worst, 25, worst <= 25)]
     found = [("worst frame", worst, 20, worst <= 20)]
-    if kind == "load":
+    if kind in LOADED:
         return [("GPU p95", mid("gpuMs"), 11.3, mid("gpuMs") <= 11.3), ("CPU p95", mid("cpuMs"), 11, mid("cpuMs") <= 11), *found]
     return [("fps", slowest, FULL_RATE, slowest >= FULL_RATE), ("CPU p95", mid("cpuMs"), 7.5, mid("cpuMs") <= 7.5), *found]
 
 
 def judge(results, judged):
-    """Prints a verdict for each level and run. True when nothing but the known miss failed."""
+    """Prints a verdict for each level and run. True when nothing failed."""
     good = True
     groups = {}
     for r in results:
@@ -206,9 +207,8 @@ def judge(results, judged):
             continue
         found = checks(level, kind, benches, runs[0]["power"]["plugged_in"])
         for name, value, limit, passed in found:
-            known = not passed and (level, kind, name) == KNOWN_MISS
-            good = good and (passed or known)
-            word = "pass" if passed else "KNOWN MISS, accepted until v0.1.5" if known else "FAIL"
+            good = good and passed
+            word = "pass" if passed else "FAIL"
             print(f"  {name} {value} (limit {limit}): {word}")
         if not found:
             print("  no limit applies: recorded only")
@@ -233,7 +233,7 @@ def compare_counts(results, before):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path, nargs="?", default=serve.ROOT / "bench-last.json")
-    parser.add_argument("--levels", default=",".join(LEVELS))
+    parser.add_argument("--levels", default=",".join(LEVELS[1:]))
     parser.add_argument("--runs", default=",".join(RUNS))
     parser.add_argument("--loads", type=int, default=3)
     parser.add_argument("--size", default="1920x1080")

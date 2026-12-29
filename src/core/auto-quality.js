@@ -1,6 +1,6 @@
-import { AUTO_QUALITY } from '../config.js';
+import { AUTO_QUALITY, TOO_SLOW } from '../config.js';
 
-const LEVELS = ['low', 'medium', 'high'];
+const LEVELS = ['phone', 'low', 'medium', 'high'];
 const IGNORE = 0.25; // seconds; a hidden window, not a slow frame
 const FRAME_MS = 1000 / 60;
 
@@ -13,12 +13,13 @@ const FRAME_MS = 1000 / 60;
  * time left. GPU time alone proves nothing: on battery the chip slows down until it just keeps up. So one hitch, however long, is never enough. Frames right after a piece of city was built say nothing about the level
  * and are left out. Frames that stay slow on average count even then.
  *
+ * `lowest` is as far as it goes: only phones have a level below low.
  * On ultra it changes nothing, but suggests an even 30 fps when `advise.wanted()` says so.
  * @param {{ level: () => string, lower: (name: string) => void, target?: () => number,
  *   advise?: { wanted: () => boolean, give: () => void } }} hooks
  *   target: milliseconds the frame limit gives a frame, 0 without a limit
  */
-export function createAutoQuality({ level, lower, target = () => 0, advise = null }) {
+export function createAutoQuality({ level, lower, lowest = 'low', target = () => 0, advise = null }) {
   const { slots, slotSeconds, late, lateBusy, busy, afterBuild } = AUTO_QUALITY;
   const shares = new Float64Array(slots); // late frames in each slot, oldest first
   const gpu = new Float64Array(240);
@@ -104,6 +105,7 @@ export function createAutoQuality({ level, lower, target = () => 0, advise = nul
         advise.give();
         return;
       }
+      if (level() === lowest) return;
       const next = LEVELS[LEVELS.indexOf(level()) - 1];
       if (!next) return;
       auto.reset();
@@ -111,4 +113,19 @@ export function createAutoQuality({ level, lower, target = () => 0, advise = nul
     },
   };
   return auto;
+}
+
+/** Tells once when a device cannot hold `TOO_SLOW.fps` on its lowest level. @param {() => void} tell */
+export function createSlowNotice(tell) {
+  let average = 0;
+  let seconds = 0;
+  let told = false;
+  return (dt) => {
+    if (told || dt > IGNORE * 4) return;
+    average = average ? average + (dt - average) * Math.min(1, dt) : dt;
+    seconds = average > 1 / TOO_SLOW.fps ? seconds + dt : 0;
+    if (seconds < TOO_SLOW.seconds) return;
+    told = true;
+    tell();
+  };
 }

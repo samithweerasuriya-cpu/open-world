@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { createBallast } from '../src/debug/ballast.js';
 import { DOWNTOWN_ROUTE } from '../src/debug/benchmark.js';
+import { SINGLES } from '../src/core/single-settings.js';
 
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
@@ -186,4 +187,43 @@ export async function breakdown({ game = window.openWorld, worst = 1, rounds = 2
   game.profiler.endGpu = endGpu;
   for (const name in saved) saved[name] = +median(saved[name]).toFixed(2);
   return { spots: spots.map((s) => ({ ...s, ms: +s.ms.toFixed(2) })), saved };
+}
+
+/**
+ * What each single setting costs, in ms against its cheapest value, on the level of the page and at its worst
+ * view. `SINGLE_COST` in config.js comes from this. `edges` needs a page load each: compare `all`.
+ */
+export async function singleCosts({ game = window.openWorld, rounds = 3 } = {}) {
+  const ballast = createBallast(game.renderer);
+  const { endGpu } = game.profiler;
+  game.profiler.endGpu = () => {
+    endGpu();
+    ballast.draw();
+  };
+  let worst = { ms: 0 };
+  for (const view of views(game)) {
+    hold(game, view);
+    await sample(game, 3, 25);
+    const ms = await sample(game);
+    if (ms > worst.ms) worst = { view, ms };
+  }
+  const costs = { all: +worst.ms.toFixed(2) };
+  for (const key of ['resolution', 'shadows', 'reflections', 'distance', 'life', ...(game.lastPass ? ['effects'] : [])]) {
+    const times = {};
+    for (let r = 0; r < rounds; r++) {
+      for (const value of SINGLES[key]) {
+        game.singles = { [key]: value };
+        game.setQuality(game.qualityName);
+        hold(game, worst.view);
+        await sample(game, 3, 40);
+        (times[value] ??= []).push(await sample(game, 15));
+      }
+    }
+    const [cheapest] = SINGLES[key];
+    costs[key] = Object.fromEntries(Object.entries(times).map(([value, list]) => [value, +(median(list) - median(times[cheapest])).toFixed(2)]));
+  }
+  game.singles = {};
+  game.setQuality(game.qualityName);
+  game.profiler.endGpu = endGpu;
+  return costs;
 }

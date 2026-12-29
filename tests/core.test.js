@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { QUALITY } from '../src/config.js';
+import { QUALITY, SINGLE_COST } from '../src/config.js';
+import { readSingles, SINGLES, singleOfLevel, smoothsEdges, withSingles } from '../src/core/single-settings.js';
 import { createEntityStore } from '../src/core/entities.js';
 import { createEventBus } from '../src/core/events.js';
 import { createFrameLimit } from '../src/core/frame-limit.js';
@@ -180,6 +181,27 @@ export default async function (test) {
         assert(needsReload(now, choice) === ((now === 'ultra') !== (choice === 'ultra')), `now ${now}, picked ${choice}`);
       }
     }
+  });
+
+  await test('a single setting changes only its own part of a level', () => {
+    const parts = { resolution: 'pixelRatio,fullPixels', shadows: 'shadow', reflections: 'shaderDetail', distance: 'viewDistance,near,mid,fine,props,cars', life: 'life' };
+    for (const level of Object.keys(QUALITY)) {
+      assert(withSingles(QUALITY, level, {}) === QUALITY[level], 'nothing picked: the level itself');
+      for (const key in parts) {
+        assert(withSingles(QUALITY, level, { [key]: singleOfLevel(key, level) }) === QUALITY[level], `${level}: its own ${key} changes nothing`);
+        for (const pick of SINGLES[key]) {
+          const own = withSingles(QUALITY, level, { [key]: pick });
+          for (const part of new Set([...Object.keys(QUALITY[level]), ...Object.keys(own)])) {
+            const from = parts[key].split(',').includes(part) && own !== QUALITY[level] ? pick : level;
+            assert(own[part] === QUALITY[from][part], `${key} ${pick} on ${level}: ${part}`);
+          }
+          assert(SINGLE_COST[key][pick], `${key} ${pick} has no cost label`);
+        }
+      }
+      assert(smoothsEdges(QUALITY, level, {}) === (level !== 'ultra') && !smoothsEdges(QUALITY, level, { edges: 'off' }));
+    }
+    assert(JSON.stringify(readSingles({ shadows: 'high', distance: 'far', other: 1 })) === '{"shadows":"high"}');
+    assert(JSON.stringify(readSingles('high')) === '{}' && JSON.stringify(readSingles(undefined)) === '{}');
   });
 
   await test('one part of the address changes and the others stay as written', () => {

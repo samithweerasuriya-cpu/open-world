@@ -6,6 +6,7 @@
 export function createSim(game = window.openWorld) {
   game.loop.paused = true;
   game.input.enabled = true;
+  if (game.weather) Object.assign(game.weather, { still: true, wet: 0 }); // wet streets have less grip
   if (game.vitals) game.vitals.health.least = 1; // crashing on purpose must not end the check
   const transform = (id) => game.entities.get(id, 'transform').current;
   const vehicle = (id) => game.entities.get(id, 'vehicle');

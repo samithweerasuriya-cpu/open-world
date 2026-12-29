@@ -3,7 +3,7 @@ import { createViewCone } from '../core/view-cone.js';
 import { createPlateAtlas } from '../world/atlases.js';
 import { createBlobGeometry } from '../world/props.js';
 import { extend } from '../world/shader-kit.js';
-import { BODIES, buildCarGeometry, buildDoorGeometry, buildWheelGeometry, DOOR, plateSpot } from './car-models.js';
+import { BODIES, buildCarGeometry, buildDoorGeometry, buildWheelGeometry, buildWiperGeometry, DOOR, plateSpot } from './car-models.js';
 import { wheelConnection } from './car-physics.js';
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -91,7 +91,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   };
   const types = {};
   for (const [id, count] of Object.entries(counts)) {
-    const { paint, trim, glass, far } = buildCarGeometry(id);
+    const { paint, trim, glass, far, lamps, wipers: wiper } = buildCarGeometry(id);
     const near = Math.min(count, NEAR_CARS);
     types[id] = {
       paint: tinted(make(paint, materials.paint, near, true)),
@@ -100,16 +100,19 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       far: tinted(make(far, materials.paint, count)),
       farShadow: makeShadow(far, count),
       plate: plateSpot(id),
+      lamps,
+      wiper,
     };
     types[id].glass.renderOrder = 3; // after the sea and ground decals
   }
   const wheels = make(buildWheelGeometry(), materials.trim, NEAR_CARS * 4, true);
+  const wipers = make(buildWiperGeometry(), materials.trim, NEAR_CARS * 2);
   const blobs = make(createBlobGeometry(), decalMaterial, total);
   const plates = make(createPlates(), createPlateMaterial(), NEAR_CARS);
   const plateIndex = plates.geometry.getAttribute('plate');
-  const all = [wheels, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.farShadow])];
+  const all = [wheels, wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.farShadow])];
 
-  const door = new THREE.Mesh(buildDoorGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const door = new THREE.Mesh(buildDoorGeometry(), extend(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'car-door' }));
   const doorway = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.L * 0.94, 0.48), new THREE.MeshBasicMaterial({ color: 0x0a0b0c }));
   door.visible = doorway.visible = false;
   door.castShadow = true;
@@ -138,10 +141,12 @@ export function createCarVisuals(scene, counts, decalMaterial) {
 
   return {
     materials,
+    /** Where a type has its lamps, see car-lights.js. */
+    lampsOf: (id) => types[id].lamps,
     /** Reserve a place for one car. */
     allocate(id, hex) {
       const slot = {
-        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false,
+        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false, wipe: 0,
         wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (cars.length * 7) % PLATES,
       };
       cars.push(slot);
@@ -163,6 +168,12 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         if (!(i % 2)) local.multiply(FLIP); // hub caps face outward
         slot.wheels[i].multiplyMatrices(slot.matrix, local);
       }
+      dirty = true;
+    },
+    /** Turn both wipers. @param {number} angle from lying along the foot of the windscreen */
+    setWipers(slot, angle) {
+      if (slot.wipe === angle) return;
+      slot.wipe = angle;
       dirty = true;
     },
     /**
@@ -228,6 +239,18 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         put(type.trim, slot);
         if (!slot.hideGlass) put(type.glass, slot);
         for (const wheel of slot.wheels) put(wheels, slot, wheel);
+        const { pivots, y, z, up, out } = type.wiper;
+        const cos = Math.cos(slot.wipe);
+        const sin = Math.sin(slot.wipe);
+        for (const x of pivots) {
+          local.set(
+            cos, out[0], -sin, x,
+            sin * up[1], out[1], cos * up[1], y,
+            sin * up[2], out[2], cos * up[2], z,
+            0, 0, 0, 1,
+          );
+          put(wipers, slot, matrix.multiplyMatrices(slot.matrix, local));
+        }
         local.makeScale(1, 1, type.plate.reach).setPosition(0, type.plate.y, 0);
         plateIndex.setX(put(plates, slot, matrix.multiplyMatrices(slot.matrix, local)), slot.plate);
       }

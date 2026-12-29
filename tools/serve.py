@@ -34,6 +34,7 @@ class Handler(SimpleHTTPRequestHandler):
         ".js": "text/javascript",
         ".css": "text/css",
         ".html": "text/html",
+        ".webmanifest": "application/manifest+json",
     }
 
     def send_head(self):

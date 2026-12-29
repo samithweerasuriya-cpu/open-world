@@ -130,10 +130,33 @@ const MIRROR = `${VIEW_POSITION}
     gl_FragColor.rgb = (sceneLight(uv) - shown) * cover;
   }`;
 
+/** How much open sky lies between each pixel and the sun on screen: 0 behind a roof, 1 in a gap. */
+const SHAFTS = `
+  varying vec2 vUv;
+  uniform sampler2D tDepth;
+  uniform vec2 sun;
+  uniform float aspect;
+  void main() {
+    vec2 way = (sun - vUv) * REACH / float(SAMPLES);
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float sum = 0.0, total = 0.0;
+    for (int i = 0; i < SAMPLES; i++) {
+      vec2 uv = vUv + way * (float(i) + jitter);
+      float w = 1.0 - float(i) / float(SAMPLES);
+      vec2 rim = step(abs(uv - 0.5), vec2(0.5));
+      // What lies beyond the picture is not known; it counts as half open.
+      sum += w * mix(0.5, step(1.0, textureLod(tDepth, clamp(uv, 0.0, 1.0), 0.0).r), rim.x * rim.y);
+      total += w;
+    }
+    vec2 off = (vUv - sun) * vec2(aspect, 1.0);
+    gl_FragColor = vec4(sum / total * exp(-1.6 * dot(off, off)));
+  }`;
+
 const JOIN = `
   varying vec2 vUv;
-  uniform sampler2D tShade, tMirror, tDepth;
+  uniform sampler2D tShade, tMirror, tDepth, tShafts;
   uniform float shade, mirror;
+  uniform vec3 shafts;
   uniform vec2 mirrorSize;
   uniform mat4 projection;
   ${PLAIN_SCENE}
@@ -154,6 +177,7 @@ const JOIN = `
     float share = (1.0 - texture2D(tScene, vUv).a) * mirror;
     if (share > 0.002) light = max(light + mirrorAt(vUv) * share, 0.0);
     light *= mix(1.0, texture2D(tShade, vUv).r, shade);
+    if (shafts.r > 0.0) light += shafts * texture2D(tShafts, vUv).r;
     #ifdef LAST
       gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(light), 1.0));
     #else
@@ -186,7 +210,7 @@ export function createLastPass(renderer, scene, camera) {
     return made;
   };
 
-  const { shade: contact, mirror, bloom } = ULTRA;
+  const { shade: contact, mirror, bloom, shafts } = ULTRA;
   const picture = target({ type: THREE.UnsignedByteType, samples: ULTRA.samples, depthBuffer: true, depthTexture: new THREE.DepthTexture(1, 1), colorSpace: THREE.SRGBColorSpace });
   // Three.js then ends materials as it does for the page: curve, sRGB, haze and see-through things alike.
   picture.isXRRenderTarget = true;
@@ -196,6 +220,7 @@ export function createLastPass(renderer, scene, camera) {
   const small = { type: THREE.UnsignedByteType, format: THREE.RedFormat };
   const shadeA = target(small);
   const shadeB = target(small);
+  const shaftsOnly = target(small);
   const mirrored = target({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
   // Off: not even its pictures are made, and the join writes to the page.
   const glow = bloom.on ? new UnrealBloomPass(new THREE.Vector2(1, 1), bloom.strength, bloom.radius, bloom.threshold) : null;
@@ -212,13 +237,36 @@ export function createLastPass(renderer, scene, camera) {
   const makeMirror = quad(MIRROR, { ...shared, ...view, tScene, cameraWorld: { value: camera.matrixWorld }, haze: { value: new THREE.Vector2() } }, {
     DETAIL: 2, REACH: mirror.reach.toFixed(1), STEPS: mirror.steps, EDGE: mirror.edge.toFixed(3),
   });
+  const makeShafts = quad(SHAFTS, { tDepth: view.tDepth, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } }, { SAMPLES: shafts.samples, REACH: shafts.reach.toFixed(2) });
   const join = quad(JOIN, {
+    tShafts: { value: shaftsOnly.texture }, shafts: { value: new THREE.Color(0, 0, 0) },
     ...view, tScene, tShade: { value: shadeA.texture }, tMirror: { value: mirrored.texture }, mirrorSize: { value: new THREE.Vector2() },
     shade: { value: 1 }, mirror: { value: 1 }, uGrade: shared.uGrade,
   }, glow ? {} : { LAST: '' });
   const finish = glow && quad(FINISH, { tJoined: { value: joined.texture }, uGrade: shared.uGrade });
 
   const size = new THREE.Vector2();
+  const sunAt = new THREE.Vector4();
+  /** Whether the sun is where it can send shafts into the picture, and how strong they are. */
+  const placeSun = () => {
+    const { value: color } = join.material.uniforms.shafts;
+    const { x, y, z } = shared.uSunDir.value;
+    sunAt.set(x, y, z, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    const [from, to] = shafts.haze;
+    const haze = Math.min(1, Math.max(0, (hazy - from) / (to - from)));
+    const ahead = sunAt.w > 0 ? Math.min(1, sunAt.w * 3) : 0;
+    color.copy(shared.uSunColor.value).multiplyScalar(shafts.strength * (0.35 + 0.65 * haze) * ahead * (1 - shared.uNight.value));
+    if (sunAt.w <= 0 || color.r < 0.004) {
+      color.setRGB(0, 0, 0);
+      return false;
+    }
+    makeShafts.material.uniforms.sun.value.set((sunAt.x / sunAt.w) * 0.5 + 0.5, (sunAt.y / sunAt.w) * 0.5 + 0.5);
+    makeShafts.material.uniforms.aspect.value = camera.aspect;
+    const off = makeShafts.material.uniforms.sun.value;
+    if (Math.abs(off.x - 0.5) > 1.3 || Math.abs(off.y - 0.5) > 1.3) color.setRGB(0, 0, 0);
+    return color.r > 0;
+  };
+  let hazy = 0;
   const to = (where, q) => {
     renderer.setRenderTarget(where);
     q.render(renderer);
@@ -226,13 +274,18 @@ export function createLastPass(renderer, scene, camera) {
 
   return {
     /** Switch one off to compare. */
-    effects: { shade: true, mirror: true, bloom: Boolean(glow) },
+    effects: { shade: true, mirror: true, shafts: true, bloom: Boolean(glow) },
+    /** @param {number} haze of the weather now, 0 to 1 */
+    setHaze(haze) {
+      hazy = haze;
+    },
     resize() {
       const { x, y } = renderer.getDrawingBufferSize(size);
       const half = [Math.max(1, Math.round(x * contact.scale)), Math.max(1, Math.round(y * contact.scale))];
       picture.setSize(x, y);
       joined?.setSize(x, y);
       for (const t of [shadeA, shadeB]) t.setSize(...half);
+      shaftsOnly.setSize(Math.max(1, Math.round(x * shafts.scale)), Math.max(1, Math.round(y * shafts.scale)));
       mirrored.setSize(Math.max(1, Math.round(x * mirror.scale)), Math.max(1, Math.round(y * mirror.scale)));
       join.material.uniforms.mirrorSize.value.set(mirrored.width, mirrored.height);
       view.texel.value.set(1 / x, 1 / y);
@@ -251,7 +304,7 @@ export function createLastPass(renderer, scene, camera) {
         jobs.push(renderer.compileAsync(what, camera));
       };
       make(picture, scene);
-      const passes = [[shadeA, makeShade], [shadeB, blurAcross], [shadeA, blurDown], [mirrored, makeMirror], [joined, join]];
+      const passes = [[shadeA, makeShade], [shadeB, blurAcross], [shadeA, blurDown], [mirrored, makeMirror], [shaftsOnly, makeShafts], [joined, join]];
       if (finish) passes.push([null, finish]);
       for (const [where, q] of passes) make(where, new THREE.Mesh(plain, q.material));
       renderer.setRenderTarget(null);
@@ -272,6 +325,9 @@ export function createLastPass(renderer, scene, camera) {
         makeMirror.material.uniforms.haze.value.set(scene.fog.near, scene.fog.far);
         to(mirrored, makeMirror);
       }
+      if (this.effects.shafts) {
+        if (placeSun()) to(shaftsOnly, makeShafts);
+      } else join.material.uniforms.shafts.value.setRGB(0, 0, 0);
       join.material.uniforms.mirror.value = this.effects.mirror ? 1 : 0;
       join.material.uniforms.shade.value = this.effects.shade ? 1 : 0;
       to(joined, join);
