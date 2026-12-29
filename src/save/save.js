@@ -1,3 +1,4 @@
+import { RUN_KINDS } from '../activities/side-runs.js';
 import { createGhostStore } from './ghosts.js';
 import { readSaveFile, SAVE_VERSION, upgradeSave, writeSaveFile } from './save-file.js';
 
@@ -5,11 +6,63 @@ const KEY = 'open-world:save';
 /** The save of v0.1 to v0.1.3, exactly as it was found; the game never reads or changes it again. */
 const FIRST_COPY = 'open-world:save-v1';
 
-/** Versioned localStorage. Missing, corrupt or blocked storage falls back to memory. */
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const copyOf = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+/** Best results, by rules, city and car or kind: of two, the better one stays, whoever writes last. */
+const BETTER = { races: (a, b) => a < b, runs: (a, b, kind) => RUN_KINDS[kind]?.better(a, b) ?? true };
+function bestOf(one, other, better, depth = 3) {
+  if (!isObject(one)) return isObject(other) ? other : {};
+  if (!isObject(other)) return one;
+  const out = { ...one };
+  for (const [key, value] of Object.entries(other)) {
+    if (depth > 1) out[key] = bestOf(one[key], value, better, depth - 1);
+    else if (Number.isFinite(value) && (!Number.isFinite(one[key]) || better(value, one[key], key))) out[key] = value;
+  }
+  return out;
+}
+
+/** What changed from one value to the next, part by part. A part that is gone is `undefined`. */
+function changesFrom(before, after) {
+  const out = {};
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
+    out[key] = isObject(before[key]) && isObject(after[key]) ? { parts: changesFrom(before[key], after[key]) } : { value: after[key] };
+  }
+  return out;
+}
+function withChanges(value, changes) {
+  const out = isObject(value) ? { ...value } : {};
+  for (const [key, change] of Object.entries(changes)) {
+    if (change.parts) out[key] = withChanges(out[key], change.parts);
+    else if (change.value === undefined) delete out[key];
+    else out[key] = change.value;
+  }
+  return out;
+}
+/** Two sets of changes, one after the other. */
+function joinChanges(first, second) {
+  const out = { ...first };
+  for (const [key, change] of Object.entries(second)) {
+    const before = out[key];
+    if (!before || !change.parts) out[key] = change;
+    else out[key] = before.parts ? { parts: joinChanges(before.parts, change.parts) } : { value: withChanges(before.value, change.parts) };
+  }
+  return out;
+}
+
+/**
+ * Versioned localStorage, shared by every open tab: each change is made to what is stored at that moment, never to an
+ * old memory of it. Missing, corrupt or blocked storage falls back to memory.
+ */
 export function createSave(storage = safeStorage()) {
   let data = { version: SAVE_VERSION };
   let replaced = false; // by a file: nothing of this visit may be written over it before the reload
+  let stale = false; // another tab loaded a file: the same
   let safe = true; // the first save has its copy, or there is none
+  let held = null; // see hold()
+  const seen = {}; // what this tab last knew of each part, to tell what it changed itself
+  let waiting = {}; // changes that are not stored yet
   const read = () => {
     try {
       return JSON.parse(storage?.getItem(KEY) ?? 'null');
@@ -20,7 +73,8 @@ export function createSave(storage = safeStorage()) {
   /** Another tab may have loaded a newer version since, so this looks every time. */
   const isNewer = () => read()?.version > SAVE_VERSION;
   const parsed = read();
-  if (parsed && typeof parsed === 'object') data = upgradeSave(parsed) ?? data; // stored with the next change
+  if (isObject(parsed)) data = upgradeSave(parsed) ?? data; // stored with the next change
+  const loaded = data.loaded; // every file that is loaded leaves its own mark here
   if (parsed?.version === 1) {
     try {
       if (storage.getItem(FIRST_COPY) === null) storage.setItem(FIRST_COPY, storage.getItem(KEY));
@@ -28,21 +82,66 @@ export function createSave(storage = safeStorage()) {
       safe = false; // no room for the copy, so the save stays as it is
     }
   }
-  const ghosts = createGhostStore(storage);
-  return {
+
+  /** Take what is stored now, with the changes of this tab on top. */
+  const sync = () => {
+    if (held) return;
+    const now = read();
+    const stored = isObject(now) ? upgradeSave(now) : null;
+    if (stored && !replaced && stored.loaded !== loaded && !stale) {
+      stale = true;
+      save.onStale?.();
+    }
+    if (stored && !replaced && !stale) data = { ...stored };
+    for (const [key, change] of Object.entries(waiting)) {
+      if (change.best) data[key] = bestOf(data[key], change.best, BETTER[key]);
+      else if (change.parts) data[key] = withChanges(data[key], change.parts);
+      else data[key] = change.value;
+    }
+  };
+  const mayWrite = () => Boolean(storage) && safe && !replaced && !stale && !isNewer();
+  const ghosts = createGhostStore(storage, mayWrite);
+
+  const save = {
     /** The best runs, stored apart. */
     ghosts,
+    /** Called once when another tab has loaded a save file, so that this one must be loaded again. */
+    onStale: null,
+    get stale() {
+      return stale;
+    },
     get: (key, fallback) => data[key] ?? fallback,
     /** The browser holds a save from a newer version of the game, which is never touched. */
     get newer() {
       return isNewer();
     },
+    /** Look at what other tabs have stored. */
+    sync() {
+      sync();
+      ghosts.sync();
+    },
+    /** What a part looks like before this tab changes anything, when that is more than what is stored. */
+    knows(key, value) {
+      seen[key] = copyOf(value);
+    },
     /** @returns {boolean} false when storage is full or blocked; the value then lasts until the page closes */
     set(key, value) {
-      data[key] = value;
+      if (held) {
+        data[key] = value;
+        return true;
+      }
+      const next = copyOf(value);
+      const before = key in seen ? seen[key] : copyOf(data[key]);
+      const last = waiting[key];
+      if (BETTER[key]) waiting[key] = { best: bestOf(last?.best, next, BETTER[key]) };
+      else if (isObject(next) && (before === undefined || isObject(before)) && !(last && !last.parts)) waiting[key] = { parts: joinChanges(last?.parts ?? {}, changesFrom(before ?? {}, next)) };
+      else waiting[key] = { value: next };
+      seen[key] = next;
+      sync();
       try {
-        if (!storage || replaced || !safe || isNewer()) return false;
+        if (!mayWrite()) return false;
         storage.setItem(KEY, JSON.stringify(data));
+        waiting = {};
         return true;
       } catch {
         return false;
@@ -50,7 +149,7 @@ export function createSave(storage = safeStorage()) {
     },
     /** Would the browser store anything? Leaves what is stored as it is. */
     canStore() {
-      if (!safe || isNewer()) return false;
+      if (!mayWrite()) return false;
       try {
         const before = storage.getItem(KEY);
         storage.setItem(KEY, before ?? '{}');
@@ -60,26 +159,47 @@ export function createSave(storage = safeStorage()) {
         return false;
       }
     },
-    toFile: () => writeSaveFile(ghosts.all().length ? { ...data, ghosts: ghosts.all() } : data),
+    /**
+     * For checks that drive by themselves: until the returned function is called, results and ghosts stay in memory,
+     * and then everything is as before.
+     */
+    hold() {
+      held = data;
+      data = { ...data };
+      const release = ghosts.hold();
+      return () => {
+        data = held;
+        held = null;
+        release();
+      };
+    },
+    toFile() {
+      sync();
+      const { loaded: mark, ...rest } = data;
+      return writeSaveFile(ghosts.all().length ? { ...rest, ghosts: ghosts.all() } : rest);
+    },
     /** Look at a file without changing anything. */
     checkFile: (text) => readSaveFile(text),
     /**
      * Replace the whole save with data from `checkFile`. Reload the page afterwards.
-     * @returns {boolean} false when nothing was stored; the save is then unchanged
+     * @returns {false | { missing: number }} false when nothing was stored; the save is then unchanged. missing: ghosts of
+     *   the file for which there was no room
      */
     replace({ ghosts: runs = [], ...next }) {
+      const marked = { ...next, loaded: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}` };
       try {
         if (!storage || isNewer()) return false;
-        storage.setItem(KEY, JSON.stringify(next));
+        storage.setItem(KEY, JSON.stringify(marked));
       } catch {
         return false;
       }
-      data = next;
+      data = marked;
+      waiting = {};
       replaced = true;
-      ghosts.replace(runs);
-      return true;
+      return { missing: runs.length - ghosts.replace(runs) };
     },
   };
+  return save;
 }
 
 function safeStorage() {

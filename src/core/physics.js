@@ -42,6 +42,17 @@ export async function createPhysics() {
     onContactForce(handler) {
       forceHandlers.push(handler);
     },
+    /** Where two colliders touch now. @returns {boolean} false when they do not */
+    contactPoint(a, b, out) {
+      const [one, two] = [world.getCollider(a), world.getCollider(b)];
+      let found = false;
+      if (one && two) world.contactPair(one, two, (manifold) => {
+        if (found || manifold.numSolverContacts() === 0) return;
+        const p = manifold.solverContactPoint(0);
+        if (p) found = Boolean(out.set(p.x, p.y, p.z));
+      });
+      return found;
+    },
     step() {
       const start = performance.now();
       world.step(eventQueue);

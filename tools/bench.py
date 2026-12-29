@@ -1,10 +1,10 @@
 """Times the game's own benchmark in a visible Chrome window and checks it against the limits in CLAUDE.md.
 
-Usage: python tools/bench.py [result.json] [--levels low,medium,high,ultra] [--runs plain,load,night,fast]
+Usage: python tools/bench.py [result.json] [--levels low,medium,high,ultra] [--runs plain,load,night,moon,fast]
        [--loads 3] [--size 1920x1080 | --size window] [--seconds 20] [--port 8131] [--headless]
 
 plain: normal route, once. load: with load=1, --loads times, judged by the median.
-night: the same at 22:00 in a storm. fast: route=fast, once.
+night: the same at 22:00 in a storm. moon: at 22:00 under a clear sky, with shadows. fast: route=fast, once.
 Every run is a fresh page, one after another, levels in turn. --size window renders what a player with a
 maximised window gets, display scaling included; the limits are for 1920x1080, so nothing is judged then.
 Leave the laptop alone while it runs: it stops when the window is covered or the power changes.
@@ -28,9 +28,9 @@ import serve
 from time_light import CHROME, keep_screen_on, power, raise_window
 
 LEVELS = ("phone", "low", "medium", "high", "ultra")
-RUNS = {"plain": "", "load": "&load=1", "night": "&load=1&time=22&weather=storm", "fast": "&route=fast"}
+RUNS = {"plain": "", "load": "&load=1", "night": "&load=1&time=22&weather=storm", "moon": "&load=1&time=22&weather=clear", "fast": "&route=fast"}
 FULL_RATE = 59.5  # fps that count as 60
-LOADED = ("load", "night")
+LOADED = ("load", "night", "moon")
 COUNTS = ("maxDrawCalls", "maxTriangles")
 COUNT_CHANGE = 0.05  # share that is worth a warning
 SETTLE = 15  # seconds on an empty page first: Chrome is still busy with its own start and drops frames

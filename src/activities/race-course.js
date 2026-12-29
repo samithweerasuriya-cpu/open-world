@@ -1,4 +1,5 @@
 import { RACE } from '../config.js';
+import * as exact from '../core/exact-math.js';
 import { createRng } from '../core/rng.js';
 import { findPath } from '../roads/lane-graph.js';
 import { closestOn, pointAlong } from '../roads/polyline.js';
@@ -13,8 +14,8 @@ const closest = (lanes, x, z) => {
   let best = null;
   for (const lane of lanes) {
     const m = middle(lane);
-    const distance = Math.hypot(m.x - x, m.z - z);
-    if (!best || distance < best.distance) best = { lane, distance };
+    const distance = exact.hypot(m.x - x, m.z - z);
+    if (!best || exact.clearlyLess(distance, best.distance)) best = { lane, distance };
   }
   return best.lane;
 };
@@ -33,7 +34,7 @@ export function planCourse({ seed, network }) {
   const startLane = closest(lanes.filter((e) => roads[e.roadId].kind === 'avenue' && e.laneIndex === 0), spawn.x, spawn.z);
   const line = middle(startLane);
   const centre = { x: (cityRect.x0 + cityRect.x1) / 2, z: (cityRect.z0 + cityRect.z1) / 2 };
-  const turn = Math.atan2(line.z - centre.z, line.x - centre.x);
+  const turn = exact.atan2(line.z - centre.z, line.x - centre.x);
   // Streets that end or do not line up can force a long way round, so a few loops are drawn and the best is kept.
   let edges = null;
   let least = Infinity;
@@ -49,7 +50,7 @@ export function planCourse({ seed, network }) {
     for (let i = 1; i <= RACE.corners; i++) {
       const angle = turn + way * ((i / (RACE.corners + 1)) * Math.PI * 2 + rng.range(-0.15, 0.15));
       const reach = rng.range(0.6, 0.85);
-      const lane = closest(lanes, centre.x + Math.cos(angle) * reach * (cityRect.x1 - centre.x), centre.z + Math.sin(angle) * reach * (cityRect.z1 - centre.z));
+      const lane = closest(lanes, centre.x + exact.cos(angle) * reach * (cityRect.x1 - centre.x), centre.z + exact.sin(angle) * reach * (cityRect.z1 - centre.z));
       if (!loop.includes(lane)) visit(lane);
     }
     visit(startLane);
@@ -59,7 +60,7 @@ export function planCourse({ seed, network }) {
     const around = loop.filter((e) => e.turn === 'around').length;
     const length = loop.slice(1).reduce((sum, e) => sum + e.length, 0);
     const score = Math.max(0, RACE.length[0] - length, length - RACE.length[1]) + again * 250 + around * 2000;
-    if (score < least) [edges, least] = [loop, score];
+    if (edges === null || exact.clearlyLess(score, least)) [edges, least] = [loop, score];
   }
 
   const points = [line];
@@ -69,7 +70,7 @@ export function planCourse({ seed, network }) {
   let turned = false;
   const go = (point) => {
     const last = points[points.length - 1];
-    const step = Math.hypot(point.x - last.x, point.z - last.z);
+    const step = exact.hypot(point.x - last.x, point.z - last.z);
     points.push(point);
     length += step;
     since += step;

@@ -40,7 +40,8 @@ async function createTrack(type, props) {
   const car = createCarBody(physics, type);
   car.rigid.setEnabled(true);
   car.rigid.setTranslation({ x: 0, y: rideHeight(type), z: 0 }, true);
-  entities.create({ vehicle: { type, car } });
+  const position = new THREE.Vector3();
+  entities.create({ vehicle: { type, car }, transform: { current: { position } } });
   const coast = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false };
   const step = (controls = coast) => {
     const speed = driveCar(car, controls);
@@ -48,6 +49,7 @@ async function createTrack(type, props) {
     world.step();
     bodies.afterStep();
     bodies.update(1);
+    position.copy(car.rigid.translation());
     return speed;
   };
   for (let i = 0; i < 40; i++) step();
@@ -65,6 +67,32 @@ export async function fellPole(type, carType, kmh, x, yaw) {
 }
 
 export default async function (test) {
+  await test('what was knocked over can be put back: as many stand as before, and none inside a car', async () => {
+    const track = await createTrack('saloon', [-9, -12, -15, -18].map((z) => ({ type: 'bin', x: 0.3, z })));
+    const all = track.bodies.standingCount;
+    const run = () => {
+      track.hits.length = 0;
+      track.car.rigid.setTranslation({ x: 0, y: rideHeight('saloon'), z: 0 }, true);
+      track.car.rigid.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      track.car.rigid.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      track.push(14);
+      for (let i = 0; i < 150; i++) track.step();
+      return track.hits.length;
+    };
+    const first = run();
+    assert(first >= 3 && track.bodies.standingCount === all - first, `${first} hit, ${track.bodies.standingCount} stand`);
+    track.car.rigid.setTranslation({ x: 0, y: rideHeight('saloon'), z: -12 }, true);
+    track.step();
+    const left = track.bodies.restore();
+    assert(left.length > 0 && track.bodies.standingCount === all - left.length, `${left.length} blocked, ${track.bodies.standingCount} stand`);
+    track.car.rigid.setTranslation({ x: 0, y: rideHeight('saloon'), z: 0 }, true);
+    track.step();
+    assert(track.bodies.restore(left).length === 0 && track.bodies.standingCount === all && track.bodies.fallenCount === 0 && track.drawn.size === 0, 'not all are back');
+    assert(track.chunk.props.length === all, 'more than there were');
+    assert(run() === first, 'a second run finds less to break');
+    track.world.free();
+  });
+
   await test('every prop type has exactly one behaviour', () => {
     const named = (name) => (/^tree\d+$/.test(name) ? 'tree' : name);
     for (const name of PROP_NAMES) assert(PROP_BEHAVIOUR[named(name)], `${name} has no behaviour`);

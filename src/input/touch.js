@@ -14,18 +14,20 @@ const ICONS = {
   pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
   up: 'M12 5l7 8h-4v6H9v-6H5z',
   down: 'M12 19l-7-8h4V5h6v6h4z',
+  horn: 'M4 10h4l7-5v14l-7-5H4zM17 9a5 5 0 010 6M19 7a8 8 0 010 10',
   flag: 'M6 3v18M6 4h12l-3 4 3 4H6z',
 };
-/** when: 'foot', 'car', 'near' (on foot, beside a car), 'start' (on the start line), 'finish' (after a race) or 'photo' (photo mode). */
+/** when: 'foot', 'car', 'near' (on foot, beside a car), 'start' (on the start line), 'finish' (after a race), 'stop' (during a small activity) or 'photo' (photo mode). */
 const BUTTONS = [
   { id: 'gas', label: 'Gas', hold: 'forward', when: ['car'] },
   { id: 'brake', label: 'Brake', hold: 'back', when: ['car'] },
   { id: 'handbrake', label: 'Handbrake', hold: 'jump', when: ['car'] },
   { id: 'jump', label: 'Jump', press: 'jump', when: ['foot'] },
   { id: 'door', label: 'Get in', press: 'interact', when: ['near', 'car'] },
+  { id: 'horn', label: 'Horn', hold: 'horn', when: ['car'] },
   { id: 'camera', label: 'View', press: 'toggle_camera', when: ['foot', 'car'] },
   { id: 'reset', label: 'Reset', press: 'reset', when: ['car'] },
-  { id: 'flag', label: 'Go', press: 'start_race', when: ['start', 'finish'] },
+  { id: 'flag', label: 'Go', press: 'start_race', when: ['start', 'finish', 'stop'] },
   { id: 'map', label: 'Map', press: 'toggle_map', when: ['foot', 'car'] },
   { id: 'pause', label: 'Pause', when: ['foot', 'car'] },
   { id: 'up', label: 'Up', hold: 'jump', when: ['photo'] },
@@ -57,18 +59,22 @@ export function createTouch(ctx) {
   const eye = { id: null, x: 0, y: 0 };
   const parts = {};
   let state = '';
+  let line = ''; // what the flag button offers: 'start', 'finish' or 'stop'
 
   const push = (action, strength) => input.push('touch', action, strength);
+  const drivingNow = () => ctx.player.state.vehicleId !== null && !ctx.photo?.open;
   const lift = () => {
     thumb.id = null;
     stick.hidden = true;
-    for (const action of ['forward', 'back', 'left', 'right', 'sprint']) push(action, 0);
+    for (const action of drivingNow() ? ['left', 'right'] : ['left', 'right', 'forward', 'back', 'sprint']) push(action, 0);
   };
   const letGo = () => {
     lift();
+    for (const action of ['forward', 'back', 'sprint']) push(action, 0);
     eye.id = null;
     push('jump', 0);
     push('lower', 0);
+    push('horn', 0);
     for (const id in parts) parts[id].classList.remove('down');
   };
   const vibrate = (ms) => {
@@ -83,12 +89,12 @@ export function createTouch(ctx) {
     const across = Math.max(-1, Math.min(1, x / reach));
     const ahead = Math.max(-1, Math.min(1, -y / reach));
     const past = (value) => (Math.abs(value) < TOUCH.deadZone ? 0 : (value - Math.sign(value) * TOUCH.deadZone) / (1 - TOUCH.deadZone));
-    const driving = ctx.player.state.vehicleId !== null && !ctx.photo?.open;
     push('left', Math.max(0, -past(across)));
     push('right', Math.max(0, past(across)));
-    push('forward', driving ? 0 : Math.max(0, past(ahead)));
-    push('back', driving ? 0 : Math.max(0, -past(ahead)));
-    push('sprint', !driving && far > reach * TOUCH.sprint ? 1 : 0);
+    if (drivingNow()) return; // gas and brake belong to their buttons: a thumb that steers must not let go of them
+    push('forward', Math.max(0, past(ahead)));
+    push('back', Math.max(0, -past(ahead)));
+    push('sprint', far > reach * TOUCH.sprint ? 1 : 0);
   };
 
   root.addEventListener('pointerdown', (event) => {
@@ -136,7 +142,7 @@ export function createTouch(ctx) {
       button.classList.add('down');
       if (hold) push(hold, 1);
       else if (id === 'pause') ctx.stopPlay();
-      else input.press(id === 'flag' && ctx.race.phase !== 'idle' ? 'restart_race' : press);
+      else input.press(id === 'flag' && line !== 'start' ? 'restart_race' : press); // what its label says
       vibrate(TOUCH.tap);
     });
     const release = () => {
@@ -189,7 +195,7 @@ export function createTouch(ctx) {
       const { race } = ctx;
       const car = vehicleId !== null;
       const near = !car && ctx.vehicles.nearest(ctx.player.transform.current.position) !== null;
-      const line = race.phase === 'finished' ? 'finish' : race.atStart && car ? 'start' : '';
+      line = race.phase === 'finished' ? 'finish' : (race.atStart || ctx.runs?.atStart) && car ? 'start' : ctx.runs?.active ? 'stop' : '';
       const photo = Boolean(ctx.photo?.open);
       const now = photo ? 'photo' : `${car ? 'car' : 'foot'} ${near ? 'near' : ''} ${line}`;
       if (now !== state) {
@@ -198,7 +204,7 @@ export function createTouch(ctx) {
         const words = now.split(' ');
         for (const { id, when } of BUTTONS) parts[id].hidden = !when.some((word) => words.includes(word));
         parts.door.lastChild.textContent = car ? 'Get out' : 'Get in';
-        parts.flag.lastChild.textContent = line === 'finish' ? 'Again' : 'Go';
+        parts.flag.lastChild.textContent = { finish: 'Again', stop: 'Stop' }[line] ?? 'Go';
       }
       if (own().gas && car && !photo && !parts.gas.classList.contains('down')) push('forward', parts.brake.classList.contains('down') ? 0 : 1);
     },

@@ -1,4 +1,5 @@
 /** Saves as a file: what is written, and the checks before a file may replace anything. */
+import { isResult, RUN_KINDS } from '../activities/side-runs.js';
 import { DAY_MINUTES } from '../core/clock.js';
 import { WEATHER_KINDS } from '../core/weather.js';
 import { isGhost, MOST_GHOSTS } from './ghosts.js';
@@ -50,12 +51,12 @@ export function readSaveFile(text) {
 
   const damaged = { error: 'That saved game is damaged.' };
   if (file.races !== undefined && !isObject(file.races)) return damaged;
-  file = upgradeSave(file);
+  file = upgradeSave(file); // a mark from another browser says nothing here, and is left out
   const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather } = file.settings;
-    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather };
+    const { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate } = file.settings;
+    data.settings = { quality, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate };
   }
   if (file.world !== undefined) {
     if (!isObject(file.world)) return damaged;
@@ -78,6 +79,24 @@ export function readSaveFile(text) {
           if (!/^[a-z]{1,30}$/.test(car) || !Number.isFinite(time) || time <= 0) return damaged;
           data.races[rules][seed][car] = time;
           times += 1;
+        }
+      }
+    }
+  }
+  if (file.runs !== undefined) {
+    if (!isObject(file.runs)) return damaged;
+    data.runs = {};
+    for (const [rules, cities] of Object.entries(file.runs)) {
+      if (!/^\d{1,4}(\.\d{1,4}){1,2}$/.test(rules) || !isObject(cities)) return damaged;
+      data.runs[rules] = {};
+      for (const [seed, kinds] of Object.entries(cities)) {
+        if (!/^-?\d{1,16}$/.test(seed) || !isObject(kinds)) return damaged;
+        data.runs[rules][seed] = {};
+        for (const kind in RUN_KINDS) {
+          const value = kinds[kind];
+          if (value === undefined) continue;
+          if (!Number.isFinite(value)) return damaged;
+          if (isResult(kind, value)) data.runs[rules][seed][kind] = value;
         }
       }
     }

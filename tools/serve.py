@@ -28,6 +28,10 @@ def exact_case_exists(relative):
     return True
 
 
+# A page asks for many files at once; the usual queue of 5 turns some of them away.
+ThreadingHTTPServer.request_queue_size = 128
+
+
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,

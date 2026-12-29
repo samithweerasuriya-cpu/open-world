@@ -22,23 +22,29 @@ const JOINTS = [
 ];
 
 export const BONES = Object.fromEntries(JOINTS.map(([name], i) => [name, i]));
+export const PARENT = Object.fromEntries(JOINTS.map(([name, parent]) => [name, parent]));
 export const JOINT = Object.fromEntries(JOINTS.map(([name, , x, y, z]) => [name, [x, y, z]]));
 export const THIGH = JOINT.thighL[1] - JOINT.shinL[1];
 export const SHIN = JOINT.shinL[1] - JOINT.footL[1];
 export const ANKLE = JOINT.footL[1];
 
-const inverses = JOINTS.map(([, , x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z));
+const OWN = JOINTS.map(([, , x, y, z]) => [x, y, z]);
+const inverses = new Map();
 
-/** A fresh set of bones; the inverse matrices are shared by every character. */
-export function createSkeleton() {
-  const bones = JOINTS.map(([name, parent, x, y, z]) => {
+/**
+ * A fresh set of bones; the inverse matrices are shared by everybody with the same joints.
+ * @param {number[][]} joints of a person, in the order of BONES
+ */
+export function createSkeleton(joints = OWN) {
+  if (!inverses.has(joints)) inverses.set(joints, joints.map(([x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z)));
+  const bones = JOINTS.map(([name, parent], i) => {
     const bone = new THREE.Bone();
     bone.name = name;
-    const from = parent ? JOINT[parent] : [0, 0, 0];
-    bone.position.set(x - from[0], y - from[1], z - from[2]);
+    const from = parent ? joints[BONES[parent]] : [0, 0, 0];
+    bone.position.set(joints[i][0] - from[0], joints[i][1] - from[1], joints[i][2] - from[2]);
     bone.rotation.order = 'YXZ';
     return bone;
   });
   JOINTS.forEach(([, parent], i) => parent && bones[BONES[parent]].add(bones[i]));
-  return new THREE.Skeleton(bones, inverses);
+  return new THREE.Skeleton(bones, inverses.get(joints));
 }

@@ -52,6 +52,16 @@ def game_files():
     return sorted(found)
 
 
+def asset_files():
+    """Files the game fetches by name: src/core/assets.js looks their versions up."""
+    found = [f for folder in ("assets", "lib/three-addons/libs/basis") for f in (ROOT / folder).rglob("*")]
+    return sorted(f.relative_to(ROOT).as_posix() for f in found if f.is_file() and f.suffix not in (".md", ".txt"))
+
+
+def raw_hash(name):
+    return hashlib.sha256((ROOT / name).read_bytes()).hexdigest()[:8]
+
+
 def stamped(html):
     names = game_files()
     addresses = {name: f"./{name}?v={file_hash(name)}" for name in names}
@@ -60,11 +70,13 @@ def stamped(html):
     sizes = {addresses[name]: len(contents(name)) for name in names}
     html = VERSIONED.sub(lambda m: f"{m[1]}{m[2]}?v={file_hash(m[2])}{m[3]}", html)
     version = re.search(r"GAME_VERSION = '([^']+)'", contents("src/config.js").decode("utf-8"))[1]
-    everything = json.dumps(imports) + "".join(file_hash(m[2]) for m in VERSIONED.finditer(html))
+    assets = {name: raw_hash(name) for name in asset_files()}
+    everything = json.dumps(imports) + json.dumps(assets) + "".join(file_hash(m[2]) for m in VERSIONED.finditer(html))
     build = hashlib.sha256(everything.encode()).hexdigest()[:7]
     parts = {
         "imports": '\n  <script type="importmap">\n' + json.dumps({"imports": imports}, indent=1) + "\n  </script>\n  ",
         "sizes": '\n  <script type="application/json" id="file-sizes">\n' + json.dumps(sizes, indent=1) + "\n  </script>\n  ",
+        "assets": '\n  <script type="application/json" id="asset-versions">\n' + json.dumps(assets, indent=1) + "\n  </script>\n  ",
         "version": f"Version {version}, build {build}",
     }
     return GENERATED.sub(lambda m: m[1] + parts[m[2]] + m[3], html)

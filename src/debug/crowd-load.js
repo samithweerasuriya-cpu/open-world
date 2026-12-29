@@ -25,6 +25,7 @@ export function createCrowdLoad(ctx) {
       colors: { skin: rng.pick(SKINS), hair: rng.pick(HAIRS), top: rng.pick(TOPS), trousers: rng.pick([0x384150, 0x2b2d30, 0x5b5243]) },
     });
     ctx.scene.add(character.root);
+    ctx.people.dress(character, ctx.people.others[i % ctx.people.others.length]);
     return { character, angle: rng.range(0, 6.28), distance: 4 + (i / PEOPLE) * 50, speed: rng.range(1.2, 3), state: { speed: 0, grounded: true } };
   });
 

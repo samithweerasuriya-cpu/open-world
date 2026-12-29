@@ -1,9 +1,11 @@
 import { GAMEPAD } from '../config.js';
 import { moveFocus } from '../ui/menu.js';
+import { createRumble } from './rumble.js';
 
 /** Buttons of the standard layout to named actions, in play. */
 const BUTTONS = { 0: 'jump', 1: 'start_race', 2: 'reset', 3: 'interact', 5: 'toggle_camera', 8: 'toggle_map', 10: 'sprint', 11: 'toggle_camera', 13: 'restart_race' };
 const HELD = { 0: 'jump', 10: 'sprint' };
+const HORN = 10; // the left stick pressed, which sprints on foot
 const [CONFIRM, BACK, LEFT_TRIGGER, RIGHT_TRIGGER, VIEW, MENU] = [0, 1, 6, 7, 8, 9];
 const [UP, DOWN, LEFT, RIGHT] = [12, 13, 14, 15];
 
@@ -30,9 +32,11 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
     return null;
   };
   const release = () => {
-    for (const action of ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'lower']) input.push('pad', action, 0);
+    for (const action of ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'lower', 'horn']) input.push('pad', action, 0);
   };
   const isActive = (pad) => pad.buttons.some((b) => b.pressed) || pad.axes.some((a) => Math.abs(a) > 0.4);
+
+  if (ctx.events) createRumble(ctx, find);
 
   const inMenu = (pad, hit, dt) => {
     const page = ctx.menu.element;
@@ -87,6 +91,7 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
     const ahead = driving ? right - left : -y;
     pushStick(x, ahead);
     for (const index in HELD) input.push('pad', HELD[index], Number(pad.buttons[index]?.pressed ?? false));
+    input.push('pad', 'horn', driving ? Number(pad.buttons[HORN]?.pressed ?? false) : 0);
     if (!driving && right > 0.5) input.push('pad', 'sprint', 1);
     lookAround(pad, dt);
     if (hit(MENU)) return ctx.stopPlay();

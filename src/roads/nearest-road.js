@@ -1,3 +1,4 @@
+import * as exact from '../core/exact-math.js';
 import { closestOn } from './polyline.js';
 
 const boxes = new WeakMap(); // network -> one box round each segment
@@ -26,7 +27,7 @@ export function nearestRoad(network, x, z, out = {}) {
   for (let i = 0; i < list.length; i++) {
     const box = list[i];
     const segment = network.segments[i];
-    const least = Math.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.z0 - z, 0, z - box.z1));
+    const least = exact.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.z0 - z, 0, z - box.z1));
     if (least - segment.half >= out.beyond) continue;
     closestOn(segment, x, z, spare);
     if (spare.distance - segment.half >= out.beyond) continue;

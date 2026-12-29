@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.1.5';
+export const GAME_VERSION = '0.1.6';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -32,6 +32,34 @@ export const STREAMING = {
   lookaheadSeconds: 4, // queued, one per step
   unloadMargin: 90,
   visualBuildMs: 3, // time budget per frame
+};
+
+/** Who the player is, by the ids in tools/make-people.py. Who walks the streets is in worlds/port-calder.js. */
+export const PEOPLE = {
+  player: 'jacket',
+};
+
+/** How a body answers to its movement, on top of the recorded clips. */
+export const BODY = {
+  meshes: [9, 24], // metres to the two simpler meshes
+  look: 0.75, // radians the head turns ahead of the body, at most
+  bank: 0.16, // radians into a turn at full speed
+  push: 0.012, // radians of lean for each m/s² of speeding up
+  fidget: [7, 16], // seconds between small movements of somebody who waits
+  step: 0.28, // metres a foot may be moved to stand on a kerb
+  plant: 14, // metres from the camera within which feet look for the ground
+  bend: { back: 1.05, sink: 0.2 }, // radians and metres of somebody who reaches for something low
+};
+
+/** Getting in and out of a car. Times in seconds, for getting in from the moment the door is reached; shares are of sitting down. */
+export const BOARDING = {
+  walkSpeed: 3.4, longestWalk: 1.5,
+  away: 0.46, behindHinge: 1.28, towards: 0.7, // where to stand, and the turn to the car
+  enter: { length: 1.75, hold: [-0.1, 0.12], doorOpen: [0.1, 0.5], letGo: [0.25, 0.4], bend: [-0.35, 0.02], straighten: [0.28, 0.5], sit: [0.45, 1.15], grab: [1, 1.18], doorClose: [1.15, 1.48], wheel: [1.48, 1.72] },
+  exit: { length: 1.75, doorOpen: [0.08, 0.42], stand: [0.3, 1.05], leave: [0.95, 1.6], grab: [1, 1.15], doorClose: [1.1, 1.42], letGo: [1.4, 1.55] },
+  firstFoot: [0.05, 0.6], lastFoot: [0.5, 1], stepOver: 0.16,
+  handle: [1.05, 0.7], atWheel: 0.12, // heights at which nobody and everybody bends down to it; how far the driver leans forward
+  pedals: 0.52, reach: 0.95, handTurn: 0.4, // hands move with the wheel, but less than it turns
 };
 
 export const PLAYER = {
@@ -165,9 +193,10 @@ export const CAMERA = {
 /**
  * The same on every level. soft: metres a shadow's edge fades over to each side, but at most `spread` pixels of the
  * shadow map: further apart, the samples of world/soft-shadows.js show as separate lines.
+ * faint: sunlight as a share of the light from all around, below which shadows end, and from which they are full.
  * bias: metres toward the sun, normalBias: metres off the surface; both keep walls from shading themselves.
  */
-export const SHADOWS = { soft: 0.15, spread: 1.8, bias: 0.2632, normalBias: 0.1 };
+export const SHADOWS = { faint: [0.055, 0.1], soft: 0.15, spread: 1.8, bias: 0.2632, normalBias: 0.1 };
 
 /** Metres within which every prop that can be touched is drawn. */
 export const PROPS_NEAR = 30;
@@ -187,15 +216,36 @@ const SHADOW_AREA = { reach: 56, ahead: 34, cars: 115, trees: false };
  * a shadow. trees: distant trees cast one too.
  * frameLimit: frames per second until the player picks a limit; without it, the screen's own rate.
  */
+/**
+ * Photographed surfaces (world/photo-surfaces.js). tile: metres one picture covers. relief: metres at which it starts to fade and is gone.
+ * fade: seconds in which the pictures appear once they have arrived. strength: how far relief bends the light.
+ */
+export const PHOTO_SURFACES = {
+  tile: { asphalt: 3.1, worn: 4.2, pavement: 2.3, concrete: 2.7, old: 3.4, rust: 1.6, grass: 2.1, dirt: 2.6, gravel: 1.9, bark: 1.3 },
+  bricks: [2.4, 1.2],
+  relief: { near: 9, far: 20 },
+  strength: { ground: 0.85, wall: 0.8 },
+  fade: 0.8,
+  wide: [10, 18], // metres between which the small picture gives way to the large one
+  gone: [55, 90], // and where the photograph ends: it is an even tone by then
+};
+/** Pictures of a level: size of the colours, of the relief (0 is none), and how sharp they stay at a slant. */
+const PHOTOS = {
+  low: { color: 512, relief: 0, anisotropy: 1 },
+  medium: { color: 1024, relief: 512, anisotropy: 1 },
+  high: { color: 1024, relief: 1024, anisotropy: 1 },
+  ultra: { color: 2048, relief: 1024, anisotropy: 8, physical: true },
+};
+
 export const QUALITY = {
   // Phones and tablets only: no live shadows, a short view, and about 1280 x 600 pixels.
-  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 20, mid: 55, fine: 15, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30 },
-  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false },
-  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true },
-  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true },
+  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 20, mid: 55, fine: 15, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, people: { color: 256, relief: 0 } },
+  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, people: { color: 256, relief: 0 } },
+  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, people: { color: 512, relief: 0 } },
+  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, people: { color: 1024, relief: 512 } },
   // Only when picked in the menu or the address, never by auto or F2; changing to or from it needs a reload.
   // Draws through render/last-pass.js, which smooths edges itself.
-  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true },
+  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, people: { color: 1024, relief: 512 } },
 };
 
 /**
@@ -208,8 +258,10 @@ export const SINGLE_COST = {
   reflections: { low: 'Low', medium: 'Low', high: 'Low' },
   distance: { low: 'Low', medium: 'Low', high: 'Low' },
   life: { low: 'Low', medium: 'Low', high: 'Low' },
+  textures: { off: 'None', low: 'Low', medium: 'Low', high: 'Low', ultra: 'Low' },
   edges: { off: 'Low', on: 'High' },
   effects: { off: 'Low', on: 'Medium' },
+  blur: { off: 'None', soft: 'Low', strong: 'Low' },
 };
 
 /**
@@ -278,10 +330,50 @@ export const PARTICLES = {
     smoke: { shape: 'puff', color: 0xb9b9b6, size: [0.35, 2.4], life: [0.9, 1.9], strength: 0.3, falls: -0.5, air: 1.6 },
     dust: { shape: 'puff', color: 0xa8987a, size: [0.4, 2.8], life: [0.9, 2.1], strength: 0.75, falls: 0.3, air: 1.5 },
     mist: { shape: 'puff', color: 0xb4bbbe, size: [4, 7], life: [6, 10], strength: 0.16, falls: 0, air: 0.05 },
+    water: { shape: 'puff', color: 0xb9c4c9, size: [0.22, 1.3], life: [1, 1.7], strength: 0.8, falls: 9.8, air: 0.35 },
+    soot: { shape: 'puff', color: 0x4c4a48, size: [0.3, 2.2], life: [1.2, 2.4], strength: 0.6, falls: -0.9, air: 1.2 },
+    spark: { shape: 'glow', color: 0xffb45a, size: [0.05, 0.02], life: [0.2, 0.6], strength: 1, falls: 9.8, air: 0.9 },
+    glass: { shape: 'flat', color: 0xb8c6ca, size: [0.05, 0.05], life: [0.6, 1.4], strength: 0.9, falls: 9.8, air: 0.6 },
     leaf: { shape: 'flat', color: 0x7a5a2c, size: [0.1, 0.1], life: [4, 7], strength: 1, falls: 1.1, air: 0.7 },
     paper: { shape: 'flat', color: 0xb6b2a6, size: [0.2, 0.2], life: [5, 8], strength: 1, falls: 0.9, air: 0.6 },
   },
 };
+
+/**
+ * What crashes leave on a car, see vehicles/damage.js. Looks only: it drives as before. from, to: speed in m/s lost in one
+ * physics step, from a first dent to the worst. apart: seconds within which it is still the same crash. cars: how many can have dents
+ * at once. dent: metres, for the lightest and the hardest hit; most: however often; edge: longest edge of a face that can bend.
+ * glass, bumper, smoke.from: sum of the hits on one side. sparks.each: for every m/s lost.
+ */
+export const DAMAGE = {
+  from: 1.6, to: 11, apart: 0.35, cars: 6,
+  dent: { reach: [0.5, 1.15], deep: [0.05, 0.34], most: 0.4, edge: { paint: 0.17, trim: 0.3, glass: 0.4 } },
+  glass: { ends: { cracks: 0.45, breaks: 0.95 }, sides: { cracks: 0.3, breaks: 0.65 } },
+  lamp: { one: 0.22, both: 0.7 }, bumper: { from: 0.6, drop: 0.17 }, shards: 26, dust: 7,
+  sparks: { pace: 4, lost: 0.25, each: 3, most: 16 },
+  smoke: { from: 0.8, every: 0.05, seen: 70 },
+};
+
+/** Water from a broken hydrant, see world/water-jets.js. every: seconds between two drops, up: m/s, fades: seconds at the end, hiss: between two sounds. */
+export const HYDRANT = { most: 3, seconds: 45, fades: 12, every: 0.018, up: 9.5, seen: 90, hiss: 1.5 };
+
+/** Vibration of a gamepad: from which impulse, speed in m/s or damage it is felt, and where it is strongest. */
+export const RUMBLE = {
+  crash: { from: 1200, to: 14000, ms: 320 }, prop: { from: 1.5, to: 18, ms: 140 }, fall: { from: 5, to: 60, ms: 260 },
+};
+
+/** Small activities, see activities/side-runs.js. Metres; slow: m/s below which a parcel counts as delivered. shown: seconds the result stays, tidyEvery: between two tries to put back what somebody stood on. */
+export const RUNS = {
+  startReach: 7, shown: 12, tidyEvery: 0.5,
+  delivery: { stops: 4, apart: 110, radius: 8, slow: 3 },
+  smash: { seconds: 60 },
+};
+
+/**
+ * Motion blur on ultra, see render/last-pass.js. shutter: share of a frame at 60 fps that the picture is open. most: of the
+ * picture's height a point may smear. jump: metres and radians in one frame from which it was a cut and not a movement.
+ */
+export const MOTION_BLUR = { samples: 7, shutter: { off: 0, soft: 0.45, strong: 1 }, most: 0.045, jump: { metres: 2.5, turn: 0.35 } };
 
 /** Leaves, paper and mist, see world/drift.js. wind in m/s, toward: its direction. every: seconds between two, away: metres. */
 export const DRIFT = {

@@ -1,3 +1,4 @@
+import * as exact from '../core/exact-math.js';
 import { areaOf, boundsOf, crossesItself, insidePolygon } from '../world/polygon.js';
 import { buildLaneGraph, LANE_WIDTH } from './lane-graph.js';
 import { closestOn, cutLine, directionFrom, lengthsOf, meeting, offsetLine, pointAlong } from './polyline.js';
@@ -97,14 +98,14 @@ function assemble(plan) {
 
   // Cut the strip at every junction on the last street that has nothing on its outer side.
   const strips = [[x0, null, (j) => j.x < x0 + 60, 'z'], [null, z0, (j) => j.z < z0 + 34, 'x'], [null, z1, (j) => j.z > z1 - 34, 'x'], [x1, null, (j) => j.x > x1 - 34 && j.x < x1, 'z']];
-  const cornersOfCity = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => used.reduce((best, n) => (Math.hypot(n.x - x, n.z - z) < Math.hypot(best.x - x, best.z - z) ? n : best)));
+  const cornersOfCity = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => used.reduce((best, n) => (exact.clearlyLess(exact.hypot(n.x - x, n.z - z), exact.hypot(best.x - x, best.z - z)) ? n : best)));
   for (const [x, z, near] of strips) {
     for (const j of junctions.slice(0, used.length)) {
       if (!near(j) || j.circle || cornersOfCity.includes(used[j.id])) continue;
       if (j.arms.some((arm) => segments[arm.segment].kind === 'outer')) continue;
       const [tx, tz] = [x ?? j.x, z ?? j.z];
-      const away = Math.atan2(tz - j.z, tx - j.x);
-      if (j.arms.some((arm) => Math.abs(turnFrom(away, Math.atan2(arm.dirZ, arm.dirX))) < 0.7)) continue;
+      const away = exact.atan2(tz - j.z, tx - j.x);
+      if (j.arms.some((arm) => Math.abs(turnFrom(away, exact.atan2(arm.dirZ, arm.dirX))) < 0.7)) continue;
       addLine(j.id, addRim(tx, tz), 0, 'cut');
     }
   }
@@ -148,7 +149,7 @@ function assemble(plan) {
 }
 
 /** Angle from one heading to another, between -pi and pi. */
-const turnFrom = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const turnFrom = (a, b) => exact.atan2(exact.sin(b - a), exact.cos(b - a));
 
 /** Every closed walk along the lines that keeps the land on its right hand. */
 function walkFaces(spots, lines) {
@@ -161,7 +162,7 @@ function walkFaces(spots, lines) {
     back.twin = there;
     for (const h of [there, back]) {
       const dir = directionFrom(h.points, true);
-      h.angle = Math.atan2(dir.z, dir.x);
+      h.angle = exact.atan2(dir.z, dir.x);
       halves.push(h);
       leaving[h.from].push(h);
     }
@@ -191,7 +192,7 @@ function arc({ x, z }, radius, from, to) {
   const steps = Math.max(2, Math.ceil((from - to) / ARC_STEP));
   return Array.from({ length: steps + 1 }, (_, i) => {
     const angle = from + ((to - from) * i) / steps;
-    return { x: x + Math.cos(angle) * radius, z: z + Math.sin(angle) * radius };
+    return { x: x + exact.cos(angle) * radius, z: z + exact.sin(angle) * radius };
   });
 }
 
@@ -236,8 +237,8 @@ function outline(face, junctions, extra, rounded) {
       p.to = a;
       q.from = lastOf(q) - b;
       const [s, e] = [pointAlong(p, a), pointAlong(q, q.from)];
-      const start = Math.atan2(s.z - junction.z, s.x - junction.x);
-      let end = Math.atan2(e.z - junction.z, e.x - junction.x);
+      const start = exact.atan2(s.z - junction.z, s.x - junction.x);
+      let end = exact.atan2(e.z - junction.z, e.x - junction.x);
       while (end >= start) end -= 2 * Math.PI;
       p.joint = arc(junction, radius, start, end).slice(1, -1);
     } else if (inside < Math.PI - STRAIGHT_ON) {
@@ -246,18 +247,18 @@ function outline(face, junctions, extra, rounded) {
       const corner = pointAlong(p, met[0]);
       [p.to, q.from] = met;
       if (rounded && roadCorner) {
-        const back = CORNER_RADIUS / Math.tan(inside / 2);
+        const back = CORNER_RADIUS / exact.tan(inside / 2);
         p.to -= back;
         q.from += back;
         if (p.to < 0 || q.from > lastOf(q)) return { fault: 'no room for a corner' };
         const [s, e] = [pointAlong(p, p.to), pointAlong(q, q.from)];
         p.joint = [0.2, 0.4, 0.6, 0.8].map((t) => ({
-          x: (1 - t) ** 2 * s.x + 2 * t * (1 - t) * corner.x + t * t * e.x,
-          z: (1 - t) ** 2 * s.z + 2 * t * (1 - t) * corner.z + t * t * e.z,
+          x: exact.square(1 - t) * s.x + 2 * t * (1 - t) * corner.x + t * t * e.x,
+          z: exact.square(1 - t) * s.z + 2 * t * (1 - t) * corner.z + t * t * e.z,
         }));
         const middle = { x: (s.x + 2 * corner.x + e.x) / 4, z: (s.z + 2 * corner.z + e.z) / 4 };
         const [ix, iz] = [(s.x + e.x) / 2 - corner.x, (s.z + e.z) / 2 - corner.z];
-        const size = Math.hypot(ix, iz);
+        const size = exact.hypot(ix, iz);
         junction.corners.push({ x: middle.x, z: middle.z, inX: ix / size, inZ: iz / size, from: h.line.segment.id, to: g.line.segment.id });
       }
     } else if (inside > Math.PI + STRAIGHT_ON) {
@@ -307,7 +308,7 @@ function outline(face, junctions, extra, rounded) {
   // Two lines that run on into each other share a point.
   const keep = points.map((p, i) => {
     const next = points[(i + 1) % points.length];
-    return Math.hypot(p.x - next.x, p.z - next.z) > 0.02;
+    return exact.hypot(p.x - next.x, p.z - next.z) > 0.02;
   });
   return { points: points.filter((_, i) => keep[i]), sides: sides.filter((_, i) => keep[i]), fault: null };
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createAudioSystem, prepareSounds } from './audio/audio.js';
 import { createCameraRig } from './camera/camera-rig.js';
 import { createMarkers } from './activities/markers.js';
-import { readChallenge } from './activities/challenge.js';
+import { readChallenge, readRunChallenge } from './activities/challenge.js';
 import { createGhostSystem } from './activities/ghost.js';
 import { createRace } from './activities/race.js';
 import { planCourse } from './activities/race-course.js';
@@ -53,11 +53,16 @@ import { createTyreEffects } from './vehicles/tyre-effects.js';
 import { createWipers } from './vehicles/wipers.js';
 import { createVehicleSystem } from './vehicles/vehicles.js';
 import { createCityPlan } from './world/city-plan.js';
+import { createWaterJets } from './world/water-jets.js';
+import { createDamage } from './vehicles/damage.js';
+import { BODIES } from './vehicles/car-models.js';
+import { createSideRuns, planRuns, RUN_KINDS } from './activities/side-runs.js';
 import { planLocations } from './world/locations.js';
 import { installSoftShadows } from './world/soft-shadows.js';
 import { installToneCurve } from './world/tone-curve.js';
 import { createGroundMarks } from './world/ground-marks.js';
 import { createWorldSystem } from './world/world.js';
+import { createPeople } from './player/character/people.js';
 
 const params = new URLSearchParams(location.search);
 /** F2 leaves out levels that need a reload. */
@@ -173,6 +178,8 @@ async function createGame(physics, progress, sounds) {
     qualityName: levelOf(mode, phone),
     /** Single settings on top of the level, and the two together. */
     singles: phone || fromAddress || params.has('bench') ? {} : { ...settings.values.graphics },
+    /** `?edges=off`: for one visit, also on phones, and never saved. */
+    edgesOff: params.get('edges') === 'off',
     quality: null,
     handling: HANDLING,
     events: createEventBus(),
@@ -185,7 +192,7 @@ async function createGame(physics, progress, sounds) {
     focus: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), renderPosition: new THREE.Vector3() },
   };
   const renderer = new THREE.WebGLRenderer({
-    canvas, antialias: smoothsEdges(QUALITY, ctx.qualityName, ctx.singles), powerPreference: 'high-performance',
+    canvas, antialias: !ctx.edgesOff && smoothsEdges(QUALITY, ctx.qualityName, ctx.singles), powerPreference: 'high-performance',
   });
   renderer.shadowMap.type = THREE.PCFShadowMap;
   installToneCurve(renderer);
@@ -209,6 +216,7 @@ async function createGame(physics, progress, sounds) {
 
   await progress.reach(0.05);
   ctx.world = createWorldSystem(ctx);
+  ctx.people = createPeople(ctx.renderer);
   ctx.world.showTime();
   await progress.reach(0.2);
   ctx.vehicles = createVehicleSystem(ctx);
@@ -217,6 +225,8 @@ async function createGame(physics, progress, sounds) {
   const wipers = createWipers(ctx);
   ctx.marks = createGroundMarks(ctx);
   const tyreEffects = createTyreEffects(ctx);
+  ctx.damage = createDamage(ctx);
+  ctx.waterJets = createWaterJets(ctx);
   ctx.cameraRig = createCameraRig(ctx);
   ctx.photo = createPhotoMode(ctx);
   ctx.hud = createHud(ctx);
@@ -227,6 +237,13 @@ async function createGame(physics, progress, sounds) {
   const challenge = params.has('bench') ? null : readChallenge(location.search);
   if (challenge?.current) ctx.race.challenge = challenge;
   ctx.oldChallenge = Boolean(challenge) && !challenge.current;
+  ctx.runs = createSideRuns(ctx, planRuns(ctx.plan, ctx.locations.filter((l) => !(l.type in RUN_KINDS))));
+  const runChallenge = params.has('bench') ? null : readRunChallenge(location.search);
+  if (runChallenge?.current) {
+    ctx.runs.challenge = runChallenge;
+    ctx.navigation.set(ctx.runs.plans[runChallenge.kind].start.x, ctx.runs.plans[runChallenge.kind].start.z);
+  }
+  ctx.oldChallenge ||= Boolean(runChallenge) && !runChallenge.current;
   ctx.ghosts = createGhostSystem(ctx);
   const markers = createMarkers(ctx);
   await progress.reach(0.25);
@@ -238,6 +255,7 @@ async function createGame(physics, progress, sounds) {
   ctx.menu = createMenu(ctx);
   const menuCamera = createMenuCamera(ctx);
   createSaveMenu(ctx);
+  window.addEventListener('storage', () => save.sync()); // sent only by other tabs
   ctx.vitals = createVitalsSystem(ctx);
   if (params.has('bench')) ctx.vitals.health.least = 1;
   const panels = [createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx)];
@@ -281,10 +299,18 @@ async function createGame(physics, progress, sounds) {
     ctx.camera.updateProjectionMatrix();
     ctx.lastPass?.resize();
   };
+  /** Who is played stays sharp in motion: the car, or the person. */
+  const keepSharp = () => {
+    const { vehicleId } = ctx.player.state;
+    const { render } = vehicleId === null ? ctx.player.transform : ctx.entities.get(vehicleId, 'transform');
+    const body = vehicleId === null ? null : BODIES[ctx.entities.get(vehicleId, 'vehicle').type];
+    ctx.lastPass.keepSharp(render, body, ctx.cameraRig.view);
+  };
   /** Everything on screen is drawn through this, tests and pictures too. */
   ctx.draw = () => {
     if (ctx.lastPass) {
       ctx.lastPass.setHaze(ctx.weather.now.haze);
+      if (ctx.lastPass.blurs) keepSharp();
       ctx.lastPass.render();
     }
     else renderer.render(ctx.scene, ctx.camera);
@@ -323,6 +349,7 @@ async function createGame(physics, progress, sounds) {
     if (quality.lastPass) {
       ctx.lastPass ??= createLastPass(renderer, ctx.scene, ctx.camera);
       ctx.lastPass.effects.shade = ctx.lastPass.effects.mirror = ctx.lastPass.effects.shafts = ctx.singles.effects !== 'off';
+      ctx.lastPass.setBlur(ctx.singles.blur ?? 'off');
     }
     else {
       ctx.lastPass?.dispose();
@@ -330,6 +357,7 @@ async function createGame(physics, progress, sounds) {
     }
     renderer.shadowMap.enabled = quality.shadow !== null;
     ctx.world.setQuality(quality);
+    ctx.people.setQuality(quality.people);
     ctx.vehicles.visuals.setReach(quality.cars, quality.viewDistance, quality.shadow?.cars);
     ctx.vehicles.visuals.setDetail(quality.shaderDetail, quality.lastPass);
     ctx.scene.traverse((o) => {
@@ -441,6 +469,7 @@ async function createGame(physics, progress, sounds) {
     ctx.vitals.fixedUpdate(dt);
     updateFocus();
     ctx.race.fixedUpdate(dt);
+    ctx.runs.fixedUpdate(dt);
     ctx.ghosts.fixedUpdate();
     ctx.navigation.fixedUpdate(dt);
     ctx.world.fixedUpdate();
@@ -451,6 +480,8 @@ async function createGame(physics, progress, sounds) {
     ctx.vehicles.afterStep();
     ctx.marks.fixedUpdate();
     tyreEffects.fixedUpdate(dt);
+    ctx.damage.fixedUpdate(dt);
+    ctx.waterJets.fixedUpdate(dt);
     ctx.world.propBodies.afterStep();
     ctx.vitals.afterStep(dt);
     ctx.safety.fixedUpdate(dt);
@@ -477,6 +508,7 @@ async function createGame(physics, progress, sounds) {
     ctx.focus.renderPosition.copy(shown.render.position);
     ctx.world.propBodies.update(alpha);
     ctx.world.update(ctx.loop.paused && !atStart ? 0 : dt);
+    ctx.people.update();
     markers.update(dt);
     if (!ctx.loop.paused) {
       const mixing = performance.now();
@@ -580,6 +612,10 @@ async function warmUp(ctx, progress, sounds) {
     ctx.renderFrame(0, 1, 0);
   }
   ctx.world.warmUp();
+  if (new URLSearchParams(window.location.search).has('bench')) {
+    // Or the first seconds would be measured without them.
+    await Promise.all([ctx.world.photos.settled(), ctx.people.settled()]);
+  }
   // Reading a pixel waits until the graphics chip has finished all of it.
   const gl = renderer.getContext();
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));

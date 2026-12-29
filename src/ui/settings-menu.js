@@ -85,6 +85,7 @@ export function createSettingsMenu(ctx) {
     settings.set('sensitivity', Number(slider.value));
     menu.refresh();
   });
+  element('pad-vibrate').addEventListener('change', (event) => settings.set('padVibrate', event.target.checked));
   invert.addEventListener('change', () => settings.set('invertY', invert.checked));
   stats.addEventListener('change', () => ctx.hud.toggleStats());
   const setSound = (key, value) => {
@@ -139,7 +140,7 @@ export function createSettingsMenu(ctx) {
         cost.textContent = SINGLE_COST[key][value] ?? '';
         cost.dataset.cost = cost.textContent;
       }
-      element('effects-row').hidden = !ctx.quality.lastPass;
+      element('effects-row').hidden = element('blur-row').hidden = !ctx.quality.lastPass;
       element('edges-row').hidden = Boolean(ctx.quality.lastPass);
       element('quality-note').textContent = [
         qualityMode === 'auto' ? `Now ${qualityName}. Steps down by itself if the game runs slowly.` : '',
@@ -158,6 +159,7 @@ export function createSettingsMenu(ctx) {
       showChoice(element('weather-choices'), settings.values.weather);
       showChoice(element('hours-choices'), settings.values.hours24);
       invert.checked = settings.values.invertY;
+      element('pad-vibrate').checked = settings.values.padVibrate;
       stats.checked = !element('stats').hidden;
       for (const key of VOLUMES) {
         element(key).value = settings.values[key];

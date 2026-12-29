@@ -20,6 +20,7 @@ JS_IMPORT = re.compile(
 )
 HTML_REF = re.compile(r"""\b(?:src|href)\s*=\s*(["'])([^"']+)\1""")
 IMPORT_MAP = re.compile(r"""<script[^>]*type=["']importmap["'][^>]*>(.*?)</script>""", re.S)
+OUTSIDE_LINK = re.compile(r'<a href="https://[^"]+"')
 CSS_REF = re.compile(r"""url\(\s*["']?([^"')]+)["']?\s*\)""")
 
 
@@ -77,6 +78,7 @@ def check(root=ROOT):
     for page, html, names in pages:
         for ref in names.values():
             check_ref(page, ref)
+        html = OUTSIDE_LINK.sub("<a", html)  # a link the player may follow; nothing is loaded from there
         for _, ref in HTML_REF.findall(html):
             if not ref.startswith("data:"):
                 check_ref(page, ref)

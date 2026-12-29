@@ -1,4 +1,5 @@
 import { SEA_LEVEL } from '../config.js';
+import * as exact from '../core/exact-math.js';
 import { hashSeed } from '../core/rng.js';
 
 export const smoothstep = (a, b, x) => {
@@ -7,7 +8,7 @@ export const smoothstep = (a, b, x) => {
 };
 
 const rectDistance = (r, x, z) =>
-  Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+  exact.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
 
 const FLAT = -0.1; // just below road level so roads never fight the ground for depth
 const RIDGE = { start: 440, top: 506, height: 34 };
@@ -34,7 +35,7 @@ export function createTerrain(seed, { cityRect, outerRects }, decks = []) {
   const height = (x, z) => {
     const seaward = cityRect.x0 - 14 - x;
     if (seaward > 0) {
-      const shore = 1.1 * Math.min(1, seaward / 60) ** 1.3;
+      const shore = 1.1 * exact.pow(Math.min(1, seaward / 60), 1.3);
       return FLAT - shore - 8 * smoothstep(52, 150, seaward);
     }
     let distance = Infinity;

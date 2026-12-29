@@ -9,9 +9,8 @@ import { createSim } from './drive-check.js';
 export function race(game = window.openWorld) {
   const s = createSim(game);
   const { race: r, plan, events } = game;
-  const ghosts = [...game.save.ghosts.all()];
-  const saved = game.save.get('races', null);
-  game.save.set('races', {}); // the driver here must not set the player's records
+  const release = game.save.hold(); // the driver here must not set the player's records
+  game.save.set('races', {});
   const seen = [];
   const off = ['race_started', 'race_checkpoint_passed', 'race_finished'].map((name) => events.on(name, () => seen.push(name)));
   const report = { length: Math.round(r.course.length), checkpoints: r.course.checkpoints.length };
@@ -56,7 +55,6 @@ export function race(game = window.openWorld) {
   report.quit = r.phase;
   report.stored = JSON.stringify(game.save.get('races', null)?.[RACE_RULES]?.[plan.seed]);
   off.forEach((stop) => stop());
-  game.save.set('races', saved);
-  game.save.ghosts.replace(ghosts);
+  release();
   return report;
 }

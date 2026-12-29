@@ -7,6 +7,7 @@ import { createBreath } from './breath.js';
 import { createCarSounds } from './car-sounds.js';
 import { createDoors } from './doors.js';
 import { createFootsteps } from './footsteps.js';
+import { createHorn } from './horn.js';
 import { createImpacts } from './impacts.js';
 import { createSignals } from './signals.js';
 import { startMakingSounds } from './make-sounds.js';
@@ -37,6 +38,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let context = null;
   let mixer = null;
   let carSounds = null;
+  let horn = null;
   let beds = null;
   let places = null;
   let singles = null;
@@ -57,6 +59,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
         context = new Context({ latencyHint: 'interactive' });
         mixer = createMixer(context, SOUNDS, buffers);
         carSounds = createCarSounds(mixer);
+        horn = createHorn(mixer);
         places = createPlaces(ctx.plan);
         beds = createBeds(mixer);
         singles = createAround(ctx.plan, places, play);
@@ -137,6 +140,9 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     get around() {
       return around;
     },
+    get horn() {
+      return horn;
+    },
     get mixer() {
       return mixer;
     },
@@ -165,7 +171,11 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
       const passed = since;
       const move = since >= AUDIO.update;
       if (move) since = 0;
-      if (context.state === 'running') carSounds.update(dt, drivenCar());
+      const car = drivenCar();
+      if (context.state === 'running') {
+        carSounds.update(dt, car);
+        horn.update(car && ctx.input.isHeld('horn') ? car.type : null);
+      }
       if (!move) return;
       const e = ctx.camera.matrixWorld.elements;
       mixer.listen(e[12], e[13], e[14], e[0], e[1], e[2]);

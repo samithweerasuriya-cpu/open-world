@@ -169,10 +169,10 @@ export function blend(out, other, amount) {
   for (let i = 0; i < POSE_SIZE; i++) out[i] += (other[i] - out[i]) * amount;
 }
 
-/** Turn the list of angles into bone rotations. */
-export function applyPose(bones, pose) {
+/** Turn the list of angles into bone rotations. hipsAt: height of the hips of this person. */
+export function applyPose(bones, pose, hipsAt = JOINT.hips[1]) {
   const hips = bones[BONES.hips];
-  hips.position.set(pose[P.shift], JOINT.hips[1] + pose[P.rise], JOINT.hips[2]);
+  hips.position.set(pose[P.shift], hipsAt + (pose[P.rise] * hipsAt) / JOINT.hips[1], JOINT.hips[2]);
   hips.rotation.set(pose[P.lean] * 0.15, pose[P.hipYaw], pose[P.hipRoll]);
   bones[BONES.spine].rotation.set(pose[P.lean] * 0.4, pose[P.chestYaw] * 0.4 - pose[P.hipYaw] * 0.5, pose[P.chestRoll] * 0.5 - pose[P.hipRoll] * 0.5);
   bones[BONES.chest].rotation.set(pose[P.lean] * 0.45, pose[P.chestYaw] * 0.6 - pose[P.hipYaw] * 0.5, pose[P.chestRoll] * 0.5 - pose[P.hipRoll] * 0.5);

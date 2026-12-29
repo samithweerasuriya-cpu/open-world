@@ -7,6 +7,7 @@ import { WEATHER_KINDS } from '../core/weather.js';
  * limitSuggested: the game has already suggested 30 fps on ultra, which it does only once.
  * dayLength: real minutes in a day of the game, or 'off' for a day that stands still. hours24: how the time is shown.
  * weather: a kind the player wants to stay, see core/weather.js.
+ * padVibrate: a gamepad shakes in a crash.
  * volume: everything, 0 to 1, moderate at first because many people wear headphones. effects, ambience: shares of it.
  */
 const DEFAULTS = {
@@ -14,6 +15,7 @@ const DEFAULTS = {
   graphics: {},
   touch: {},
   dayLength: 24, hours24: true, weather: 'auto',
+  padVibrate: true,
   volume: 0.5, effects: 1, ambience: 1, muted: false,
 };
 /** controls: 'auto' shows them while touch is used. size and opacity of the buttons; left: sides swapped; gas: accelerate by itself. */
@@ -58,7 +60,10 @@ export function createSettings(save) {
   values.graphics = readSingles(stored?.graphics);
   values.touch = readTouch(stored?.touch);
   for (const key of VOLUMES) if (Number.isFinite(stored?.[key])) values[key] = Math.min(1, Math.max(0, stored[key]));
+  if (typeof stored?.padVibrate === 'boolean') values.padVibrate = stored.padVibrate;
   if (typeof stored?.muted === 'boolean') values.muted = stored.muted;
+  // Only what this tab changes from here on is written over what another tab has stored.
+  save.knows?.('settings', values);
   return {
     values,
     /** @returns {boolean} whether the browser stored it */

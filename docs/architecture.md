@@ -8,6 +8,8 @@ Background for `CLAUDE.md`, which holds the rules. Read the part you are about t
 |---|---|---|---|
 | `three.module.js`, `three.core.js` | three | 0.188.0 | MIT |
 | `three-addons/` | three | 0.188.0 | MIT |
+| `three-addons/libs/basis/` | Basis Universal transcoder, as shipped with three | 0.188.0 | Apache-2.0 |
+| `three-addons/libs/ktx-parse.module.js`, `zstddec.module.js` | KTX-Parse, zstddec, as shipped with three | 0.188.0 | MIT (zstd: BSD) |
 | `rapier.js` (renamed from `dist/rapier.mjs`) | @dimforge/rapier3d-compat | 0.21.0 | Apache-2.0 |
 
 The two Three.js files are jsDelivr's minified copies (`build/three.module.min.js` and
@@ -54,7 +56,9 @@ src/
                     blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
                     health and stamina (vitals.js applies damage)
-    character/      reusable animated person: rig, body, material, poses
+    character/      reusable animated person: people.js loads the recorded ones, motion.js their clips, people-material.js
+                    draws them; rig.js, body.js and pose.js are the person made by code, reach.js and limbs.js put hands
+                    and feet where they belong
     boarding.js     getting in and out of cars, visual only
   vehicles/         handling.js holds every handling value; physics, models, visuals
   camera/           first- and third-person rigs, collision
@@ -62,7 +66,8 @@ src/
   ui/               HUD, start and pause menu, settings, speedometer, street sign, race HUD; map-art.js draws the
                     static city and icons, minimap.js and city-map.js show it, navigation.js
                     holds the waypoint and its route
-  activities/       checkpoint race: race-course.js plans it, race.js runs it, markers.js
+  activities/       checkpoint race: race-course.js plans it, race.js runs it, markers.js;
+                    side-runs.js holds the small activities
   save/             versioned localStorage; settings.js validates the player's settings,
                     save-file.js writes and checks save files
   audio/            sounds.js describes every sound, synth.js makes them, mixer.js plays them,
@@ -118,7 +123,8 @@ only the sun sees (`farShadow`).
 per level. It moves by whole shadow texels as seen from the sun, so edges do not crawl. `SHADOWS` holds
 what all levels share, in metres: `soft` is the width of the fading edge, and much more than 0.15 washes
 out a person's shadow. Ultra's map covers 200 m instead of 112 with finer texels, and there distant trees
-cast shadows too. A wider square also needs more depth, so `atmosphere.js` moves the sun further away.
+cast shadows too. A wider square also needs more depth, so `atmosphere.js` moves the sun further away. It is not drawn while sun or moon give too little light
+for a shadow to be seen (`SHADOWS.faint`): at dusk and under storm clouds.
 
 **Street furniture.** `plan-decor.js` places it from its own random streams and gives it no
 colliders. `tests/world.test.js` holds fingerprints of the colliders and roads; they must not
@@ -219,6 +225,14 @@ assume that a street runs north or east. Blocks are polygons, cut into convex pi
 `tests/layout.test.js` checks ten seeds. Whoever changes the streets on purpose raises `LAYOUT_VERSION`, and renews
 the fingerprints only once those checks pass.
 
+**The same city in every browser.** Browsers may differ in the last digit of `Math.sin`, `atan2`, `hypot`, `pow` and the like, and one
+digit can decide between two houses. Everything that decides a city uses `core/exact-math.js` instead, which is built from `+ - * /` and
+`Math.sqrt` only. Where two streets, lanes or places are equally good, `exact.clearlyLess` lets the first one win. Between equal sides of a
+plot or a block the exact result decides; it is the same everywhere, but a change to the order of a sum there can move houses, and
+the fingerprints will say so. `tests/exact.test.js` builds forty cities with the browser's own maths disturbed, and reads the source for
+functions that are not allowed. `CONTENT_VERSION` in `world/city-plan.js` counts changes to buildings, props and places; only the
+small activities depend on it.
+
 **Input.** Gameplay asks `input` for named actions. An action has a strength from 0 to 1, so sticks, triggers and touch can be pushed
 partly (`push(source, action, strength)`); keys count as 1. `input.source` is what the player used last: `keys`, `pad` or `touch`, and
 `input.label(action)` is what a prompt calls it. `input/gamepad.js` is read once a frame, before the fixed steps and also while paused,
@@ -235,7 +249,7 @@ handling version. The link comes from a stranger, so whatever does not fit exact
 `activities/ghost.js` records the race ten times a second and shows the own best run with the same city, car and versions as a see-through
 car without a body. `activities/ghost-path.js` holds the format (seven 16-bit numbers a sample, about 45 kB for four minutes), and
 `save/ghosts.js` keeps the last six under `open-world:ghosts`, apart from the save; when storage is full the oldest go. A ghost is shown
-only when its time equals the stored best time. It is not in the link: 32,000 characters are too many for a chat.
+only when its time equals the stored best time. A small activity is `?seed=7&run=smash-23-2-1-1`, with `CONTENT_VERSION` last. It is not in the link: 32,000 characters are too many for a chat.
 
 **Places and street life.** `choosePlaces` in `plan-blocks.js` gives every city one park, one square and one car park
 (`block.place`); a large block is shared with houses. Some blocks have an alley (`block.alley`), open for a car from street to
@@ -321,6 +335,20 @@ keeps `looseGrip`. In a race streets count as dry, and wet grip comes back over 
 Thunder has loudness limits of its own in `tests/ambience.test.js`: a near one lies between a footstep and a crash. `cloudy` is the usual sky, unchanged; benchmarks and driving checks stand still in it.
 Lamps mirrored in the ground know nothing of walls.
 
+**Photographed surfaces.** Two array textures, colours and relief (normal in red and green, roughness in blue), hold eleven surfaces, a layer for each; the
+sizes by level are in `PHOTOS` in config.js. `tools/make-surfaces.py` makes them. Colours are divided by their average, so the plan's colour of a wall
+still decides. They load after the start through `KTX2Loader`, one layer a frame goes to the graphics chip, then they fade in over 0.8 s. Asphalt, soil and grass
+are read small near the camera and large further off to hide the repeat, each slab of pavement shows another piece, relief ends at 20 m, and below ultra at night, everything at 90 m. Ultra draws walls and ground with
+`MeshStandardMaterial` and that roughness. `core/assets.js` adds the version from index.html to the address of a file in `assets/`.
+
+**People.** `tools/make-people.py` turns figures and movement from Microsoft Rocketbox into four kinds of file in `assets/people/`:
+`people.bin` (nine people, each with three meshes), `motion.bin` (clips at 15 pictures a second, as turns of 23 joints), and colours and relief
+as array textures with a layer for each person. `PEOPLE.player` in config.js says who the player is, `inhabitants` in
+`worlds/port-calder.js` who walks the streets: changing one is one word there. The person made by code (`rig.js`, `body.js`, `pose.js`) shows until the files are there, and stays when they never come. Both have the same joints.
+`character.js` blends the two gaits nearest to the speed, at the pace that keeps the feet on the ground, and adds what no clip holds: leaning,
+looking around, breath, jumps, and feet that stand on kerbs. Everything that touches a car is reached for with `reach` in `reach.js`, in the car's own frame, from the
+places `car-models.js` gives (`doorPoint`, `wheelPoint`, `cabinFloor`). Without room beside the car for a door, `boarding.js` goes in without opening it.
+
 **Rain cover.** `world/cover.js` draws the roofs, awnings and bridges near the camera from above into a small depth picture, only when it rains and only
 after 8 m of driving or a change of chunks. Drops and splashes stop at that height, so it is dry under a roof. Phones have none.
 
@@ -347,6 +375,25 @@ reaches behind walls.
 sand, soil and grass. One mesh with a ring of 1600 quads: the oldest is overwritten, and each fades after two minutes. The end of a line
 follows its wheel at every step; only the quads that changed are sent to the graphics chip.
 
+**Damage.** `vehicles/damage.js`. Looks only: a dented car drives as before. `vehicle_collided` says where a car was
+hit (`point`); `takeHit` keeps for each side how hard it was hit in all, and from that follow cracked and missing
+panes and dark lamps. `car-wrecks.js` lends a dented car meshes of its own, with more points than the shared ones, and pushes
+them in around the hit. There are six; the car damaged longest ago becomes whole when a seventh is needed. A second R
+and returning a car home repair it.
+
+**Broken hydrants.** `world/water-jets.js` answers `prop_hit` with a jet of drops from the shared particles, at most
+three at once, each running dry after a while.
+
+**Vibration and button hints.** `input/rumble.js` turns crashes, falls and knocked props into the two motors of a gamepad,
+if the browser offers them. `ui/button-hints.js` shows what the buttons do while a gamepad is in use.
+
+**Motion blur.** Part of the last pass, so on ultra only, and off unless picked. Each point is smeared along the way the camera
+moved since the last picture. The player's car is kept sharp. A jump of the camera is a cut and leaves no smear.
+
+**Small activities.** `activities/side-runs.js`: a delivery round against the clock, and breaking as many props as possible in a
+minute. `planRuns` places them by the seed. Never together with the race, always with dry grip, so results stay
+comparable. Best results are in the save under `runs`, challenge links use `?run=`.
+
 **Photo mode.** `camera/photo-mode.js`. The loop is paused but `input.enabled` stays true, so keys, sticks and touch move the camera
 with the actions they have in play. A ball is swept along each direction, so the camera stops at walls, cars and the ground, and it stays
 within 14 m of the player. The picture is the canvas, read right after drawing it; it has the size the game is drawn at.
@@ -358,6 +405,11 @@ back: `readSaveFile` checks the whole file and copies only known parts, the play
 reloads. A file from a newer version is refused. A version 1 save is copied to `open-world:save-v1` before it is converted, a save from a newer
 version is never written over, and nothing is stored after a save was replaced from a file. `core/visit.js`: a time or weather in the
 address wins for one visit and does not reach the save.
+
+Several tabs share the save. `set` works out what this tab changed, reads what is stored at that moment and changes only that: of two best
+results the better one stays, and each setting has the value it was given last. Ghosts go the same way, so a ghost always belongs to the best
+time that is kept. A loaded file leaves a mark (`loaded`); a tab that finds another mark than its own writes nothing more and asks for a reload.
+What could not be stored is said once, at the finish. Times are rounded to thousandths before anything compares them (`roundTime`).
 
 **Esc.** With the mouse captured the browser keeps the key and the game pauses because the mouse is free; without it `ui/escape.js` pauses.
 

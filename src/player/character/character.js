@@ -1,14 +1,26 @@
 import * as THREE from 'three';
+import { BODY } from '../../config.js';
 import { damp } from '../../core/transform.js';
 import { buildCharacterGeometry } from './body.js';
 import { createCharacterMaterial } from './material.js';
 import { airPose, applyPose, blend, crouchPose, drivePose, ease, gaitPose, idlePose, POSE_SIZE, strideLength } from './pose.js';
-import { createSkeleton } from './rig.js';
+import { holdLimbs } from './limbs.js';
+import { applyFrame, createFrame } from './motion.js';
+import { reach, turnTo } from './reach.js';
+import { BONES, createSkeleton, JOINT } from './rig.js';
 
 const FAR_LOD = 14; // metres to the simpler mesh
 const SHADOW_REACH = 22; // beyond this only the baked look remains
 const HALF_RATE = 20; // beyond this the pose changes every second frame, then every third
 const THIRD_RATE = 40;
+const FEET = [['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']].map((leg) => leg.map((name) => BONES[name]));
+const ahead = new THREE.Vector3();
+const spot = new THREE.Vector3();
+const targets = [new THREE.Vector3(), new THREE.Vector3()];
+const flat = [new THREE.Quaternion(), new THREE.Quaternion()];
+const angles = new THREE.Euler(0, 0, 0, 'YXZ');
+const extra = new THREE.Quaternion();
+const add = (bone, x, y, z) => bone.quaternion.multiply(extra.setFromEuler(angles.set(x, y, z)));
 let created = 0;
 const geometries = new Map();
 
@@ -34,18 +46,33 @@ export function createCharacter(look = DEFAULT_LOOK) {
   const near = geometryFor({ detail: 1, hair, build, sleeves });
   const far = geometryFor({ detail: 0, hair, build, sleeves });
   const root = new THREE.Group();
-  const skeleton = createSkeleton();
-  const mesh = new THREE.SkinnedMesh(near, createCharacterMaterial({ ...DEFAULT_LOOK.colors, ...colors }));
-  mesh.add(skeleton.bones[0]);
-  mesh.bind(skeleton, new THREE.Matrix4());
+  const figure = { geometries: [near, far, far], material: createCharacterMaterial({ ...DEFAULT_LOOK.colors, ...colors }), joints: undefined, hips: JOINT.hips[1], motion: null };
+  const mesh = new THREE.SkinnedMesh(near, figure.material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   // Fixed bounds: computing them from the skin every frame would be wasted work.
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
   root.add(mesh);
+  let body = figure;
+  let skeleton = null;
+  const put = (next) => {
+    if (skeleton) {
+      skeleton.bones[0].removeFromParent();
+      skeleton.dispose();
+    }
+    body = next;
+    skeleton = createSkeleton(next.joints);
+    mesh.geometry = next.geometries[0];
+    mesh.material = next.material;
+    mesh.add(skeleton.bones[0]);
+    mesh.bind(skeleton, new THREE.Matrix4());
+  };
+  put(figure);
 
   const pose = new Float32Array(POSE_SIZE);
   const other = new Float32Array(POSE_SIZE);
+  const frame = createFrame();
+  const second = createFrame();
   let tick = created++; // staggered, so skipped frames spread over a crowd
   let time = (tick * 1.7) % 9;
   let owed = 0;
@@ -54,21 +81,91 @@ export function createCharacter(look = DEFAULT_LOOK) {
   let air = 0;
   let landing = 0;
   let wasAirborne = false;
+  let lean = 0;
+  let bank = 0;
+  let gaze = 0;
+  let tiredness = 0;
+  let fidget = null; // a small movement of somebody who waits
+  let fidgetAt = 0;
+  let nextFidget = time + BODY.fidget[0];
+  const lifted = [0, 0];
+  let sunk = 0;
+
+  const waitingFrame = (dt) => {
+    const { clips, sample, mix } = body.motion;
+    const idle = clips[`${body.sex}.idle`];
+    sample(frame, idle, time / idle.seconds);
+    if (tiredness > 0.01) {
+      const breathe = clips[`${body.sex}.breathe`];
+      mix(frame, sample(second, breathe, (time * 1.5) / breathe.seconds), tiredness);
+    }
+    if (!fidget && time > nextFidget) {
+      fidget = clips[`${body.sex}.${(tick + Math.floor(time)) % 2 ? 'look' : 'shift'}`];
+      fidgetAt = 0;
+    }
+    if (!fidget) return;
+    fidgetAt += dt;
+    const left = fidget.seconds - fidgetAt;
+    mix(frame, sample(second, fidget, fidgetAt / fidget.seconds), ease(Math.min(fidgetAt, left) / 0.5));
+    if (left > 0) return;
+    fidget = null;
+    nextFidget = time + BODY.fidget[0] + ((tick * 7.3 + time * 3.1) % (BODY.fidget[1] - BODY.fidget[0]));
+  };
+
+  /** Feet stand on what is under them: a kerb, a step, a slope. */
+  const plant = (dt, groundAt, weight) => {
+    const { bones } = skeleton;
+    root.updateMatrixWorld(true);
+    ahead.set(0, 0, -1).transformDirection(root.matrixWorld);
+    for (const k of [0, 1]) {
+      const foot = bones[FEET[k][2]];
+      spot.setFromMatrixPosition(foot.matrixWorld);
+      const ground = weight > 0 ? groundAt(spot.x, root.position.y, spot.z) : null;
+      const by = ground === null ? 0 : Math.max(-BODY.step, Math.min(BODY.step, ground - root.position.y));
+      lifted[k] += (by * weight - lifted[k]) * damp(18, dt);
+    }
+    sunk += (Math.min(0, lifted[0], lifted[1]) - sunk) * damp(18, dt);
+    if (Math.abs(lifted[0]) + Math.abs(lifted[1]) < 0.004) return;
+    for (const k of [0, 1]) targets[k].setFromMatrixPosition(bones[FEET[k][2]].matrixWorld).y += lifted[k];
+    for (const k of [0, 1]) bones[FEET[k][2]].getWorldQuaternion(flat[k]);
+    bones[0].position.y += sunk;
+    bones[0].updateMatrixWorld(true);
+    for (const k of [0, 1]) {
+      const [thigh, shin, foot] = FEET[k];
+      reach(bones[thigh], bones[shin], bones[foot], targets[k], ahead);
+      turnTo(bones[foot], flat[k]);
+    }
+  };
 
   return {
     root,
     mesh,
+    get skeleton() {
+      return skeleton;
+    },
+    /** Who this is: joints, height of the hips, clips. */
+    get body() {
+      return body;
+    },
     get phase() {
       return phase;
     },
+    /** Metres of a full stride at a speed. */
+    strideAt: (speed) => (body.motion ? body.motion.stride(body.sex, speed, body.leg) : strideLength(speed)),
+    /** Take the body of a person from people.js, or with null the one made in code. */
+    wear(person) {
+      put(person ?? figure);
+    },
     /**
      * @param {number} dt seconds
-     * @param {{ speed: number, grounded: boolean, rise: number, seated: number, crouch: number, steer: number }} state
-     *   seated and crouch are blend weights 0..1; rise is vertical speed
+     * @param {{ speed: number, grounded: boolean, rise: number, seated: number, crouch: number, steer: number, turn?: number, limbs?: object, tired?: number, bend?: number,
+     *   groundAt?: (x: number, y: number, z: number) => number | null }} state
+     *   seated and crouch are blend weights 0..1; rise is vertical speed; turn is how far the body still has to turn, tired is 0..1, bend how far the back is bent to reach something low,
+     *   groundAt gives the height under a foot, limbs holds hands and feet somewhere, see limbs.js
      * @param {number} distance metres to the camera
      */
-    update(dt, { speed = 0, grounded = true, rise = 0, seated = 0, crouch = 0, steer = 0 }, distance = 0) {
-      mesh.geometry = distance > FAR_LOD ? far : near;
+    update(dt, { speed = 0, grounded = true, rise = 0, seated = 0, crouch = 0, steer = 0, turn = 0, tired = 0, bend = 0, groundAt = null, limbs = null }, distance = 0) {
+      mesh.geometry = body.geometries[distance > BODY.meshes[1] ? 2 : distance > (body.motion ? BODY.meshes[0] : FAR_LOD) ? 1 : 0];
       mesh.castShadow = distance < SHADOW_REACH;
       owed += dt;
       const every = distance > THIRD_RATE ? 3 : distance > HALF_RATE ? 2 : 1;
@@ -76,36 +173,72 @@ export function createCharacter(look = DEFAULT_LOOK) {
       dt = owed;
       owed = 0;
       time += dt;
+      const before = pace;
       pace += (speed - pace) * damp(12, dt);
-      phase = (phase + (pace * dt) / strideLength(pace)) % 1;
+      phase = (phase + (pace * dt) / this.strideAt(pace)) % 1;
       air += ((grounded ? 0 : 1) - air) * damp(grounded ? 16 : 11, dt);
       if (grounded && wasAirborne) landing = 1;
       wasAirborne = !grounded;
       landing *= 1 - damp(8, dt);
-
-      idlePose(pose, time);
+      tiredness += (tired - tiredness) * damp(1.5, dt);
       const moving = ease(pace / 0.9);
-      if (moving > 0.001) {
-        gaitPose(other, phase, pace);
-        blend(pose, other, moving);
+      const bent = Math.max(ease(crouch), landing * 0.5);
+      const recorded = body.motion ? (1 - Math.min(1, air)) * (1 - bent) * (1 - ease(seated)) : 0;
+
+      if (recorded < 0.999) {
+        idlePose(pose, time);
+        if (moving > 0.001) {
+          gaitPose(other, phase, pace);
+          blend(pose, other, moving);
+        }
+        if (air > 0.004) {
+          airPose(other, rise / 4);
+          blend(pose, other, air);
+        }
+        if (landing > 0.02 || crouch > 0) {
+          crouchPose(other);
+          blend(pose, other, bent);
+        }
+        if (seated > 0) {
+          drivePose(other, steer);
+          blend(pose, other, ease(seated));
+        }
+        applyPose(skeleton.bones, pose, body.hips);
       }
-      if (air > 0.004) {
-        airPose(other, rise / 4);
-        blend(pose, other, air);
+      if (recorded > 0.001) {
+        if (moving < 0.999) waitingFrame(dt);
+        else {
+          fidget = null;
+          nextFidget = time + BODY.fidget[0];
+        }
+        if (moving > 0.001) {
+          const { motion, sex } = body;
+          if (moving > 0.999) motion.gait(frame, sex, pace, phase);
+          else motion.mix(frame, motion.gait(second, sex, pace, phase), moving);
+        }
+        applyFrame(skeleton.bones, frame, recorded, body.leg, body.hips);
+        // Speeding up, turning and looking, on top of the clip.
+        lean += (Math.max(-6, Math.min(6, (pace - before) / Math.max(dt, 1e-4))) * -BODY.push - lean) * damp(6, dt);
+        bank += (Math.max(-1, Math.min(1, turn)) * BODY.bank * Math.min(1, pace / 6) - bank) * damp(7, dt);
+        gaze += (Math.max(-BODY.look, Math.min(BODY.look, turn)) - gaze) * damp(12, dt);
+        add(skeleton.bones[BONES.spine], lean * recorded, 0, bank * recorded);
+        add(skeleton.bones[BONES.chest], tiredness * Math.sin(time * 5.2) * 0.025 * recorded, gaze * 0.25 * recorded, 0);
+        add(skeleton.bones[BONES.neck], 0, gaze * 0.3 * recorded, 0);
+        add(skeleton.bones[BONES.head], 0, gaze * 0.45 * recorded, -bank * 0.7 * recorded);
+        if (groundAt && distance < BODY.plant) plant(dt, groundAt, recorded);
       }
-      if (landing > 0.02 || crouch > 0) {
-        crouchPose(other);
-        blend(pose, other, Math.max(ease(crouch), landing * 0.5));
+      if (bend > 0) {
+        const { bones } = skeleton;
+        bones[0].position.y -= BODY.bend.sink * bend;
+        add(bones[BONES.spine], -BODY.bend.back * 0.6 * bend, 0, 0);
+        add(bones[BONES.chest], -BODY.bend.back * 0.4 * bend, 0, 0);
+        add(bones[BONES.neck], BODY.bend.back * 0.5 * bend, 0, 0);
       }
-      if (seated > 0) {
-        drivePose(other, steer);
-        blend(pose, other, ease(seated));
-      }
-      applyPose(skeleton.bones, pose);
+      if (limbs) holdLimbs(root, skeleton.bones, limbs);
     },
     dispose() {
       root.removeFromParent();
-      mesh.material.dispose();
+      figure.material.dispose();
       skeleton.dispose();
     },
   };

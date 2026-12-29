@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { FIXED_DT } from '../config.js';
+import { FIXED_DT, PLAYER } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createPool } from '../core/pool.js';
 import { BODIES } from '../vehicles/car-models.js';
@@ -25,6 +25,7 @@ const TOPPLE = 0.9; // radians per second a broken-off pole starts to fall with
 const LANDING = { speed: 1, steps: 12 }; // m/s of fall that end at once; steps until the next one counts
 const MAX_NUDGES = 3; // then it is leaning on something, and may stay
 const CLEAR_OF_ARM = 0.5; // cosine of the least angle between its fall and its own arm
+const CLEAR = 0.4; // metres between a prop that is put back and whoever stands there
 const UP = new Vector3(0, 1, 0);
 const ONE = new Vector3();
 
@@ -121,6 +122,27 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
       if (!other || other.behaviour.kind !== 'loose') continue;
       if (Math.hypot(other.prop.x - prop.x, other.prop.z - prop.z) < (other.circles[0].r + entry.circles[0].r) * 0.98) loosen(other, limit);
     }
+  };
+
+  const isFree = ({ x, z, r }) => {
+    for (const [id, { current }] of entities.all('transform')) {
+      const vehicle = entities.get(id, 'vehicle');
+      const room = r + CLEAR + (vehicle ? BODIES[vehicle.type].length / 2 : PLAYER.radius);
+      if (Math.hypot(current.position.x - x, current.position.z - z) < room) return false;
+    }
+    return true;
+  };
+
+  /** Its body goes back to the pool, and it is drawn where the plan has it. */
+  const putAway = (entry) => {
+    for (const collider of entry.body.colliders) byCollider.delete(collider.handle);
+    setGhost(entry, false);
+    poolFor(entry.prop.type).release(entry.body);
+    entry.body = null;
+    fallen.splice(fallen.indexOf(entry), 1);
+    const at = awake.indexOf(entry);
+    if (at >= 0) awake.splice(at, 1);
+    for (const prop of entry.parts) visuals.restore(prop);
   };
 
   const report = (entry, vehicleId, strength) => {
@@ -335,16 +357,36 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
           for (const collider of entry.fixed) byCollider.delete(collider.handle);
           continue;
         }
-        for (const collider of entry.body.colliders) byCollider.delete(collider.handle);
-        setGhost(entry, false);
-        poolFor(entry.prop.type).release(entry.body);
-        entry.body = null;
-        fallen.splice(fallen.indexOf(entry), 1);
-        const at = awake.indexOf(entry);
-        if (at >= 0) awake.splice(at, 1);
-        for (const prop of entry.parts) visuals.restore(prop);
+        putAway(entry);
       }
       chunks.delete(key);
+    },
+    /**
+     * Stand fallen props up again, except where a car or a person is in the way.
+     * @param {object[]} [entries] what an earlier call returned; all of them by default
+     * @returns {object[]} those that had to stay down
+     */
+    restore(entries = fallen) {
+      const blocked = [];
+      const hydrants = [];
+      let done = 0;
+      for (const entry of [...entries]) {
+        if (!entry.body) continue; // its chunk was unloaded, which puts it back too
+        if (!entry.circles.every(isFree)) {
+          blocked.push(entry);
+          continue;
+        }
+        putAway(entry);
+        for (const collider of entry.fixed) {
+          collider.setEnabled(true);
+          byCollider.set(collider.handle, entry);
+        }
+        cells.get(entry.cell).push(entry);
+        done += 1;
+        if (entry.prop.type === 'hydrant') hydrants.push({ x: entry.prop.x, z: entry.prop.z });
+      }
+      if (done) events.emit('props_restored', { hydrants });
+      return blocked;
     },
 
     /** Before the physics step: free whatever a car is about to touch. */

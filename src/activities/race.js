@@ -20,14 +20,33 @@ export function createRecords(save, seed, rules = RACE_RULES) {
       return Number.isFinite(time) && time > 0 ? time : null;
     },
     /** @returns {boolean} true when it is a new best */
-    submit(car, time) {
+    submit(car, exactTime) {
+      const time = roundTime(exactTime);
+      save.sync?.(); // another tab may have a better one by now
       const best = this.best(car);
       if (best !== null && best <= time) return false;
       const races = all();
-      save.set('races', { ...races, [rules]: { ...races[rules], [seed]: { ...races[rules]?.[seed], [car]: +time.toFixed(3) } } });
+      this.stored = save.set('races', { ...races, [rules]: { ...races[rules], [seed]: { ...races[rules]?.[seed], [car]: time } } }) !== false;
       return true;
     },
+    /** Whether the browser kept the last new best. */
+    stored: true,
   };
+}
+
+/** Times count in milliseconds, wherever they are compared, stored or shown. */
+export const roundTime = (seconds) => Math.round(seconds * 1000) / 1000;
+
+export const NOT_KEPT = 'New best, but this browser could not store it: it is gone when the page closes';
+
+/** Two times side by side: with thousandths when they would look the same without. @returns {[string, string]} */
+export function formatPair(a, b) {
+  const texts = [formatTime(a), formatTime(b)];
+  return texts[0] === texts[1] ? [withThousandths(a), withThousandths(b)] : texts;
+}
+function withThousandths(seconds) {
+  const thousandths = Math.round(seconds * 1000);
+  return `${Math.floor(thousandths / 60000)}:${String(Math.floor(thousandths / 1000) % 60).padStart(2, '0')}.${String(thousandths % 1000).padStart(3, '0')}`;
 }
 
 /** 83.4 seconds as 1:23.4 */
@@ -55,6 +74,7 @@ export function createRace(ctx, course) {
     vehicleId: null,
     car: null,
     best: null,
+    before: null, // the best time until the last finish
     record: false,
     runs: 0, // starts so far
     /** Set by a challenge link: { car, time }. */
@@ -79,6 +99,7 @@ export function createRace(ctx, course) {
       race.begin();
     },
     begin() {
+      ctx.runs?.stop();
       const id = race.active || race.phase === 'finished' ? race.vehicleId : player.state.vehicleId;
       if (id === null) return;
       if (player.state.vehicleId !== id) {
@@ -140,10 +161,13 @@ export function createRace(ctx, course) {
       }
       race.index = checkpoints.length - 1;
       race.phase = 'finished';
+      race.time = roundTime(race.time);
+      race.before = records.best(race.car);
       race.record = records.submit(race.car, race.time);
       race.best = records.best(race.car);
       race.result = { car: race.car, time: race.time };
-      events.emit('race_finished', { ...state, best: race.best, record: race.record });
+      if (race.record && !records.stored) ctx.hud.toast(NOT_KEPT, 6);
+      events.emit('race_finished', { ...state, time: race.time, best: race.best, record: race.record });
       return undefined;
     },
 

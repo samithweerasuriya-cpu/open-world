@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { MARKS, PLAYER } from '../config.js';
-import { strideLength } from '../player/character/pose.js';
 import { BODIES } from '../vehicles/car-models.js';
 import { extend, shared } from './shader-kit.js';
 import { groundAt } from './underfoot.js';
@@ -154,7 +153,7 @@ export function createGroundMarks(ctx) {
     way.set(velocity.x / speed, 0, velocity.z / speed);
     side.set(-way.z, 0, way.x);
     const { length, half, apart } = MARKS.shoe;
-    const ahead = strideLength(speed) * 0.25;
+    const ahead = (player.character.strideAt?.(speed) ?? 1.5) * 0.25;
     const heelX = x + way.x * ahead + side.x * apart * foot;
     const heelZ = z + way.z * ahead + side.z * apart * foot;
     const heel = physics.groundBelow(heelX, feet + 0.6, heelZ, 1.4);

@@ -1,3 +1,4 @@
+import * as exact from '../core/exact-math.js';
 import { createRng } from '../core/rng.js';
 import { cornersOf, WALL_ENDS } from './footprint.js';
 
@@ -16,7 +17,7 @@ export const bayCount = (width) => Math.max(1, Math.round(width / 4));
 export function wallPlane(b, t, side) {
   const corners = cornersOf(b, t);
   const [from, to] = WALL_ENDS[side].map((i) => corners[i]);
-  const width = Math.hypot(to.x - from.x, to.z - from.z);
+  const width = exact.hypot(to.x - from.x, to.z - from.z);
   const [tx, tz] = [(to.x - from.x) / width, (to.z - from.z) / width]; // along the wall, left to right as seen from outside
   const [nx, nz] = [-tz, tx];
   const cx = (from.x + to.x) / 2;

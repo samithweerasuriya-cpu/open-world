@@ -43,7 +43,7 @@ export function createHud(ctx) {
         const nearby = vehicles.nearest(player.transform.current.position);
         if (nearby !== null) text = ctx.input.source === 'touch' ? vehicles.label(nearby) : `${ctx.input.label('interact')}  Drive ${vehicles.label(nearby)}`;
       }
-      text ||= ctx.race.prompt();
+      text ||= ctx.race.prompt() || ctx.runs.prompt();
       if (text !== promptText) {
         promptText = text;
         if (text) promptEl.textContent = text;
@@ -71,7 +71,7 @@ function describe(ctx, { time, frames, worst }) {
     `fps        ${(frames / time).toFixed(0)}  (worst ${(worst * 1000).toFixed(1)} ms)`,
     `draw calls ${calls}`,
     `triangles  ${triangles.toLocaleString('en')}`,
-    `render     ${canvas.width} x ${canvas.height}  ${ctx.qualityName}`,
+    `render     ${canvas.width} x ${canvas.height}  ${ctx.qualityName}${ctx.edgesOff ? ', smooth edges off (address)' : ''}`,
     `cpu        ${profiler.cpuMs.toFixed(1)} ms   gpu ${profiler.gpuMs === null ? 'n/a' : `${profiler.gpuMs.toFixed(1)} ms`}`,
     `physics    ${physics.stepMs.toFixed(2)} ms`,
     `chunks     ${world.visualCount} drawn, ${world.solidCount} solid`,

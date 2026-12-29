@@ -184,7 +184,7 @@ export default async function (test) {
   });
 
   await test('a single setting changes only its own part of a level', () => {
-    const parts = { resolution: 'pixelRatio,fullPixels', shadows: 'shadow', reflections: 'shaderDetail', distance: 'viewDistance,near,mid,fine,props,cars', life: 'life' };
+    const parts = { resolution: 'pixelRatio,fullPixels', shadows: 'shadow', reflections: 'shaderDetail', distance: 'viewDistance,near,mid,fine,props,cars', life: 'life', textures: 'photos,people' };
     for (const level of Object.keys(QUALITY)) {
       assert(withSingles(QUALITY, level, {}) === QUALITY[level], 'nothing picked: the level itself');
       for (const key in parts) {
@@ -193,7 +193,7 @@ export default async function (test) {
           const own = withSingles(QUALITY, level, { [key]: pick });
           for (const part of new Set([...Object.keys(QUALITY[level]), ...Object.keys(own)])) {
             const from = parts[key].split(',').includes(part) && own !== QUALITY[level] ? pick : level;
-            assert(own[part] === QUALITY[from][part], `${key} ${pick} on ${level}: ${part}`);
+            assert(own[part] === (from === 'off' ? null : QUALITY[from][part]), `${key} ${pick} on ${level}: ${part}`);
           }
           assert(SINGLE_COST[key][pick], `${key} ${pick} has no cost label`);
         }

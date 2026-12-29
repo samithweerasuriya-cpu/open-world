@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as exact from '../core/exact-math.js';
 import { DAY } from '../config.js';
 import { GeoBuilder } from './geo-builder.js';
 import { extend } from './shader-kit.js';
@@ -35,7 +36,7 @@ export function planClockTower({ x, z, angle }, y, add) {
 function buildDial() {
   const g = new GeoBuilder();
   const SIDES = 28;
-  const point = (radius, i, z) => [Math.sin((-i / SIDES) * Math.PI * 2) * radius, Math.cos((i / SIDES) * Math.PI * 2) * radius, z];
+  const point = (radius, i, z) => [exact.sin((-i / SIDES) * Math.PI * 2) * radius, exact.cos((i / SIDES) * Math.PI * 2) * radius, z];
   const centre = [0, 0, 0.03];
   for (let i = 0; i < SIDES; i++) {
     const end = point(SIZE.dial, i + 1, 0.03);
@@ -43,7 +44,7 @@ function buildDial() {
     g.quad(point(SIZE.dial, i, 0.035), point(SIZE.dial + 0.13, i, 0.035), point(SIZE.dial + 0.13, i + 1, 0.035), point(SIZE.dial, i + 1, 0.035), DIAL.rim);
   }
   for (let hour = 0; hour < 12; hour++) {
-    const [s, c] = [Math.sin((hour / 6) * Math.PI), Math.cos((hour / 6) * Math.PI)];
+    const [s, c] = [exact.sin((hour / 6) * Math.PI), exact.cos((hour / 6) * Math.PI)];
     const [from, wide] = hour % 3 ? [1.14, 0.04] : [1, 0.075];
     const at = (across, up) => [c * across + s * up, c * up - s * across, 0.04];
     g.quad(at(-wide, from), at(wide, from), at(wide, 1.33), at(-wide, 1.33), DIAL.ink);
@@ -70,8 +71,8 @@ export function createClockTower(scene, tower) {
   const y = tower.y + SIZE.top - SIZE.room / 2;
   const sides = Array.from({ length: 4 }, (_, i) => {
     const turn = tower.angle + (i * Math.PI) / 2;
-    const [nx, nz] = [Math.cos(turn), Math.sin(turn)];
-    return new THREE.Matrix4().makeRotationY(Math.atan2(nx, nz)).setPosition(tower.x + nx * SIZE.half, y, tower.z + nz * SIZE.half);
+    const [nx, nz] = [exact.cos(turn), exact.sin(turn)];
+    return new THREE.Matrix4().makeRotationY(exact.atan2(nx, nz)).setPosition(tower.x + nx * SIZE.half, y, tower.z + nz * SIZE.half);
   });
   const all = new GeoBuilder();
   for (const side of sides) all.merge(buildDial().transform(side));
@@ -91,7 +92,7 @@ export function createClockTower(scene, tower) {
       reach = metres;
     },
     update(minutes, camera) {
-      dials.visible = hands.visible = Math.hypot(camera.position.x - tower.x, camera.position.z - tower.z) < reach;
+      dials.visible = hands.visible = exact.hypot(camera.position.x - tower.x, camera.position.z - tower.z) < reach;
       const now = Math.floor(minutes / DAY.step);
       if (now === shown) return;
       shown = now;

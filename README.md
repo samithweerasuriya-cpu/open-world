@@ -11,7 +11,7 @@
 <h3 align="center"><a href="https://samithweerasuriya-cpu.github.io/open-world/">▶ Play now</a></h3>
 
 <p align="center">
-  <sub>For computers with keyboard and mouse. About 2.4 MB to download. Phones, tablets and gamepads are new, please report problems.</sub>
+  <sub>For computers with keyboard and mouse. About 9 to 14 MB to download, 21 with the ultra setting and 5 on a phone. Phones, tablets and gamepads are new, please report problems.</sub>
 </p>
 
 Port Calder is a fictional East Coast port city in the late 2000s: brick walk-ups, a dense downtown, a
@@ -20,33 +20,32 @@ happens when you hit a traffic light.
 
 | | |
 |---|---|
-| ![A red coupe on a wet street at night, with lit shop windows mirrored in the road](docs/media/night.jpg) | ![A market square with stalls, and a brick clock tower beside a wide street](docs/media/square.jpg) |
-| **Day, night and weather.** Rain, storms, fog and wet roads. | **A market square** with a clock tower that strikes the hour. |
+| ![A man walks along a city pavement of worn concrete, past a painted brick wall, shops and a red coupe](docs/media/street.jpg) | ![A red coupe drives in the rain at night, with lit shops and street lamps mirrored in the wet road](docs/media/night.jpg) |
+| **Brick, concrete and asphalt** with real photographs. | **Day, night and weather.** Rain, storms, fog and wet roads. |
 | ![The city from above at dusk: lit windows in the towers, street lamps between the brick blocks and a roundabout](docs/media/city.jpg) | ![A man stands on the wooden boardwalk and looks at a loading crane over a grey sea in the mist](docs/media/boardwalk.jpg) |
 | **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, beach and docks. |
 
-## New in 0.1.5
+## New in 0.1.6
 
-- **Day, night and weather.** A day lasts 24 minutes. Sunset, stars, lit windows, street lamps and neon signs; rain,
-  storms and fog, and wet streets with less grip.
-- **Streets with bends**, alleys, a park, and a market square with stalls, café tables and a clock tower.
-- **Challenge a friend:** send a link with your race time to beat, or race the ghost of your own best run.
-- **Gamepad, phones and tablets.** The whole game can be played with a gamepad, and by touch on a phone. This is new and
-  not yet tried on many devices: please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
-- **Photo mode:** stop the game, fly the camera around and save the picture.
-- **Marks that stay:** rubber on the road, tyre tracks and footprints in the sand.
-- **A new start screen and menu**, new lettering, and single graphics settings, each with what it costs.
+- **Real surfaces.** Brick, asphalt, pavement and ground carry photographs. The old look is one setting away.
+- **People** with real clothes and faces, who walk, run and get into a car through the door that is free.
+- **Damage you can see:** dents, cracked glass, broken lamps and smoke. It is only for looks; the car drives as before.
+- **Two small activities:** bring parcels round against the clock, or break as much as you can in a minute. Both have links to
+  challenge a friend.
+- **Horn**, vibration on gamepads, motion blur if you want it, and water from broken hydrants.
+- **Phones:** steering and accelerating at the same time works now. Phones, tablets and gamepads are still new:
+  please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
+- **The same city in every browser.** Houses and street furniture could differ a little between browsers.
+- **No lost progress:** several open tabs no longer overwrite each other's best times and settings.
 
-The streets have changed, so best times from earlier versions are kept but no longer count for this course.
-
-**Earlier:** 0.1.3 brought the first sounds, 0.1.2 the ultra setting and the frame limit, 0.1.1 richer light and
-reflections.
+**Earlier:** 0.1.5 brought day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds,
+0.1.2 the ultra setting and the frame limit, 0.1.1 richer light and reflections.
 
 ## What's in it
 
 - **Three cars that handle differently:** the Marlow 4 saloon, the Corvane S coupe and the Brant X
   off-roader. Only the coupe spins on the handbrake.
-- **A checkpoint race**, with your best times saved and links to challenge a friend.
+- **A checkpoint race** and two small activities, with your best results saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
 - **Health and stamina**, so falls and hard crashes hurt.
@@ -61,11 +60,12 @@ reflections.
 | <kbd>Shift</kbd> | Left stick pressed | Sprint |
 | <kbd>Space</kbd> | A | Jump, or handbrake |
 | <kbd>E</kbd> | Y | Enter or exit a car |
+| <kbd>H</kbd> | Left stick pressed | Horn |
 | <kbd>V</kbd> | RB, or right stick pressed | First or third person |
 | <kbd>M</kbd> | View | City map |
 | <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
-| <kbd>F</kbd> | B | Start the race, at the orange start marker on the map |
-| <kbd>R</kbd> | X | Reset the car |
+| <kbd>F</kbd> | B | Start the race or an activity, at its marker on the map |
+| <kbd>R</kbd> | X | Reset the car; a second time repairs it |
 | <kbd>Esc</kbd> | Menu | Pause and settings |
 
 On a phone or tablet the left thumb walks or steers, dragging on the right looks around, and every other action has a
@@ -75,26 +75,22 @@ button with its name. Hold the phone sideways.
 
 What is planned, in this order. Plans can change, and there are no dates.
 
-**Next updates**
-
-| | |
-|---|---|
-| **Surfaces** | More realistic walls, roads and ground |
-| **People** | More natural characters and movement, also getting in and out of cars |
-
-**After that**
-
-1. **Driving and damage:** gears, dents, broken glass, and the first music.
+1. **More driving:** gears, damage you can feel at the wheel, and the first music.
 2. **A living city:** traffic and pedestrians that react to what you do.
-3. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
-4. **Police:** a wanted level, chases and ways to get away.
-5. **Combat:** stylised, with no gore.
-6. **Missions and a story:** side jobs, money, a garage and a safehouse.
+3. **Better looks:** finer cars, buildings, trees and water, and calmer light.
+4. **More to do in the city:** more races, time trials, taxi rides and hidden things to find.
+5. **Police:** a wanted level, chases and ways to get away.
+6. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+7. **Combat:** stylised, with no gore.
+8. **Missions and a story:** side jobs, money, a garage and a safehouse.
 
 ## How it is made
 
-Every building, car, texture, street and sound is generated by code; the game loads no ready-made models, textures or
-sounds. Only the lettering comes from free fonts, listed in [fonts/README.md](fonts/README.md).
+Every building, car, street and sound is generated by code. The photographs on walls and ground come from
+[ambientCG](https://ambientcg.com) (CC0), the people and their movements from Microsoft's
+[Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT). Every file is listed in
+[assets/CREDITS.md](assets/CREDITS.md), the lettering in [fonts/README.md](fonts/README.md), and the game also runs without the
+photographs and people.
 It uses [Three.js](https://threejs.org) for drawing and [Rapier](https://rapier.rs) for physics, in plain
 JavaScript modules with no build step. The same seed always gives the same city: add `?seed=2` to the
 address for a different one.
@@ -134,8 +130,8 @@ approved fingerprints (hashes) stored in the tests, and a test fails if any of t
 | Roads | the road grid and every traffic lane | `tests/roads.test.js` |
 | Collisions | shape, size and place of everything solid: ground, buildings, structures and props | `tests/world.test.js` |
 
-They are replaced only when the layout is meant to change. Another test builds one seed twice and expects
-the same city both times.
+They are replaced only when the layout is meant to change. Another test builds forty cities twice, the second time with
+the browser's own maths slightly disturbed, and expects the same cities.
 
 **Not covered by a fingerprint:** colours, textures, decoration without collision, where cars are parked, and
 the finished picture. Those are compared by eye, with screenshots from the fixed camera spots in

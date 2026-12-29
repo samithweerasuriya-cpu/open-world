@@ -34,6 +34,8 @@ export const ENGINES = {
 const HUMS = {
   /** Straight-cut teeth of the reverse gear, at `REVERSE.speed`. */
   'gear-whine': { seconds: 1, noise: [300, 4000], tones: [[620, 60, 1], [1240, 70, 0.45], [1860, 70, 0.2]] },
+  /** Two horns a third apart, rich in overtones, pressed through a small bell. */
+  horn: { seconds: 0.5, noise: [300, 5000], tones: [[900, 1.2, 1]], steady: [[415, 0.9, 0.0], [523, 0.9, 2.4], [830, 0.75, 4.8], [1046, 0.7, 0.9], [1245, 0.6, 3.3], [1569, 0.55, 5.7], [2075, 0.35, 1.8], [2615, 0.3, 4.2], [3320, 0.16, 0.4]], drive: 2.4 },
   /** Rubber on asphalt and paving. */
   'roll-hard': { seconds: 2, noise: [110, 1500], tones: [[170, 0.8, 1], [420, 0.7, 0.7], [900, 0.8, 0.35]], waver: 0.15 },
   /** Board after board, and the hollow space below. */

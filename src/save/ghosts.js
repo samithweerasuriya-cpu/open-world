@@ -11,46 +11,88 @@ export function isGhost(g) {
 }
 const clean = ({ rules, seed, car, time, path }) => ({ rules, seed, car, time, path });
 
+const sameRun = (a, b) => a.rules === b.rules && a.seed === b.seed && a.car === b.car;
+
 /**
  * Best runs, apart from the save because they are large. The oldest make room for new ones, also when the
- * browser's storage is full; the best times never depend on it.
+ * browser's storage is full; the best times never depend on it. Other tabs write here too, so every change starts
+ * from what is stored, and of two runs with the same car in the same city the faster one stays.
+ * @param {Storage | null} storage
+ * @param {() => boolean} [mayWrite] false once the save belongs to another tab
  */
-export function createGhostStore(storage) {
+export function createGhostStore(storage, mayWrite = () => true) {
   let list = [];
-  let newer = false; // written by a newer version: left alone
-  try {
-    const stored = JSON.parse(storage?.getItem(KEY) ?? 'null');
-    newer = stored?.version > VERSION;
-    if (stored?.version === VERSION && Array.isArray(stored.list)) list = stored.list.filter(isGhost).slice(-MOST_GHOSTS).map(clean);
-  } catch {
-    // Damaged or blocked: no ghosts.
-  }
+  let held = null;
+  /** @returns {{ newer: boolean, list: object[] }} newer: written by a newer version, which is left alone */
+  const read = () => {
+    try {
+      const stored = JSON.parse(storage?.getItem(KEY) ?? 'null');
+      if (stored?.version > VERSION) return { newer: true, list: [] };
+      if (stored?.version === VERSION && Array.isArray(stored.list)) return { newer: false, list: stored.list.filter(isGhost).slice(-MOST_GHOSTS).map(clean) };
+    } catch {
+      // Damaged or blocked: no ghosts.
+    }
+    return { newer: false, list: [] };
+  };
+  /** Only this tab's own ones that nobody has a faster run for go in front, as the oldest. */
+  const merge = (stored) => {
+    const mine = list.filter((g) => !stored.some((s) => sameRun(s, g)));
+    const both = stored.map((s) => {
+      const own = list.find((g) => sameRun(s, g));
+      return own && own.time < s.time ? own : s;
+    });
+    return [...mine, ...both].slice(-MOST_GHOSTS);
+  };
+  /** The newest ones that fit. What was stored stays when nothing does. @returns {boolean} */
   const write = () => {
-    if (newer) return false;
-    for (let first = 0; first <= list.length; first++) {
+    for (let first = 0; storage && first < list.length; first++) {
       try {
-        if (!storage) return false;
-        if (first === list.length) storage.removeItem(KEY);
-        else storage.setItem(KEY, JSON.stringify({ version: VERSION, list: list.slice(first) }));
+        storage.setItem(KEY, JSON.stringify({ version: VERSION, list: list.slice(first) }));
         list = list.slice(first);
-        return list.length > 0;
+        return true;
       } catch {
         // Full: try again without the oldest.
       }
     }
     return false;
   };
+  list = read().list;
   return {
     all: () => list,
     get: (rules, seed, car) => list.find((g) => g.rules === rules && g.seed === seed && g.car === car) ?? null,
-    /** @returns {boolean} whether the browser stored it */
-    put(ghost) {
-      list = [...list.filter((g) => g.rules !== ghost.rules || g.seed !== ghost.seed || g.car !== ghost.car), clean(ghost)].slice(-MOST_GHOSTS);
-      return write();
+    /** Look at what other tabs have stored. */
+    sync() {
+      if (!held && mayWrite()) list = merge(read().list);
     },
+    /** @returns {boolean} whether the browser stored it, or already holds a faster one */
+    put(ghost) {
+      const stored = held ? null : read();
+      const writes = stored && !stored.newer && mayWrite();
+      if (writes) list = merge(stored.list);
+      const same = list.find((g) => sameRun(g, ghost));
+      if (same && same.time < ghost.time) return true;
+      list = [...list.filter((g) => g !== same), clean(ghost)].slice(-MOST_GHOSTS);
+      return held ? true : Boolean(writes) && write();
+    },
+    /** @returns {number} how many the browser stored */
     replace(next) {
+      if (read().newer) return 0;
       list = next.slice(-MOST_GHOSTS).map(clean);
-      return write();
+      if (write()) return list.length;
+      list = [];
+      try {
+        storage?.removeItem(KEY); // they belonged to the save that was replaced
+      } catch {
+        // Blocked: nothing was there.
+      }
+      return 0;
+    },
+    hold() {
+      held = list;
+      return () => {
+        list = held;
+        held = null;
+      };
     },
   };
 }

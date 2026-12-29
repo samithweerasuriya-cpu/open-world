@@ -1,4 +1,6 @@
 import { createRng } from '../core/rng.js';
+import { planRuns } from '../activities/side-runs.js';
+import * as exact from '../core/exact-math.js';
 import { PLACE_NAMES, SHOP_NAMES } from '../names.js';
 import { centreOf } from './polygon.js';
 import { OPEN_SHOPS, shopSigns, wallPlane } from './shop-fronts.js';
@@ -46,11 +48,15 @@ export function planLocations(plan, course) {
     let best = null;
     for (const sign of signs) {
       if (!names.includes(sign.name)) continue;
-      const nearest = Math.min(...places.map((p) => Math.hypot(p.x - sign.x, p.z - sign.z)));
+      const nearest = Math.min(...places.map((p) => exact.hypot(p.x - sign.x, p.z - sign.z)));
       const score = Math.min(nearest, SPREAD) + (sign.unit === unit ? 60 : 0) + rng.range(0, 40);
-      if (!best || score > best.score) best = { ...sign, score };
+      if (!best || exact.clearlyLess(best.score, score)) best = { ...sign, score };
     }
     add(type, best, best && SHOP_NAMES[best.name]);
   }
+  // Beside the street, where a car can get to them.
+  const { delivery, smash } = planRuns(plan, places);
+  add('delivery', delivery.start);
+  add('smash', smash.start);
   return places;
 }

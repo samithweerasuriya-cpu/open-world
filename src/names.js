@@ -47,13 +47,15 @@ export const PLACE_NAMES = {
   square: 'Tallow Square',
   carPark: 'Kiln Yard Parking',
   race: 'Harborline Loop',
+  delivery: 'Parcel Round',
+  smash: 'Smash Minute',
 };
 
 /** What each kind of place is called in the map legend. */
 export const LOCATION_TYPES = {
   diner: 'Diner', bar: 'Bar', pharmacy: 'Pharmacy', garage: 'Auto parts', pawn: 'Pawn shop',
   grocery: 'Grocery', clothes: 'Clothes', coffee: 'Coffee and bakery', docks: 'Docks',
-  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', clock: 'Clock tower', park: 'Park', square: 'Market square', carPark: 'Car park', race: 'Race start',
+  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', clock: 'Clock tower', park: 'Park', square: 'Market square', carPark: 'Car park', race: 'Race start', delivery: 'Timed deliveries', smash: 'Break things',
 };
 
 export const GRAFFITI_WORDS = ['KRUNE', 'OLLO', 'DRIFT9', 'TIDEWRK', 'SOOT'];

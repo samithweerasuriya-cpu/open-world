@@ -1,10 +1,13 @@
 import { MAX_FILE_BYTES } from '../save/save-file.js';
 
 const element = (id) => document.getElementById(id);
+/** A message for after the restart, kept for this tab only. */
+const MESSAGE = 'open-world:message';
+const STALE = 'A saved game was loaded in another tab. Nothing from this tab is kept any more: reload this page.';
 const FILE_NAME = 'open-world-save.json';
 
 /** Menu buttons that write the save to a file and read one back. */
-export function createSaveMenu({ save }, restart = () => location.reload()) {
+export function createSaveMenu({ save, hud }, restart = () => location.reload()) {
   const picker = element('save-file');
   const confirm = element('save-confirm');
   const note = element('save-note');
@@ -18,6 +21,20 @@ export function createSaveMenu({ save }, restart = () => location.reload()) {
 
   const NEWER = 'This browser holds a game saved by a newer version. It is left alone, so nothing from this visit is kept.';
   if (save.newer) settle(NEWER);
+  save.onStale = () => {
+    settle(STALE);
+    hud?.toast(STALE, 12);
+  };
+  try {
+    const message = sessionStorage.getItem(MESSAGE);
+    sessionStorage.removeItem(MESSAGE);
+    if (message) {
+      settle(message);
+      hud?.toast(message, 12);
+    }
+  } catch {
+    // Blocked: then there was nothing to say either.
+  }
   element('save-export').addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([save.toFile()], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -48,8 +65,17 @@ export function createSaveMenu({ save }, restart = () => location.reload()) {
   });
   element('save-cancel').addEventListener('click', () => settle('Nothing was changed.'));
   element('save-replace').addEventListener('click', () => {
-    if (save.replace(waiting)) restart();
-    else if (save.newer) settle(NEWER);
+    const done = save.replace(waiting);
+    if (done) {
+      if (done.missing) {
+        try {
+          sessionStorage.setItem(MESSAGE, `The saved game was loaded, but there was no room for ${done.missing === 1 ? '1 ghost' : `${done.missing} ghosts`}. All best times are there.`);
+        } catch {
+          // Only the message is lost.
+        }
+      }
+      restart();
+    } else if (save.newer) settle(NEWER);
     else settle('This browser does not let the game store anything, so the file was not loaded.');
   });
 }

@@ -1,3 +1,4 @@
+import * as exact from '../core/exact-math.js';
 import { createRng } from '../core/rng.js';
 import { cutLine, directionFrom, lengthsOf, simplify, smoothThrough, tightestRadius } from './polyline.js';
 
@@ -57,7 +58,7 @@ export function tryStreets(seed, attempt) {
   // Pull the grid out of shape, less towards downtown.
   const wave = () => {
     const [size, length, start, lean] = [rng.range(WARP.least, WARP.most), rng.range(...WARP.wave), rng.range(0, 6.28), rng.range(-0.006, 0.006)];
-    return (along, across) => size * Math.sin(along / length + start + across * lean);
+    return (along, across) => size * exact.sin(along / length + start + across * lean);
   };
   const [waveX, waveZ, shore, north, south, east] = Array.from({ length: 6 }, wave);
   const inward = (f, at, most) => ((f(at, 0) / WARP.most + 1) / 2) * most;
@@ -68,7 +69,7 @@ export function tryStreets(seed, attempt) {
   };
   const place = (i, j) => {
     const [x, z] = [xs[i], zs[j]];
-    const loose = smoothstep(CORE.straight, CORE.bent, Math.hypot(x - CORE.x, z - CORE.z));
+    const loose = smoothstep(CORE.straight, CORE.bent, exact.hypot(x - CORE.x, z - CORE.z));
     const verge = VERGE.most - VERGE.least;
     let dx = waveX(z, x) * loose;
     let dz = waveZ(x, z) * loose;
@@ -157,7 +158,7 @@ export function tryStreets(seed, attempt) {
   });
 
   // Take out some streets, or leave only their first half as a dead end. Never next to each other.
-  const inCore = (n) => Math.hypot(n.x - CORE.x, n.z - CORE.z) < 120;
+  const inCore = (n) => exact.hypot(n.x - CORE.x, n.z - CORE.z) < 120;
   let removed = 0;
   let deadEnds = 0;
   for (let k = 0; k < 160 && removed + deadEnds < 9; k++) {
@@ -203,7 +204,7 @@ export function tryStreets(seed, attempt) {
     armsAt[e.b].push({ edge: e, dir: directionFrom(e.points, false) });
   }
   const angles = armsAt.map((arms) => {
-    const turns = arms.map(({ dir }) => Math.atan2(dir.z, dir.x)).sort((a, b) => a - b);
+    const turns = arms.map(({ dir }) => exact.atan2(dir.z, dir.x)).sort((a, b) => a - b);
     return turns.length < 2 ? 7 : Math.min(...turns.map((t, k) => (k ? t - turns[k - 1] : t - turns[turns.length - 1] + 2 * Math.PI)));
   });
   for (const node of nodes) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RUNS } from '../config.js';
 import { GeoBuilder } from '../world/geo-builder.js';
 
 const SIDES = 28;
@@ -22,7 +23,7 @@ function ringGeometry(height) {
 
 /** The current and next checkpoint, the race start and the waypoint. Four meshes, moved about. */
 export function createMarkers(ctx) {
-  const { race, navigation, plan } = ctx;
+  const { race, runs, navigation, plan } = ctx;
   const make = (hex, height, opacity = 1) => {
     const mesh = new THREE.Mesh(ringGeometry(height), new THREE.MeshBasicMaterial({
       color: hex, vertexColors: true, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
@@ -43,15 +44,22 @@ export function createMarkers(ctx) {
     mesh.scale.set(radius, 1, radius);
   };
   put(start, race.course.start, 3.2);
+  const others = Object.values(runs.plans).map(({ start: spot }) => {
+    const ring = make(0x5fc2b0, 2.4);
+    put(ring, spot, 2.6);
+    return ring;
+  });
   let time = 0;
   return {
     update(dt) {
       time += dt;
       const { checkpoints } = race.course;
-      put(current, race.target, (race.target?.radius ?? 1) - 1.2);
+      if (runs.target) put(current, runs.target, RUNS.delivery.radius - 1.2);
+      else put(current, race.target, (race.target?.radius ?? 1) - 1.2);
       put(next, race.active ? checkpoints[race.index + 1] : null, (checkpoints[race.index + 1]?.radius ?? 1) - 1.2);
       put(waypoint, navigation.waypoint, 2.2);
-      start.visible = !race.active;
+      start.visible = !race.active && !runs.active;
+      for (const ring of others) ring.visible = start.visible;
       current.material.opacity = 0.85 + 0.15 * Math.sin(time * 4);
     },
   };

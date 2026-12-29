@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from '../../lib/three-addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from '../../lib/three-addons/postprocessing/UnrealBloomPass.js';
-import { ULTRA } from '../config.js';
+import { MOTION_BLUR, ULTRA } from '../config.js';
 import { shared, SHARED_GLSL } from '../world/shader-kit.js';
 import { CURVE_GLSL, PLAIN_LIGHT_GLSL } from '../world/tone-curve.js';
 
@@ -160,6 +160,38 @@ const JOIN = `
   uniform vec2 mirrorSize;
   uniform mat4 projection;
   ${PLAIN_SCENE}
+  #ifdef BLUR
+    uniform mat4 screenToOwn, screenToLast; // from this picture into the frame of who is played, and onto the last picture
+    uniform vec3 ownSize;
+    uniform float shutter;
+    bool isOwn(vec4 screen) {
+      vec4 p = screenToOwn * screen;
+      return all(lessThan(abs(p.xyz / p.w), ownSize));
+    }
+    vec4 onScreen(vec2 uv) { return vec4(vec3(uv, textureLod(tDepth, uv, 0.0).r) * 2.0 - 1.0, 1.0); }
+    /** The mean light along the way this point moved over the picture since the last one. */
+    vec3 smeared(vec3 light) {
+      vec4 here = onScreen(vUv);
+      if (isOwn(here)) return light;
+      vec4 before = screenToLast * here;
+      if (before.w <= 0.0) return light;
+      vec2 way = (vUv - (before.xy / before.w * 0.5 + 0.5)) * shutter;
+      float far = length(way);
+      if (far < 0.0008) return light;
+      way *= min(1.0, MOST / far);
+      float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+      vec3 plain = max(sceneLight(vUv), vec3(1e-4));
+      vec3 sum = plain;
+      float total = 1.0;
+      for (int i = 0; i < BLUR; i++) {
+        vec2 uv = vUv + way * ((float(i) + 0.5 + jitter) / float(BLUR) - 0.5);
+        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || isOwn(onScreen(uv))) continue;
+        sum += sceneLight(uv);
+        total += 1.0;
+      }
+      return light * (sum / total) / plain;
+    }
+  #endif
   /** From the small picture, but only from pixels as far away as this one, so edges stay clean. */
   vec3 mirrorAt(vec2 uv) {
     float z = projection[3][2] / (texture2D(tDepth, uv).r * 2.0 - 1.0 + projection[2][2]);
@@ -177,6 +209,9 @@ const JOIN = `
     float share = (1.0 - texture2D(tScene, vUv).a) * mirror;
     if (share > 0.002) light = max(light + mirrorAt(vUv) * share, 0.0);
     light *= mix(1.0, texture2D(tShade, vUv).r, shade);
+    #ifdef BLUR
+      if (shutter > 0.0) light = smeared(light);
+    #endif
     if (shafts.r > 0.0) light += shafts * texture2D(tShafts, vUv).r;
     #ifdef LAST
       gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(light), 1.0));
@@ -241,9 +276,33 @@ export function createLastPass(renderer, scene, camera) {
   const join = quad(JOIN, {
     tShafts: { value: shaftsOnly.texture }, shafts: { value: new THREE.Color(0, 0, 0) },
     ...view, tScene, tShade: { value: shadeA.texture }, tMirror: { value: mirrored.texture }, mirrorSize: { value: new THREE.Vector2() },
+    screenToOwn: { value: new THREE.Matrix4() }, screenToLast: { value: new THREE.Matrix4() }, ownSize: { value: new THREE.Vector3() }, shutter: { value: 0 },
     shade: { value: 1 }, mirror: { value: 1 }, uGrade: shared.uGrade,
   }, glow ? {} : { LAST: '' });
   const finish = glow && quad(FINISH, { tJoined: { value: joined.texture }, uGrade: shared.uGrade });
+
+  // Where every point of this picture was on the last one.
+  const blur = { shutter: 0, cut: true, view: '', last: new THREE.Matrix4(), now: new THREE.Matrix4(), place: new THREE.Vector3(), turn: new THREE.Quaternion(), time: 0 };
+  const ownAt = new THREE.Matrix4();
+  const ONE = new THREE.Vector3(1, 1, 1);
+  const [camAt, camTurn, camScale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+  const followCamera = () => {
+    const { uniforms } = join.material;
+    camera.matrixWorld.decompose(camAt, camTurn, camScale);
+    blur.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const { metres, turn } = MOTION_BLUR.jump;
+    const cut = blur.cut || camAt.distanceTo(blur.place) > metres || camTurn.angleTo(blur.turn) > turn;
+    const now = performance.now();
+    const passed = Math.min(0.1, Math.max(0.004, (now - blur.time) / 1000));
+    uniforms.shutter.value = cut ? 0 : blur.shutter * Math.min(1.5, 1 / 60 / passed);
+    uniforms.screenToLast.value.copy(blur.now).invert().premultiply(blur.last);
+    uniforms.screenToOwn.value.copy(blur.now).invert().premultiply(ownAt);
+    blur.last.copy(blur.now);
+    blur.place.copy(camAt);
+    blur.turn.copy(camTurn);
+    blur.time = now;
+    blur.cut = false;
+  };
 
   const size = new THREE.Vector2();
   const sunAt = new THREE.Vector4();
@@ -275,6 +334,32 @@ export function createLastPass(renderer, scene, camera) {
   return {
     /** Switch one off to compare. */
     effects: { shade: true, mirror: true, shafts: true, bloom: Boolean(glow) },
+    get blurs() {
+      return blur.shutter > 0;
+    },
+    /** @param {string} strength 'off', 'soft' or 'strong' */
+    setBlur(strength) {
+      blur.shutter = MOTION_BLUR.shutter[strength] ?? 0;
+      blur.cut = true;
+      const { defines } = join.material;
+      if ('BLUR' in defines === blur.shutter > 0) return;
+      if (blur.shutter > 0) Object.assign(defines, { BLUR: MOTION_BLUR.samples, MOST: MOTION_BLUR.most.toFixed(3) });
+      else {
+        delete defines.BLUR;
+        delete defines.MOST;
+      }
+      join.material.needsUpdate = true;
+    },
+    /** @param {{ position: THREE.Vector3, rotation: THREE.Quaternion }} pose @param {object | null} body of the car, null on foot @param {string} view another one is a cut */
+    keepSharp({ position, rotation }, body, view) {
+      const { ownSize } = join.material.uniforms;
+      ownAt.compose(position, rotation, ONE);
+      if (body) ownSize.value.set(body.width / 2 + 0.3, 1.6, body.length / 2 + 0.25);
+      else ownSize.value.set(0.75, 2.1, 0.75);
+      ownAt.invert();
+      if (view !== blur.view) blur.cut = true;
+      blur.view = view;
+    },
     /** @param {number} haze of the weather now, 0 to 1 */
     setHaze(haze) {
       hazy = haze;
@@ -330,6 +415,7 @@ export function createLastPass(renderer, scene, camera) {
       } else join.material.uniforms.shafts.value.setRGB(0, 0, 0);
       join.material.uniforms.mirror.value = this.effects.mirror ? 1 : 0;
       join.material.uniforms.shade.value = this.effects.shade ? 1 : 0;
+      if (blur.shutter > 0) followCamera();
       to(joined, join);
       if (glow) {
         if (this.effects.bloom) glow.render(renderer, null, joined);

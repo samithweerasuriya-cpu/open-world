@@ -68,6 +68,8 @@ export function createMinimap(ctx, city) {
         g.globalAlpha = 1;
       }
       if (navigation.waypoint && place(navigation.waypoint, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.route);
+      const drop = ctx.runs.target;
+      if (drop && place(drop, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.race, 7);
       if (race.target && place(race.target, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.race, 7);
 
       drawPlayer(g, half, half, yaw - headingOf(ctx, entities, vehicleId), 8);

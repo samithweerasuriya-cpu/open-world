@@ -11,6 +11,7 @@ const BINDINGS = {
   KeyV: 'toggle_camera',
   KeyF: 'start_race',
   KeyT: 'restart_race',
+  KeyH: 'horn',
   KeyM: 'toggle_map',
   KeyP: 'photo', // opens photo mode, and takes the picture there
   KeyQ: 'lower', // the camera in photo mode

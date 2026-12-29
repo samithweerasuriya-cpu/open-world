@@ -1,12 +1,13 @@
 /**
  * The rules of one world. A new world is a copy of this file with other values, chosen in world.js.
  *
- * gravity: m/s2. grip: times the grip of every tyre. sky: the light by day; angles in degrees, azimuth clockwise from north.
+ * inhabitants: who walks its streets, of the people in tools/make-people.py. gravity: m/s2. grip: times the grip of every tyre. sky: the light by day; angles in degrees, azimuth clockwise from north.
  * weather: what it starts with, and what may follow each kind, by likelihood. day.start: where a new player begins, in
  * minutes after midnight. vehicles: what stands parked, by likelihood. hazards: what the place itself can do to the player.
  */
 export const PORT_CALDER = {
   id: 'port-calder',
+  inhabitants: ['blazer', 'tweed', 'cardigan', 'denim', 'dress', 'hooded', 'linen', 'shirt'],
   gravity: 18, // heavier than real life: jumps and cars feel less floaty
   grip: 1,
   sky: {

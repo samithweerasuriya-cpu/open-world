@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { SEA_LEVEL } from '../config.js';
+import { PHOTO_SURFACES, SEA_LEVEL } from '../config.js';
 import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas, LEAF_EDGE } from './atlases.js';
+import { PHOTO_LAYER, photoUniforms } from './photo-surfaces.js';
 import { createGrainTexture, createNoiseTexture, extend, shared } from './shader-kit.js';
 
 /** `surface` attribute on ground geometry. */
@@ -22,34 +23,36 @@ const KEEP_ALPHA = {
  * DETAIL 2 adds rooms behind windows and puddle reflections, 1 keeps frames, blinds and
  * grime, 0 is the cheapest.
  * @param {boolean} smoothed the page itself has several samples a pixel
+ * @param {boolean} physical walls and ground shine by how rough their photo is
  */
-export function createMaterials(plan, smoothed = false) {
+export function createMaterials(plan, smoothed = false, physical = false) {
   shared.uNoise.value = createNoiseTexture();
   shared.uGrain.value = createGrainTexture();
   const lambert = (options) => new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
+  const photographed = (options) => (physical ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...options }) : lambert(options));
   const decalMap = createDecalAtlas();
   const foliageMap = createFoliageTexture();
   const { shops, shopMask } = createShopAtlas();
   const materials = {
     plain: extend(lambert(), PLAIN),
-    walls: extend(lambert(), {
+    walls: extend(photographed(), {
       ...WALLS,
-      uniforms: { uBrick: { value: createBrickTexture() }, uShops: { value: shops }, uShopMask: { value: shopMask } },
+      uniforms: { ...photoUniforms, uBrick: { value: createBrickTexture() }, uShops: { value: shops }, uShopMask: { value: shopMask } },
     }),
-    ground: extend(lambert(), { ...SOIL, uniforms: groundUniforms(plan) }),
+    ground: extend(photographed(), { ...SOIL, uniforms: groundUniforms(plan) }),
     // Offsets settle depth ties between dirt, tarmac and paint at long range.
-    terrain: extend(lambert({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }), { ...SOIL, uniforms: groundUniforms(plan) }),
+    terrain: extend(photographed({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }), { ...SOIL, uniforms: groundUniforms(plan) }),
     markings: extend(lambert({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MARKINGS),
     poles: extend(lambert(), POLES),
     decals: extend(lambert({ map: decalMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), SIGNS),
-    foliage: extend(lambert({ map: foliageMap, alphaTest: LEAF_EDGE, side: THREE.DoubleSide, ...KEEP_ALPHA }), FOLIAGE),
+    foliage: extend(lambert({ map: foliageMap, alphaTest: LEAF_EDGE, side: THREE.DoubleSide, ...KEEP_ALPHA }), { ...FOLIAGE, uniforms: photoUniforms }),
     signals: extend(lambert(), SIGNALS),
   };
   return {
     ...materials,
-    setDetail(level, mirrors = false) {
+    setDetail(level, mirrors = false, photos = null) {
       for (const material of Object.values(materials)) {
-        material.defines = { ...material.defines, DETAIL: level };
+        material.defines = { ...material.defines, DETAIL: level, PHOTO: photos ? (photos.relief ? 2 : 1) : 0 };
         if (mirrors) material.defines.MIRRORS = '';
         else delete material.defines.MIRRORS;
         material.needsUpdate = true;
@@ -60,7 +63,7 @@ export function createMaterials(plan, smoothed = false) {
   };
 }
 
-const groundUniforms = (plan) => ({ uShoreX: { value: plan.network.cityRect.x0 - 14 }, uSeaLevel: { value: SEA_LEVEL } });
+const groundUniforms = (plan) => ({ ...photoUniforms, uShoreX: { value: plan.network.cityRect.x0 - 14 }, uSeaLevel: { value: SEA_LEVEL } });
 
 /** Painted metal, wood and stone: faint grime so flat colours do not look plastic. */
 const PLAIN = {
@@ -105,6 +108,14 @@ const SIGNS = {
   color: 'diffuseColor.a *= 1.0 - vGone;',
 };
 
+/** Numbers of photo-surfaces.js for the shaders below. */
+const PHOTO_NUMBERS = `
+  ${Object.entries(PHOTO_LAYER).map(([name, layer]) => `#define LAYER_${name.toUpperCase()} ${layer}`).join('\n  ')}
+  #define STRENGTH_GROUND ${PHOTO_SURFACES.strength.ground.toFixed(2)}
+  #define STRENGTH_WALL ${PHOTO_SURFACES.strength.wall.toFixed(2)}
+  #define BRICK_SIZE vec2(${PHOTO_SURFACES.bricks.map((v) => (1 / v).toFixed(4)).join(', ')})
+`;
+
 const WALLS = {
   key: 'walls',
   vertexHead: `
@@ -114,7 +125,7 @@ const WALLS = {
     varying vec4 vFacade;
   `,
   vertexBody: 'vWall = wallUv; vFacade = facade;',
-  fragmentHead: `
+  fragmentHead: `${PHOTO_NUMBERS}
     varying vec2 vWall;
     varying vec4 vFacade;
     uniform sampler2D uBrick, uShops, uShopMask;
@@ -126,6 +137,19 @@ const WALLS = {
       return smoothstep(lo - w, lo + w, v) - smoothstep(hi - w, hi + w, v);
     }
     float below(float edge, float v, float w) { return 1.0 - smoothstep(edge - w, edge + w, v); }
+    #if PHOTO > 0
+      /** Photographed brickwork, two kinds. tint: of the building, which picks one; share: how much of it is brick. */
+      vec3 bricks(vec2 m, vec3 tint, float dist, float share) {
+        bool old = fract(tint.r * 23.0 + tint.g * 41.0) > 0.5;
+        vec2 at = m * (old ? vec2(TILE_OLD) : BRICK_SIZE);
+        int layer = old ? LAYER_OLDBRICKS : LAYER_BRICKS;
+        #if PHOTO > 1
+          float close = reliefShare(dist) * share;
+          if (close > 0.0) photoBump = reliefAt(at, layer) * close * STRENGTH_WALL;
+        #endif
+        return mix(vec3(1.0), photo(at, layer), 0.78); // the mortar of the photo is lighter than old city soot leaves it
+      }
+    #endif
     /**
      * Look into a box room behind the glass. at: metres inside the opening; ray: into the wall;
      * pixel: metres of glass one pixel covers.
@@ -204,7 +228,11 @@ const WALLS = {
       vec2 edge = min(vWall, vFacade.zw - vWall);
       wall *= mix(0.62, 1.0, smoothstep(0.05, 0.12, min(edge.x, edge.y)));
       float rust = smoothstep(0.58, 0.78, texture2D(uNoise, vWall * vec2(0.21, 0.13) + vFacade.y * 7.0).g + 0.12 * runs);
-      wall = mix(wall, vec3(0.17, 0.085, 0.045), rust * 0.75);
+      vec3 rusty = vec3(0.17, 0.085, 0.045);
+      #if PHOTO > 0
+        rusty *= mix(vec3(1.0), photo(vWall * TILE_RUST, LAYER_RUST), uPhotos);
+      #endif
+      wall = mix(wall, rusty, rust * 0.75);
       wall *= 0.75 + 0.4 * soot.r;
     } else if (style > 2.5) {
       float unit = floor(vFacade.y + 0.001);
@@ -213,6 +241,10 @@ const WALLS = {
       vec2 at = (vec2(mod(unit, 4.0), 3.0 - floor(unit / 4.0)) + f) * 0.25;
       vec3 base = texture2D(uShops, at, 0.9 * soft).rgb;
       vec3 mask = texture2D(uShopMask, at, 0.9 * soft).rgb;
+      #if PHOTO > 0
+        // The bricks around doors and windows get the photo of the storeys above.
+        if (mask.b > 0.02) base = mix(base, vec3(0.6, 0.57, 0.545) * bricks(vec2(f.x * vFacade.z, f.y * 3.5), tint, dist, mask.b), uPhotos * mask.b);
+      #endif
       base *= mix(vec3(0.9 + 0.2 * seed), tint * 1.25, mask.b);
       wall = base * (0.78 + 0.35 * soot.r) * (1.0 - mask.r);
       float open = step(0.22, fract(seed * 7.3));
@@ -243,7 +275,11 @@ const WALLS = {
       if (style < 0.5) {
         wall = mix(wall, vec3(dot(wall, vec3(0.333))) * vec3(1.06, 1.0, 0.95), 0.32);
         vec3 brick = texture2D(uBrick, m * 0.5, soft).rgb;
-        wall *= mix(brick * 1.12, vec3(0.86), smoothstep(60.0, 160.0, dist));
+        vec3 look = mix(brick * 1.12, vec3(0.86), smoothstep(60.0, 160.0, dist));
+        #if PHOTO > 0
+          look = mix(look, 0.9 * bricks(m, tint, dist, 1.0), uPhotos);
+        #endif
+        wall *= look;
         wall *= 0.86 + 0.28 * texture2D(uNoise, m * 0.13).b;
         vec3 stone = vec3(0.42, 0.4, 0.36) * (0.8 + 0.4 * soot.g);
         float ledge = boxMask(f, vec2(0.23, 0.165), vec2(0.77, 0.22), w) + boxMask(f, vec2(0.235, 0.82), vec2(0.765, 0.9), w);
@@ -252,7 +288,16 @@ const WALLS = {
         wall *= 1.0 - 0.5 * mix(boxMask(f, vec2(0.23, 0.13), vec2(0.77, 0.165), w * 2.0), 0.019, far);
       } else if (style < 1.5) {
         float grit = texture2D(uGrain, m * 0.45, soft).r * 0.5 + texture2D(uGrain, m * 0.21, soft).g * 0.5;
-        wall *= 0.8 + 0.3 * grit;
+        vec3 look = vec3(0.8 + 0.3 * grit);
+        #if PHOTO > 0
+          vec2 at = m * TILE_CONCRETE;
+          look = mix(look, 0.95 * photoWide(at, LAYER_CONCRETE, dist), uPhotos);
+          #if PHOTO > 1
+            float share = reliefShare(dist);
+            if (share > 0.0) photoBump = reliefAt(at, LAYER_CONCRETE) * share * STRENGTH_WALL;
+          #endif
+        #endif
+        wall *= look;
         float joint = band(abs(f.x - 0.5), 0.494, 0.51, w.x) + band(f.y, 0.0, 0.018, w.y) + band(f.y, 0.2, 0.212, w.y) * 0.6;
         wall *= 1.0 - 0.45 * mix(clamp(joint, 0.0, 1.0), 0.037, far);
       } else {
@@ -312,24 +357,28 @@ const WALLS = {
         float glass = hole * onGlass * (1.0 - frame);
         wall = mix(wall, mix(reveal, frameColor, onGlass), hole);
         wall *= 1.0 - glass;
+        photoBump *= 1.0 - hole;
         glow = pane * glass;
         // Whatever dims the pane dims its reflection; one number has to do for the tint, and more than its weakest colour would take that colour out.
         MIRROR(gloss * (1.0 - 0.65 * spandrel) * (style > 1.5 ? 0.5 + 0.85 * min(tint.r, min(tint.g, tint.b)) : 1.0)
           * (0.72 + 0.28 * smoothstep(1.02, 0.8, g.y)) * glass)
       }
     }
+    photoBump = t * photoBump.x + vec3(0.0, photoBump.y, 0.0);
     // Walls darken where they meet the pavement.
     float foot = smoothstep(0.1, 1.9, vWorld.y);
     diffuseColor.rgb = wall * mix(0.6, 1.0, foot);
     totalEmissiveRadiance += glow;
   `,
+  normal: 'if (dot(photoBump, photoBump) > 0.0) normal = normalize(normal + (viewMatrix * vec4(photoBump, 0.0)).xyz);',
+  photos: true,
 };
 
 const SOIL = {
   key: 'soil',
   vertexHead: 'attribute float surface;\nvarying float vSurface;\n',
   vertexBody: 'vSurface = surface;',
-  fragmentHead: `
+  fragmentHead: `${PHOTO_NUMBERS}
     varying float vSurface;
     uniform float uShoreX, uSeaLevel;
     /** A line at every whole v: the share of the pixel it covers, and its average once pixels hold several. */
@@ -368,7 +417,23 @@ const SOIL = {
     int kind = int(vSurface + 0.5);
     if (kind == 0) {
       c *= 0.82 + 0.3 * broad.r + 0.14 * (mid.g - 0.5);
-      c *= 1.0 + 0.34 * (fine.r - 0.5) * (0.35 + 0.65 * close);
+      vec3 look = vec3(1.0 + 0.34 * (fine.r - 0.5) * (0.35 + 0.65 * close));
+      #if PHOTO > 0
+        // Whole tarmac, and in some stretches a worn one with cracks.
+        float worn = smoothstep(0.5, 0.62, broad.b * 0.6 + mid.b * 0.4);
+        vec2 at = p * TILE_ASPHALT, atWorn = p.yx * TILE_WORN;
+        look = mix(look, photoEither(at, LAYER_ASPHALT, atWorn, LAYER_WORNASPHALT, worn, dist), uPhotos);
+        #if PHOTO > 1
+          float share = reliefShare(dist);
+          if (share > 0.0) {
+            vec3 r = worn < 1.0 ? reliefAt(at, LAYER_ASPHALT) : vec3(0.0);
+            if (worn > 0.0) r = mix(r, reliefAt(atWorn, LAYER_WORNASPHALT).yxz, worn);
+            photoBump = vec3(r.x, 0.0, -r.y) * share * STRENGTH_GROUND;
+            photoRough = r.z;
+          }
+        #endif
+      #endif
+      c *= look;
       float hair = texture2D(uGrain, p * 0.085).b;
       c *= mix(1.0, hair, 0.5 * smoothstep(0.52, 0.72, mid.b));
       wet = puddleMask(p);
@@ -379,7 +444,22 @@ const SOIL = {
       float many = smoothstep(0.4, 1.0, max(sw.x, sw.y)); // slabs in one pixel
       float tone = hash1(floor(slab));
       c *= 0.86 + 0.16 * mix(tone, 0.5, many) + 0.16 * (broad.g - 0.5);
-      c *= 1.0 + 0.2 * (fine.g - 0.5) * (0.4 + 0.6 * close) + 0.09 * (fine.r - 0.5);
+      vec3 look = vec3(1.0 + 0.2 * (fine.g - 0.5) * (0.4 + 0.6 * close) + 0.09 * (fine.r - 0.5));
+      #if PHOTO > 0
+        // Every slab is another piece of the same photo, so the size of a pixel is taken from the ground.
+        vec2 at = p * TILE_PAVEMENT, dx = dFdx(at), dy = dFdy(at);
+        at += vec2(tone, fract(tone * 37.0)) * (1.0 - many);
+        look = mix(look, textureGrad(uPhoto, vec3(at, float(LAYER_PAVEMENT)), dx, dy).rgb * 3.3333, uPhotos);
+        #if PHOTO > 1
+          float share = reliefShare(dist);
+          if (share > 0.0) {
+            vec3 r = textureGrad(uRelief, vec3(at, float(LAYER_PAVEMENT)), dx, dy).rgb;
+            photoBump = vec3(r.x * 2.0 - 1.0, 0.0, 1.0 - r.y * 2.0) * share * STRENGTH_GROUND;
+            photoRough = r.z;
+          }
+        #endif
+      #endif
+      c *= look;
       c *= 1.0 - 0.42 * max(seam(slab.x, 0.008), seam(slab.y, 0.008));
       // Hairline cracks in a few slabs only, and old chewing gum.
       c *= mix(1.0, texture2D(uGrain, p * 0.16 + tone).b, 0.42 * mix(step(0.86, tone), 0.14, many));
@@ -388,7 +468,11 @@ const SOIL = {
       c *= 0.88 + 0.2 * mid.r;
       wet = puddleMask(p + 40.0) * 0.55;
     } else if (kind == 6) {
-      c *= 0.82 + 0.25 * mid.r + 0.2 * (fine.r - 0.5);
+      vec3 look = vec3(0.82 + 0.25 * mid.r + 0.2 * (fine.r - 0.5));
+      #if PHOTO > 0
+        look = mix(look, photo(vec2(p.x + p.y, vWorldNormal.y > 0.5 ? p.x - p.y : vWorld.y) * TILE_PAVEMENT, LAYER_PAVEMENT) * (0.82 + 0.25 * mid.r), uPhotos);
+      #endif
+      c *= look;
       c *= 1.0 - 0.45 * max(seam((p.x + p.y) / 1.8, 0.006), 0.0);
     } else if (kind == 4 || kind == 5) {
       // Narrow boards, each its own tone, with staggered butt joints and worn grain.
@@ -418,13 +502,32 @@ const SOIL = {
       vec3 dirt = vec3(0.205, 0.165, 0.125) * (0.82 + 0.4 * fine.g);
       vec3 scrub = vec3(0.165, 0.16, 0.088) * (0.7 + 0.6 * texture2D(uGrain, p * 0.7).a);
       float patches = broad.r * 0.55 + mid.g * 0.45;
+      vec3 turf = vec3(0.105, 0.13, 0.055) * (0.65 + 0.7 * texture2D(uGrain, p * 0.8).a);
+      #if PHOTO > 0
+        vec2 atDirt = p * TILE_DIRT, atGravel = p * TILE_GRAVEL, atGrass = p * TILE_GRASS;
+        dirt = mix(dirt, vec3(0.205, 0.165, 0.125) * photoWide(atDirt, LAYER_DIRT, dist), uPhotos);
+        if (kind == 2) gravel = mix(gravel, vec3(0.27, 0.262, 0.248) * photoWide(atGravel, LAYER_GRAVEL, dist), uPhotos);
+        vec3 blades = photoWide(atGrass, LAYER_GRASS, dist);
+        turf = mix(turf, vec3(0.105, 0.13, 0.055) * blades, uPhotos);
+        scrub = mix(scrub, vec3(0.165, 0.16, 0.088) * blades, uPhotos);
+      #endif
       if (kind == 3) {
-        c = vec3(0.105, 0.13, 0.055) * (0.65 + 0.7 * texture2D(uGrain, p * 0.8).a);
-        c = mix(c, dirt, smoothstep(0.62, 0.78, patches));
+        float bare = smoothstep(0.62, 0.78, patches);
+        c = mix(turf, dirt, bare);
+        #if PHOTO > 1
+          float share = reliefShare(dist);
+          if (share > 0.0) {
+            vec3 r = mix(reliefAt(atGrass, LAYER_GRASS), reliefAt(atDirt, LAYER_DIRT), bare);
+            photoBump = vec3(r.x, 0.0, -r.y) * share * STRENGTH_GROUND;
+          }
+        #endif
       } else {
         float seaward = uShoreX - vWorld.x;
         float slopeUp = 1.0 - vWorldNormal.y;
         float near = smoothstep(26.0, 7.0, dist);
+        #if PHOTO > 0
+          near *= 1.0 - uPhotos; // the photo has stones of its own
+        #endif
         if (near > 0.0) {
           // Up close: single stones of two sizes over sharper grit.
           vec4 grit = texture2D(uGrain, p * 2.3);
@@ -443,8 +546,16 @@ const SOIL = {
             dirt = mix(dirt * (1.0 - 0.3 * shade * step(0.75, id)), tone * vec3(1.0, 0.92, 0.82), stone * step(0.75, id));
           }
         }
-        c = mix(gravel, dirt, smoothstep(0.32, 0.5, patches + 0.12 * (mid.b - 0.5)));
-        c = mix(c, scrub, smoothstep(0.52, 0.66, broad.b * 0.6 + mid.r * 0.4 + clamp(vWorld.y * 0.03, 0.0, 0.18)));
+        float soil = smoothstep(0.32, 0.5, patches + 0.12 * (mid.b - 0.5));
+        float weeds = smoothstep(0.52, 0.66, broad.b * 0.6 + mid.r * 0.4 + clamp(vWorld.y * 0.03, 0.0, 0.18));
+        c = mix(mix(gravel, dirt, soil), scrub, weeds);
+        #if PHOTO > 1
+          float share = reliefShare(dist);
+          if (share > 0.0) {
+            vec3 r = mix(mix(reliefAt(atGravel, LAYER_GRAVEL), reliefAt(atDirt, LAYER_DIRT), soil), reliefAt(atGrass, LAYER_GRASS), weeds);
+            photoBump = vec3(r.x, 0.0, -r.y) * share * STRENGTH_GROUND;
+          }
+        #endif
         c = mix(c, dirt * 0.85, smoothstep(0.08, 0.3, slopeUp) * 0.7);
         // Ruts and scorched ground.
         c *= 0.8 + 0.34 * broad.g;
@@ -461,6 +572,7 @@ const SOIL = {
         float wrack = smoothstep(0.05, 0.0, abs(h - 0.36 - 0.1 * (broad.r - 0.5))) * smoothstep(0.52, 0.66, texture2D(uNoise, p * 0.62).g);
         sand = mix(sand, vec3(0.05, 0.045, 0.03), wrack * 0.8);
         c = mix(c, sand, beachy);
+        photoBump *= 1.0 - beachy;
         wet = beachy * damp * 0.5 * smoothstep(0.24, 0.1, h + swash);
         #if DETAIL > 0
           wet = max(wet, (1.0 - beachy) * 0.8 * puddleMask(p * 0.8 + 90.0) * step(vWorld.y, 0.8) * smoothstep(0.02, 0.004, slopeUp));
@@ -475,7 +587,8 @@ const SOIL = {
     }
     if (wet > 0.004) {
       c *= 1.0 - 0.55 * wet;
-      vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet));
+      vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet)) + photoBump.xz * 0.1 * (1.0 - wet);
+      photoBump *= 1.0 - 0.8 * wet; // water lies level
       if (uRain > 0.0 && dist < 22.0) {
         // Drops: a ring that widens and fades in some cells of a grid, at a new place every time.
         for (int i = 0; i < 2; i++) {
@@ -503,6 +616,8 @@ const SOIL = {
     }
     diffuseColor.rgb = c;
   `,
+  normal: 'if (dot(photoBump, photoBump) > 0.0) normal = normalize(normal + (viewMatrix * vec4(photoBump, 0.0)).xyz);',
+  photos: true,
 };
 
 /** Road paint flakes away; repairs (low, dark) stay solid. */
@@ -522,7 +637,8 @@ const MARKINGS = {
 
 const FOLIAGE = {
   key: 'foliage',
-  vertexHead: '',
+  photos: true,
+  fragmentHead: PHOTO_NUMBERS,
   vertexBody: `
     if (uv.x < 0.045 && uv.y < 0.058) vColor.rgb = vec3(0.075, 0.062, 0.05); // bark ignores the leaf tint
     #ifdef USE_INSTANCING
@@ -536,6 +652,14 @@ const FOLIAGE = {
   `,
   color: `
     diffuseColor.rgb *= 0.82 + 0.3 * texture2D(uNoise, vWorld.xz * 0.21 + vWorld.y * 0.13).g;
+    bool bark = vMapUv.x < 0.045 && vMapUv.y < 0.058;
+    #if PHOTO > 0
+      if (bark) diffuseColor.rgb *= mix(vec3(1.0), 1.05 * photo(vec2(vWorld.x + vWorld.z, vWorld.y) * TILE_BARK, LAYER_BARK), uPhotos);
+    #endif
+    #if DETAIL > 1
+      // Light through the leaves: they glow when the sun stands behind them.
+      if (!bark) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1.1, 0.5) * uSunColor * uDaylight * (1.0 - uNight) * 0.55 * pow(max(dot(normalize(vWorld - cameraPosition), uSunDir), 0.0), 4.0);
+    #endif
     #ifdef ALPHA_TO_COVERAGE
       // Three.js starts the soft edge at the outline and grows inward, which thins leaves. Centre it.
       diffuseColor.a += 0.5 * fwidth(diffuseColor.a);

@@ -193,7 +193,7 @@ export async function breakdown({ game = window.openWorld, worst = 1, rounds = 2
  * What each single setting costs, in ms against its cheapest value, on the level of the page and at its worst
  * view. `SINGLE_COST` in config.js comes from this. `edges` needs a page load each: compare `all`.
  */
-export async function singleCosts({ game = window.openWorld, rounds = 3 } = {}) {
+export async function singleCosts({ game = window.openWorld, rounds = 3, only = null } = {}) {
   const ballast = createBallast(game.renderer);
   const { endGpu } = game.profiler;
   game.profiler.endGpu = () => {
@@ -208,12 +208,13 @@ export async function singleCosts({ game = window.openWorld, rounds = 3 } = {}) 
     if (ms > worst.ms) worst = { view, ms };
   }
   const costs = { all: +worst.ms.toFixed(2) };
-  for (const key of ['resolution', 'shadows', 'reflections', 'distance', 'life', ...(game.lastPass ? ['effects'] : [])]) {
+  for (const key of only ?? ['resolution', 'shadows', 'reflections', 'distance', 'life', 'textures', ...(game.lastPass ? ['effects'] : [])]) {
     const times = {};
     for (let r = 0; r < rounds; r++) {
       for (const value of SINGLES[key]) {
         game.singles = { [key]: value };
         game.setQuality(game.qualityName);
+        if (key === 'textures') await game.world.photos.settled();
         hold(game, worst.view);
         await sample(game, 3, 40);
         (times[value] ??= []).push(await sample(game, 15));

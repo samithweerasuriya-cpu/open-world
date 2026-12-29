@@ -21,6 +21,9 @@ benchmark then starts that level again and counts it under `interruptions`.
 
 ## Results
 
+**v0.1.6**, high, plugged in, 1920x1080, `load=1`, three runs each, 2026-12-29: clear night 60 fps, GPU p95 10.6 ms, CPU p95 5.9 ms;
+storm at 22:00 60 fps, 8.5 ms, 4.8 ms. No frame over 16.9 ms.
+
 Measured on battery at 1920x1080, December 2026 (fps, CPU p95, GPU p95). Ranges come from
 repeat runs; the slow end had a virus scan running, so check for one before measuring.
 
@@ -327,7 +330,7 @@ known, and it did not come back in the eight runs of ultra with load after it.
 | Sound | Measured | Limit |
 |---|---|---|
 | CPU per frame, highest p95 of the 20 runs | 0.2 ms | 0.5 ms |
-| All sounds in memory | 18.6 MB | 20 MB |
+| All sounds in memory | just under 20 MB | 20 MB |
 | Longer loading than v0.1.2 (high, median of 9) | 172 ms | 300 ms |
 
 ### Single settings (after v0.1.3)
@@ -400,6 +403,54 @@ Measured as in the section above. GPU p95 / CPU p95 in ms, then the worst frame.
 All limits are met. Off and on in turn on high: cones 0.15 ms, rain and splashes 0.05, neon 0.05, 120 puffs of smoke before the camera 0.14. On ultra: cones 0.27 ms,
 shafts 0.19, smoke 0.30. Drawing the rain cover takes 0.1 ms of the processor, only after 8 m. A second, half-size drawing of the scene for
 a planar reflection costs 1.59 ms on ultra, so it was left out.
+
+### Photographed surfaces
+
+Measured as in the section above. GPU p95 / CPU p95 in ms, then the worst frame.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | `load=1`, clear night | Fast route |
+|---|---|---|---|---|---|
+| low | 6.90 / 2.7, 33.6 | 7.18 / 4.0, 17.3 | 7.89 / 4.5, 16.9 | 7.58 / 4.5, 16.9 | 7.01 / 4.2, 16.9 |
+| medium | 8.89 / 3.0, 16.9 | 9.89 / 4.8, 33.4 | 8.73 / 4.6, 18.0 | 10.54 / 5.3, 50.1 | 9.08 / 4.3, 16.9 |
+| high | 9.38 / 3.1, 16.9 | 10.29 / 4.7, 17.0 | 8.36 / 4.9, 16.9 | 10.50 / 5.7, 16.9 | 9.72 / 4.6, 16.9 |
+| ultra | 15.54 / 4.1, 16.9 | 15.51 / 7.0, 21.1 | 13.24 / 5.1, 17.8 | 15.78 / 8.2, 17.9 | 15.22 / 5.4, 16.9 |
+
+GPU and CPU times meet every limit. Three runs missed the frame limit: low without load (12 frames of 33 ms, while other work ran on the computer), one of three on medium with load (one frame of 33 ms) and one of three on medium under a clear night (two of 50 ms). The game's own work in those frames was under 10 ms, and 7 repeated runs of the same three cells had no frame over 17.1 ms.
+
+First, with the photographs read at a slant with up to 8 samples and always at two sizes, high took 11.64 ms and medium 11.38 at night in a storm. What was changed: no slant samples below ultra, one size read near and one far off, nothing past 90 m, relief to 20 m and below ultra only by day. That left 11.2 on high. The rest came from the shadow map: under storm clouds and at dusk the sun or moon gives too little light for a shadow to be seen, so the map is not drawn then (`SHADOWS.faint`). It took about 3 ms at night.
+
+Measured but not taken: 480 m of view instead of 540 on high saved nothing. Materials that shine by how rough the photograph is cost 0.1 ms on ultra and are used there only.
+
+`singleCosts()` puts the photographs of any level at 0 to 0.5 ms above the look made in code, on high and on ultra. While they arrive during play, no
+frame took longer than usual (19 ms; without loading up to 30 ms in that window). Download: 0.5 MB on low, 2.8 on medium, 4.8 on high,
+11.5 on ultra, nothing on phones.
+
+### People with recorded movement
+
+Measured as in the section above. GPU p95 / CPU p95 in ms, then the worst frame.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | `load=1`, clear night | Fast route |
+|---|---|---|---|---|---|
+| low | 6.61 / 2.7, 17.2 | 7.03 / 4.4, 16.9 | 7.79 / 4.2, 17.9 | 7.60 / 4.2, 17.3 | 6.99 / 3.9, 17.0 |
+| medium | 8.70 / 3.1, 16.9 | 10.21 / 5.0, 17.5 | 8.68 / 4.4, 17.0 | 10.65 / 5.3, 17.0 | 8.99 / 4.5, 17.0 |
+| high | 9.47 / 3.2, 18.1 | 10.63 / 5.1, 18.1 | 8.73 / 4.7, 16.9 | 10.81 / 5.3, 17.3 | 9.72 / 4.4, 17.0 |
+| ultra | 15.33 / 4.0, 17.0 | 15.34 / 7.0, 17.3 | 13.05 / 5.1, 17.1 | 15.70 / 7.0, 18.3 | 15.65 / 6.9, 33.3 |
+
+All limits are met. The 40 people of the load test are the new ones. Against the table before, high with load went from 10.29 to 10.63 ms GPU and medium from 9.89 to 10.21; the difference is
+within what two runs of the same code differ by, or a little over it. Download: 2.2 MB on phone and low, 3.0 on medium, 6.4 on high and ultra.
+
+### Damage, sparks, water, motion blur and small activities
+
+Measured as in the section above. GPU p95 / CPU p95 in ms, then the worst frame.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | `load=1`, clear night | Fast route |
+|---|---|---|---|---|---|
+| low | 6.90 / 2.9, 17.0 | 7.26 / 4.3, 16.9 | 8.00 / 4.7, 22.6 | 7.63 / 4.4, 17.9 | 6.87 / 3.8, 16.9 |
+| medium | 8.74 / 3.1, 16.9 | 9.98 / 4.9, 17.9 | 8.60 / 4.8, 16.9 | 10.35 / 4.9, 16.9 | 8.98 / 4.4, 50.1 |
+| high | 9.50 / 3.3, 17.1 | 10.46 / 5.4, 18.0 | 8.48 / 5.0, 17.0 | 10.62 / 5.2, 17.3 | 9.65 / 4.4, 16.9 |
+| ultra | 15.70 / 3.9, 17.0 | 15.63 / 6.6, 17.6 | 13.46 / 5.4, 33.4 | 16.13 / 7.2, 18.8 | 15.82 / 5.4, 17.6 |
+
+Measured on 2026-12-29. Two of 44 runs missed their frame limit: one frame of 22.6 ms on low at night, and four frames within 1.2 s on the fast route on medium (up to 50.1 ms, with little work for the processor in them). Six repeats of these two had no frame over 17.5 ms. Motion blur (strong, ultra only, off by default) costs about 0.5 ms: GPU p95 16.21 without load and 16.20 with `load=1`, so slightly over the aim of 16. The first dent of a car takes 5 to 6 ms of the processor, later ones 2 to 3.
 
 ### Reading GPU times
 

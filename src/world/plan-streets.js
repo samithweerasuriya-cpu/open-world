@@ -1,4 +1,5 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
+import * as exact from '../core/exact-math.js';
 import { createRng } from '../core/rng.js';
 import { pointAlong } from '../roads/polyline.js';
 
@@ -7,8 +8,8 @@ const YELLOW = 0xab8a40;
 const PATCHES = [0x3b3d3f, 0x434547, 0x5a5b5a, 0x36383a];
 
 /** Turn that lays the length of something along a direction, and the one that makes a prop face that way. */
-export const yawAlong = (dirX, dirZ) => Math.atan2(-dirZ, dirX);
-export const yawFacing = (dirX, dirZ) => Math.atan2(-dirX, -dirZ);
+export const yawAlong = (dirX, dirZ) => exact.atan2(-dirZ, dirX);
+export const yawFacing = (dirX, dirZ) => exact.atan2(-dirX, -dirZ);
 
 /** Lane paint, patched tarmac, street furniture, vents and kerbside parking. */
 export function planStreets(seed, { segments }, add) {
@@ -106,8 +107,8 @@ export function planSpawn({ segments }) {
     if (!segment.parking || Math.abs(dirZ) < 0.95) continue;
     const room = segment.length - segment.startClear - segment.endClear;
     if (room < 36) continue;
-    const score = Math.hypot(x + 110, z - 60) - room * 0.3;
-    if (!best || score < best.score) best = { score, segment, s: (segment.startClear + segment.length - segment.endClear) / 2, dirX, dirZ };
+    const score = exact.hypot(x + 110, z - 60) - room * 0.3;
+    if (!best || exact.clearlyLess(score, best.score)) best = { score, segment, s: (segment.startClear + segment.length - segment.endClear) / 2, dirX, dirZ };
   }
   // The east side of the street, where traffic heads north.
   const side = best.dirZ > 0 ? -1 : 1;

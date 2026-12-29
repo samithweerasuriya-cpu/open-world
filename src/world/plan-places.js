@@ -1,4 +1,5 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
+import * as exact from '../core/exact-math.js';
 import { GRASS_HEIGHT } from './block-shapes.js';
 import { planClockTower } from './clock-tower.js';
 import { cornersOf } from './footprint.js';
@@ -36,7 +37,7 @@ export function dressPark(rng, points, add) {
   }
   points.forEach((p, i) => {
     const q = points[(i + 1) % points.length];
-    const span = Math.hypot(q.x - p.x, q.z - p.z);
+    const span = exact.hypot(q.x - p.x, q.z - p.z);
     if (span < 12) return;
     const [dirX, dirZ] = [(q.x - p.x) / span, (q.z - p.z) / span];
     for (const share of span > 30 ? [0.3, 0.7] : [0.5]) {
@@ -55,7 +56,7 @@ export function dressSquare(rng, points, add) {
   let tower = null;
   const put = (type, along, across, yaw, margin = 1, scale = 1) => {
     const spot = at(along, across);
-    const free = !tower || Math.hypot(spot.x - tower.x, spot.z - tower.z) > (margin > 2 ? TOWER.apart : TOWER.room + 0.4);
+    const free = !tower || exact.hypot(spot.x - tower.x, spot.z - tower.z) > (margin > 2 ? TOWER.apart : TOWER.room + 0.4);
     if (free && fits(spot, margin)) add.prop(type, spot.x, y, spot.z, yaw, scale);
     return spot;
   };
@@ -65,7 +66,7 @@ export function dressSquare(rng, points, add) {
     for (let along = length / 2 - 3; along > -length / 2 && !tower; along -= 0.5) if (fits(at(along, across), TOWER.room)) tower = at(along, across);
   }
   if (tower) {
-    tower.angle = Math.atan2(dirZ, dirX);
+    tower.angle = exact.atan2(dirZ, dirX);
     planClockTower(tower, y, add);
     add.clockTower({ ...tower, y });
   }
@@ -75,7 +76,7 @@ export function dressSquare(rng, points, add) {
       if (rng.chance(0.22)) continue;
       const across = side * (aisle + rng.range(-0.15, 0.15));
       const stand = at(along, across);
-      if (!fits(stand, 2.6) || (tower && Math.hypot(stand.x - tower.x, stand.z - tower.z) < TOWER.apart)) continue;
+      if (!fits(stand, 2.6) || (tower && exact.hypot(stand.x - tower.x, stand.z - tower.z) < TOWER.apart)) continue;
       put('stall', along, across, inward + rng.range(-0.04, 0.04), 2.6);
       const behind = side * (aisle + 1.65);
       if (rng.chance(0.6)) put('crate', along + rng.range(-0.9, -0.3), behind, rng.range(0, 6.28));
@@ -174,8 +175,8 @@ export function dressShops(rng, plan, add) {
   const { player, cars } = plan.spawn;
   const busy = [];
   for (const chunk of plan.chunks.values()) for (const p of chunk.props) if (p.y < 1) busy.push(p);
-  const isFree = (x, z, room) => Math.hypot(player.x - x, player.z - z) > 4 && cars.every((c) => Math.hypot(c.x - x, c.z - z) > 3)
-    && !busy.some((p) => Math.abs(p.x - x) < 4 && Math.hypot(p.x - x, p.z - z) < room + (p.type === 'busStop' ? 2 : 0.4));
+  const isFree = (x, z, room) => exact.hypot(player.x - x, player.z - z) > 4 && cars.every((c) => exact.hypot(c.x - x, c.z - z) > 3)
+    && !busy.some((p) => Math.abs(p.x - x) < 4 && exact.hypot(p.x - x, p.z - z) < room + (p.type === 'busStop' ? 2 : 0.4));
   const put = (type, x, z, yaw, room) => {
     if (!isFree(x, z, room)) return;
     add.prop(type, x, y, z, yaw);

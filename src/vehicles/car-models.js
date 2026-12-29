@@ -359,7 +359,7 @@ function addInterior(target, shape, eye) {
   }
   wheel.box(0, 0, 0, 0.34, 0.015, 0.04, RIM, { bottom: true });
   wheel.box(0, -0.01, 0.02, 0.12, 0.04, 0.1, 0x202426, { bottom: true });
-  wheel.transform(new THREE.Matrix4().makeRotationX(1.12).setPosition(eye[0], belt + 0.06, eye[2] - 0.44));
+  wheel.transform(new THREE.Matrix4().makeRotationX(WHEEL.tilt).setPosition(eye[0], belt + WHEEL.up, eye[2] - WHEEL.ahead));
   trim.merge(wheel);
   // The dash follows the windscreen: nothing may reach the glass.
   const p = trim.position.data;
@@ -438,7 +438,33 @@ export function buildDoorGeometry() {
   g.box(-0.03, -h * 0.55, L / 2, 0.055, h, L, WHITE, { bottom: true });
   g.box(-0.05, h * 0.45, L * 0.5, 0.03, 0.03, L, WHITE);
   g.box(-0.066, -h * 0.5, L / 2, 0.02, h * 0.9, L * 0.92, 0x3a3630, { bottom: true });
-  g.box(0.006, h * 0.18, L - 0.17, 0.03, 0.03, 0.16, CHROME, { bottom: true });
+  g.box(DOOR.handle[0], DOOR.handle[1], DOOR.handle[2], 0.03, 0.03, 0.16, CHROME, { bottom: true });
+  g.box(DOOR.pull[0], DOOR.pull[1], DOOR.pull[2], 0.05, 0.04, 0.24, 0x1d1f20, { bottom: true });
+  g.box(-0.08, -0.02, L * 0.45, 0.05, 0.05, L * 0.5, 0x2b2e30, { bottom: true }); // armrest
   return g.build();
 }
-export const DOOR = { L: 1.02 };
+/** L: length. swing: radians when open. handle and pull: outside and inside, from the hinge. */
+export const DOOR = { L: 1.02, swing: 1.15, hinge: 0.14, handle: [0.006, 0.09, 0.85], pull: [-0.095, 0.05, 0.72] };
+
+/**
+ * A point of an open front door in the car's frame.
+ * @param {THREE.Vector3} out @param {number} side -1 left, 1 right @param {number} open 0..1 @param {'handle' | 'pull'} what
+ */
+export function doorPoint(out, id, side, open, what) {
+  const { width, cabin, hull } = BODIES[id];
+  const [x, y, z] = DOOR[what];
+  const angle = open * DOOR.swing;
+  const across = x * Math.cos(angle) + z * Math.sin(angle);
+  return out.set(side * (width / 2 + 0.012 + across), hull * 0.08 + y + 0.015, cabin.z0 + DOOR.hinge - x * Math.sin(angle) + z * Math.cos(angle));
+}
+
+const WHEEL = { tilt: 1.12, radius: 0.183, up: 0.06, ahead: 0.44 };
+/** A point on the rim of the steering wheel in the car's frame. @param {number} angle 0 on the right, below for positive */
+export function wheelPoint(out, id, angle) {
+  const { eye } = BODIES[id];
+  const down = Math.sin(angle) * WHEEL.radius;
+  return out.set(eye[0] + Math.cos(angle) * WHEEL.radius, bodyShape(id).belt + WHEEL.up - down * Math.sin(WHEEL.tilt), eye[2] - WHEEL.ahead + down * Math.cos(WHEEL.tilt));
+}
+
+/** Height of the ankles of whoever sits in front, in the car's frame. */
+export const cabinFloor = (id) => -bodyShape(id).belt + 0.12 + 0.085;

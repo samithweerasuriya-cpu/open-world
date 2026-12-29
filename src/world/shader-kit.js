@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.js';
 import { CITY_LIGHTS } from '../config.js';
+import { PHOTO_GLSL } from './photo-surfaces.js';
 import { STREET_GLSL } from './street-picture.js';
 
 /** Uniforms every world shader shares. atmosphere.js owns the sky values. */
@@ -123,12 +124,12 @@ const MIRROR_ALPHA_GLSL = `
  * Extend a built-in material. Bodies run where noted, with vWorld and vWorldNormal ready.
  * @param {THREE.Material} material
  * @param {{ key: string, uniforms?: object, vertexHead?: string, vertexBody?: string,
- *   fragmentHead?: string, color?: string, normal?: string }} parts
+ *   fragmentHead?: string, color?: string, normal?: string, photos?: boolean }} parts
  *   vertexBody: may move `transformed`. color: edits diffuseColor and totalEmissiveRadiance;
  *     call MIRROR(share) where it adds envColor.
- *   normal: edits `normal` (view space).
+ *   normal: edits `normal` (view space). photos: may use what photo-surfaces.js offers, with its uniforms.
  */
-export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBody = '', fragmentHead = '', color = '', normal = '' }) {
+export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBody = '', fragmentHead = '', color = '', normal = '', photos = false }) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, uniforms);
@@ -147,8 +148,9 @@ export function extend(material, { key, uniforms = {}, vertexHead = '', vertexBo
           kitWorld = instanceMatrix * kitWorld;
         #endif
         vWorld = (modelMatrix * kitWorld).xyz;`);
-    shader.fragmentShader = varyings + SHARED_GLSL + NIGHT_GLSL + MIRROR_GLSL + fragmentHead + shader.fragmentShader
+    shader.fragmentShader = varyings + SHARED_GLSL + NIGHT_GLSL + MIRROR_GLSL + (photos ? PHOTO_GLSL : '') + fragmentHead + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ ${color} }`)
+      .replace('#include <roughnessmap_fragment>', photos ? 'float roughnessFactor = photoRough;' : '#include <roughnessmap_fragment>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ ${normal} }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         if (uNight > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * nightLight(vWorld, normalize(vWorldNormal));`)

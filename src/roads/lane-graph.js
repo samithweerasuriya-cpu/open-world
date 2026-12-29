@@ -1,3 +1,4 @@
+import * as exact from '../core/exact-math.js';
 import { closestOn, cutLine, directionFrom, lengthsOf, meeting, offsetLine, pointAlong, simplify, tightestRadius } from './polyline.js';
 
 /**
@@ -67,7 +68,7 @@ export function buildLaneGraph({ junctions, segments }) {
     }
   }
 
-  const angleBetween = (from, to) => Math.atan2(from.dir.x * to.dir.z - from.dir.z * to.dir.x, from.dir.x * to.dir.x + from.dir.z * to.dir.z);
+  const angleBetween = (from, to) => exact.atan2(from.dir.x * to.dir.z - from.dir.z * to.dir.x, from.dir.x * to.dir.x + from.dir.z * to.dir.z);
   const followsLaneRules = (from, to, turn) => {
     if (turn === 'straight') return to.lane === Math.min(from.lane, to.lanes - 1);
     if (turn === 'right') return from.lane === from.lanes - 1 && to.lane === to.lanes - 1;
@@ -112,7 +113,7 @@ function turnPoints(from, to, turn, junction) {
   if (junction.circle) {
     // Round the middle, against the clock.
     const radius = junction.roundabout ? RING_LANE : DEAD_END_LANE;
-    const angleOf = (p) => Math.atan2(p.z - junction.z, p.x - junction.x);
+    const angleOf = (p) => exact.atan2(p.z - junction.z, p.x - junction.x);
     const lead = junction.roundabout ? 0.35 : 0.5;
     const first = angleOf(a) - lead;
     let last = angleOf(b) + lead;
@@ -122,7 +123,7 @@ function turnPoints(from, to, turn, junction) {
     const points = [a];
     for (let i = 0; i <= steps; i++) {
       const angle = first + ((last - first) * i) / steps;
-      points.push({ x: junction.x + Math.cos(angle) * radius, z: junction.z + Math.sin(angle) * radius });
+      points.push({ x: junction.x + exact.cos(angle) * radius, z: junction.z + exact.sin(angle) * radius });
     }
     points.push(b);
     return points;
@@ -137,7 +138,7 @@ function turnPoints(from, to, turn, junction) {
   let c2;
   if (met && (turn !== 'straight' || Math.abs(cross) > 0.2)) {
     // Straight on until the bend: a wide sweep from lane to lane would cut the corner.
-    const lead = Math.max(6, TURN_RADIUS * Math.tan(Math.abs(Math.atan2(cross, from.dir.x * to.dir.x + from.dir.z * to.dir.z)) / 2));
+    const lead = Math.max(6, TURN_RADIUS * exact.tan(Math.abs(exact.atan2(cross, from.dir.x * to.dir.x + from.dir.z * to.dir.z)) / 2));
     const c = pointAlong(from.way, met[0]);
     if (met[0] > lead + 1) a = pointAlong(from.way, met[0] - lead);
     const reach = to.way.lengths[to.way.lengths.length - 1];
@@ -147,7 +148,7 @@ function turnPoints(from, to, turn, junction) {
     c2 = { x: b.x + (c.x - b.x) * pull, z: b.z + (c.z - b.z) * pull };
   } else {
     // Lanes that hardly cross get a soft S.
-    const reach = Math.hypot(b.x - a.x, b.z - a.z) / 3;
+    const reach = exact.hypot(b.x - a.x, b.z - a.z) / 3;
     c1 = { x: a.x + from.dir.x * reach, z: a.z + from.dir.z * reach };
     c2 = { x: b.x - to.dir.x * reach, z: b.z - to.dir.z * reach };
   }
@@ -174,7 +175,7 @@ export function nearestLanePoint(graph, x, z) {
   for (const edge of graph.edges) {
     if (edge.kind !== 'lane') continue;
     const found = closestOn(edge, x, z, spare);
-    if (best && found.distance >= best.distance) continue;
+    if (best && !exact.clearlyLess(found.distance, best.distance)) continue;
     spare = best ?? {};
     best = found;
     best.edge = edge;
@@ -194,14 +195,14 @@ export function findPath(graph, start, goal) {
   cost[start] = 0;
   while (open.size) {
     let node = -1;
-    for (const id of open) if (node < 0 || cost[id] < cost[node]) node = id;
+    for (const id of open) if (node < 0 || exact.clearlyLess(cost[id], cost[node])) node = id;
     if (node === goal) break;
     open.delete(node);
     done[node] = 1;
     for (const edgeId of graph.nodes[node].out) {
       const edge = graph.edges[edgeId];
       const next = cost[node] + edge.length / edge.speed;
-      if (!done[edge.to] && next < cost[edge.to]) {
+      if (!done[edge.to] && (cost[edge.to] === Infinity || exact.clearlyLess(next, cost[edge.to]))) {
         cost[edge.to] = next;
         via[edge.to] = edgeId;
         open.add(edge.to);

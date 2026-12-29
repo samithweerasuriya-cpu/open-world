@@ -1,6 +1,8 @@
-import { challengeLink } from '../activities/challenge.js';
+import { challengeLink, runLink } from '../activities/challenge.js';
 import { formatTime } from '../activities/race.js';
-import { CAR_NAMES } from '../names.js';
+import { challengeText } from '../activities/side-runs.js';
+import { createButtonHints } from './button-hints.js';
+import { CAR_NAMES, PLACE_NAMES } from '../names.js';
 import { createSettingsMenu } from './settings-menu.js';
 
 const element = (id) => document.getElementById(id);
@@ -41,6 +43,7 @@ export function createMenu(ctx) {
   const trail = []; // pages to go back through, each with what had the focus
   let page = 'root';
   let played = false;
+  createButtonHints(ctx);
 
   const showPage = (name, focus) => {
     page = name;
@@ -74,9 +77,21 @@ export function createMenu(ctx) {
     ctx.race.accept();
     ctx.play();
   });
+  /** What was finished last: the race, or a small activity. */
+  let last = null;
+  ctx.events.on('race_finished', () => (last = 'race'));
+  ctx.events.on('run_finished', ({ value }) => (last = value > 0 ? 'run' : last));
+  const linkOfLast = () => {
+    const { seed } = ctx.plan;
+    if (last === 'run') {
+      const { kind, value } = ctx.runs.result;
+      return runLink({ seed, kind, value: ctx.runs.records.best(kind) ?? value });
+    }
+    const { car, time } = ctx.race.result;
+    return challengeLink({ seed, car, time: ctx.race.records.best(car) ?? time });
+  };
   element('challenge-copy').addEventListener('click', async () => {
-    const { car } = ctx.race.result;
-    const link = challengeLink({ seed: ctx.plan.seed, car, time: ctx.race.records.best(car) ?? ctx.race.result.time });
+    const link = linkOfLast();
     try {
       await navigator.clipboard.writeText(link);
       element('challenge-copy').textContent = 'Link copied';
@@ -88,6 +103,11 @@ export function createMenu(ctx) {
       field.focus();
       field.select();
     }
+  });
+  element('run-quit').addEventListener('click', () => {
+    ctx.runs.quit();
+    menu.refresh();
+    element('resume').focus();
   });
   element('race-quit').addEventListener('click', () => {
     ctx.race.quit();
@@ -138,12 +158,15 @@ export function createMenu(ctx) {
       element('race-actions').hidden = ctx.race.phase === 'idle' || menu.screen === 'main';
       element('race-quit').hidden = !ctx.race.active;
       const { challenge, result } = ctx.race;
+      const run = ctx.runs.challenge;
+      element('run-quit').hidden = !ctx.runs.active || menu.screen === 'main';
       element('challenge-start').hidden = !challenge || menu.screen !== 'main'; // never the first button in a paused race
-      element('challenge-note').hidden = !challenge && !ctx.oldChallenge;
+      element('challenge-note').hidden = !challenge && !run && !ctx.oldChallenge;
       element('challenge-note').textContent = challenge
         ? `Challenge: beat ${formatTime(challenge.time)} in the ${CAR_NAMES[challenge.car]}.`
+        : run ? `Challenge: ${challengeText(run)}. ${PLACE_NAMES[run.kind]} is on the map, and any car will do.`
         : 'This challenge comes from another version of the city, so its time does not count here. The race works as usual.';
-      element('challenge-copy').hidden = !result || menu.screen === 'main';
+      element('challenge-copy').hidden = (!result && !ctx.runs.result) || menu.screen === 'main';
       element('challenge-copy').textContent = 'Copy challenge link';
       element('challenge-link').hidden = true;
     },

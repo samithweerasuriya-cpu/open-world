@@ -1,4 +1,5 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
+import * as exact from '../core/exact-math.js';
 import { partOf } from './footprint.js';
 import { dressAlley, dressCarPark, dressPark, dressSquare } from './plan-places.js';
 import { areaOf, boundsOf, centreOf, distanceToEdge, fittedBox, insetPolygon, insidePolygon } from './polygon.js';
@@ -35,8 +36,8 @@ export function choosePlaces(rng, blocks, landmark) {
     for (const block of blocks) {
       if (block.kind !== 'block' || block === landmark || block.use) continue;
       const { x, z } = centreOf(block.points);
-      const away = Math.hypot(x - DOWNTOWN.x, z - DOWNTOWN.z) / DOWNTOWN.radius;
-      const near = Math.min(PLACE_APART, ...taken.map((p) => Math.hypot(p.x - x, p.z - z)));
+      const away = exact.hypot(x - DOWNTOWN.x, z - DOWNTOWN.z) / DOWNTOWN.radius;
+      const near = Math.min(PLACE_APART, ...taken.map((p) => exact.hypot(p.x - x, p.z - z)));
       const score = rng.next() - (PLACE_APART - near) / 20 - Math.max(0, least - away, away - most) * 8 - Math.max(0, 900 - areaOf(block.inner)) / 300;
       if (!best || score > best.score) best = { block, score, x, z };
     }
@@ -48,7 +49,7 @@ export function choosePlaces(rng, blocks, landmark) {
 /** One storey block: part of the building's four corners, from u0 to u1 and v0 to v1. */
 const tier = (y, h, quad, wall, tint, [u0, u1, v0, v1] = [0, 1, 0, 1]) => {
   const corners = u0 === 0 && u1 === 1 && v0 === 0 && v1 === 1 ? quad : partOf(quad, u0, u1, v0, v1);
-  const span = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+  const span = (a, b) => exact.hypot(b.x - a.x, b.z - a.z);
   return {
     y, h, wall, tint, quad: corners,
     sx: (span(corners[0], corners[1]) + span(corners[3], corners[2])) / 2,
@@ -72,7 +73,7 @@ export function planBlock(rng, block, landmark, add) {
   const tree = (x, z) => add.prop(rng.chance(0.6) ? 'tree' : 'treeRust', x, y, z, spin(), rng.range(0.9, 1.4));
 
   if (block.kind === 'island') {
-    for (let i = 0; i < 3; i++) add.prop(i ? 'tree' : 'treeRust', middle.x + Math.cos(i * 2.1) * 3.4, y, middle.z + Math.sin(i * 2.1) * 3.4, spin(), rng.range(0.8, 1.1));
+    for (let i = 0; i < 3; i++) add.prop(i ? 'tree' : 'treeRust', middle.x + exact.cos(i * 2.1) * 3.4, y, middle.z + exact.sin(i * 2.1) * 3.4, spin(), rng.range(0.8, 1.1));
     return;
   }
   if (block.kind !== 'block') {
@@ -80,7 +81,7 @@ export function planBlock(rng, block, landmark, add) {
     return;
   }
 
-  const centrality = Math.max(0, 1 - Math.hypot(middle.x - DOWNTOWN.x, middle.z - DOWNTOWN.z) / DOWNTOWN.radius);
+  const centrality = Math.max(0, 1 - exact.hypot(middle.x - DOWNTOWN.x, middle.z - DOWNTOWN.z) / DOWNTOWN.radius);
   const zone = centrality > 0.5 ? 'downtown' : centrality > 0.2 ? 'midtown' : middle.x > 195 ? 'sheds' : 'walkups';
   const target = { downtown: 31, midtown: 22, walkups: 16, sheds: 32 }[zone];
   const lots = [];
@@ -178,7 +179,7 @@ function cutShape({ points, sides }, px, pz, dirX, dirZ, mark) {
  * @returns {{ quad: { x: number, z: number }[], fronts: number[], lanes: number[], area: number } | null} the walls along a street and along an alley
  */
 function plotOf({ points, sides }, inner, gap) {
-  const span = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+  const span = (a, b) => exact.hypot(b.x - a.x, b.z - a.z);
   let list = points.map((p, i) => {
     const length = span(p, points[(i + 1) % points.length]);
     return { p, street: sides[i] === STREET ? length : 0, lane: sides[i] === LANE ? length : 0, length };
@@ -190,7 +191,7 @@ function plotOf({ points, sides }, inner, gap) {
   };
   const angle = (i) => {
     const [a, b, c] = [at(i - 1).p, at(i).p, at(i + 1).p];
-    return Math.acos(Math.max(-1, Math.min(1, ((a.x - b.x) * (c.x - b.x) + (a.z - b.z) * (c.z - b.z)) / (span(a, b) * span(b, c)))));
+    return exact.acos(Math.max(-1, Math.min(1, ((a.x - b.x) * (c.x - b.x) + (a.z - b.z) * (c.z - b.z)) / (span(a, b) * span(b, c)))));
   };
   const drop = () => {
     let least = 0;

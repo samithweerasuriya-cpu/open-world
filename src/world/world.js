@@ -1,4 +1,4 @@
-import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, DAY, PLAY_LIMIT, STREAMING } from '../config.js';
+import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, DAY, PLAY_LIMIT, QUALITY, STREAMING } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createAtmosphere } from './atmosphere.js';
 import { buildChunkColliders, buildLayer, CHUNK_LAYERS } from './chunk-builder.js';
@@ -16,6 +16,7 @@ import { createProps } from './props.js';
 import { createRain } from './rain.js';
 import { shared } from './shader-kit.js';
 import { createSteam } from './steam.js';
+import { createPhotoSurfaces } from './photo-surfaces.js';
 import { createMaterials } from './surfaces.js';
 
 const CAR_ROOF = 2.2; // metres around the driver's eye without rain
@@ -26,7 +27,8 @@ const CAR_ROOF = 2.2; // metres around the driver's eye without rain
  */
 export function createWorldSystem(ctx) {
   const { scene, physics, events, plan, profiler } = ctx;
-  const materials = createMaterials(plan, ctx.renderer.getContext().getContextAttributes().antialias);
+  const materials = createMaterials(plan, ctx.renderer.getContext().getContextAttributes().antialias, Boolean(QUALITY[ctx.qualityName]?.photos?.physical));
+  const photos = createPhotoSurfaces(ctx.renderer);
   const props = createProps(scene, materials);
   const steam = createSteam(scene, plan.vents);
   const visuals = new Map(); // chunk key -> { far, mid, near } groups
@@ -129,6 +131,7 @@ export function createWorldSystem(ctx) {
     atmosphere,
     lights,
     particles,
+    photos,
     neon,
     cones,
     cover,
@@ -262,6 +265,7 @@ export function createWorldSystem(ctx) {
         }
       }
       profiler.mark('unload', unloading);
+      photos.update(dt);
       hideOutOfReach(ctx.camera.position);
       const sorting = performance.now();
       props.update(ctx.camera);
@@ -284,7 +288,8 @@ export function createWorldSystem(ctx) {
       layerReach.mid = partReach.mid = quality.mid;
       layerReach.near = partReach.near = quality.near;
       partReach.fine = quality.fine;
-      materials.setDetail(quality.shaderDetail, quality.lastPass);
+      materials.setDetail(quality.shaderDetail, quality.lastPass, quality.photos);
+      photos.setQuality(quality.photos);
       props.setReach(quality.props, quality.viewDistance, quality.shadow?.trees, quality.life);
       atmosphere.setQuality(quality);
       rain.setShare(quality.life);

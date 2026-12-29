@@ -104,13 +104,14 @@ export function createVehicleSystem(ctx) {
     vehicle.speed = 0;
   };
 
+  const touched = new THREE.Vector3();
   physics.onContactForce((a, b, impulse) => {
     const idA = byCollider.get(a);
     const idB = byCollider.get(b);
     for (const [id, other] of [[idA, idB], [idB, idA]]) {
       if (id === undefined || id !== drivenId) continue;
       const { x, y, z } = transformOf(id).current.position;
-      events.emit('vehicle_collided', { vehicleId: id, otherId: other ?? null, impulse, position: { x, y, z } });
+      events.emit('vehicle_collided', { vehicleId: id, otherId: other ?? null, impulse, position: { x, y, z }, point: physics.contactPoint(a, b, touched) ? { x: touched.x, y: touched.y, z: touched.z } : null });
     }
   });
 
@@ -217,6 +218,7 @@ export function createVehicleSystem(ctx) {
       system.placeCar(id, spot.x, rideHeight(cars.get(id).type) + 0.15, spot.z, yawOf(spot.dirX, spot.dirZ));
     },
     returnHome(id) {
+      ctx.damage?.mend(id);
       const { type, home } = cars.get(id);
       system.placeCar(id, home.x, rideHeight(type) + (home.y ?? 0), home.z, yawOf(home.dirX, home.dirZ));
     },
@@ -228,6 +230,7 @@ export function createVehicleSystem(ctx) {
       if (time - lastReset < SECOND_RESET_WINDOW) {
         lastReset = -10;
         system.returnToRoad(id);
+        ctx.damage?.mend(id);
         return 'road';
       }
       lastReset = time;
@@ -253,7 +256,7 @@ export function createVehicleSystem(ctx) {
 
     fixedUpdate(dt) {
       time += dt;
-      wetNow = wetFelt(wetNow, ctx.weather?.wet ?? 0, Boolean(ctx.race?.active), dt);
+      wetNow = wetFelt(wetNow, ctx.weather?.wet ?? 0, Boolean(ctx.race?.active || ctx.runs?.active), dt);
       for (const [id, vehicle] of cars) {
         const { x, z } = transformOf(id).current.position;
         const solid = world.isSolidAt(x, z);

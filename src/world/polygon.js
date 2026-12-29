@@ -1,4 +1,5 @@
 /** Flat shapes: lists of { x, z }, turning right (clockwise on a map with north up), without repeating the first point. */
+import * as exact from '../core/exact-math.js';
 
 export function areaOf(points) {
   let sum = 0;
@@ -45,7 +46,7 @@ export function distanceToEdge(points, x, z) {
     const a = points[j];
     const [dx, dz] = [points[i].x - a.x, points[i].z - a.z];
     const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-    least = Math.min(least, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+    least = Math.min(least, exact.hypot(x - a.x - dx * t, z - a.z - dz * t));
   }
   return least;
 }
@@ -78,8 +79,8 @@ export function insetPolygon(points, distance) {
   return points.map((p, i) => {
     const a = points[(i + n - 1) % n];
     const b = points[(i + 1) % n];
-    const u = Math.hypot(p.x - a.x, p.z - a.z) || 1;
-    const v = Math.hypot(b.x - p.x, b.z - p.z) || 1;
+    const u = exact.hypot(p.x - a.x, p.z - a.z) || 1;
+    const v = exact.hypot(b.x - p.x, b.z - p.z) || 1;
     const [ux, uz, vx, vz] = [(p.x - a.x) / u, (p.z - a.z) / u, (b.x - p.x) / v, (b.z - p.z) / v];
     const [d, e] = [of((i + n - 1) % n), of(i)];
     const cross = ux * vz - uz * vx;
@@ -97,7 +98,7 @@ export function insetPolygon(points, distance) {
 /** Points without neighbours on the same spot. */
 export const withoutRepeats = (points, least = 0.02) => points.filter((p, i) => {
   const before = points[(i + points.length - 1) % points.length];
-  return Math.hypot(p.x - before.x, p.z - before.z) > least;
+  return exact.hypot(p.x - before.x, p.z - before.z) > least;
 });
 
 /**
@@ -117,7 +118,7 @@ export function convexPieces(points) {
       const area = side(pa, pb, pc);
       if (area <= 1e-7) continue;
       if (ring.some((i) => i !== a && i !== b && i !== c && side(pa, pb, points[i]) >= 0 && side(pb, pc, points[i]) >= 0 && side(pc, pa, points[i]) >= 0)) continue;
-      const long = Math.max(Math.hypot(pb.x - pa.x, pb.z - pa.z), Math.hypot(pc.x - pb.x, pc.z - pb.z), Math.hypot(pa.x - pc.x, pa.z - pc.z));
+      const long = Math.max(exact.hypot(pb.x - pa.x, pb.z - pa.z), exact.hypot(pc.x - pb.x, pc.z - pb.z), exact.hypot(pa.x - pc.x, pa.z - pc.z));
       const score = area / (long * long); // stout triangles first
       if (score > bestScore) [best, bestScore] = [k, score];
     }
@@ -207,7 +208,7 @@ export function clipSpan(a, b, { x0, x1, z0, z1 }) {
 export function fittedBox(points) {
   let best = null;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const span = Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z);
+    const span = exact.hypot(points[i].x - points[j].x, points[i].z - points[j].z);
     if (span < 3) continue;
     const [dx, dz] = [(points[i].x - points[j].x) / span, (points[i].z - points[j].z) / span];
     let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];

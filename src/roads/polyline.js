@@ -1,10 +1,11 @@
 /** Lines made of short straight pieces: the centre lines of roads. Points are { x, z }. */
+import * as exact from '../core/exact-math.js';
 
 /** Distance from the start of the line to each of its points. */
 export function lengthsOf(points) {
   const lengths = [0];
   for (let i = 1; i < points.length; i++) {
-    lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
+    lengths.push(lengths[i - 1] + exact.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
   }
   return lengths;
 }
@@ -16,7 +17,7 @@ export function simplify(points, tolerance) {
   const walk = (from, to) => {
     const a = points[from];
     const b = points[to];
-    const span = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const span = exact.hypot(b.x - a.x, b.z - a.z) || 1;
     let worst = tolerance;
     let at = -1;
     for (let i = from + 1; i < to; i++) {
@@ -44,7 +45,7 @@ export function smoothThrough(knots, tolerance = 0.05) {
   for (let k = 1; k < all.length - 2; k++) {
     const [p0, p1, p2, p3] = [all[k - 1], all[k], all[k + 1], all[k + 2]];
     // Uneven gaps between knots: tangents scaled to the gap, or the curve overshoots after a short one.
-    const gap = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+    const gap = (a, b) => exact.hypot(b.x - a.x, b.z - a.z);
     const [d0, d1, d2] = [gap(p0, p1), gap(p1, p2), gap(p2, p3)];
     const tangent = (axis, a, b, c, before, after) => ((b[axis] - a[axis]) / before * after + (c[axis] - b[axis]) / after * before) / (before + after) * d1;
     const m1 = { x: tangent('x', p0, p1, p2, d0, d1), z: tangent('z', p0, p1, p2, d0, d1) };
@@ -52,10 +53,10 @@ export function smoothThrough(knots, tolerance = 0.05) {
     const line = [];
     for (let i = 0; i <= STEPS; i++) {
       const t = i / STEPS;
-      const h1 = 2 * t ** 3 - 3 * t ** 2 + 1;
-      const h2 = t ** 3 - 2 * t ** 2 + t;
-      const h3 = -2 * t ** 3 + 3 * t ** 2;
-      const h4 = t ** 3 - t ** 2;
+      const h1 = 2 * exact.cube(t) - 3 * exact.square(t) + 1;
+      const h2 = exact.cube(t) - 2 * exact.square(t) + t;
+      const h3 = -2 * exact.cube(t) + 3 * exact.square(t);
+      const h4 = exact.cube(t) - exact.square(t);
       line.push({ x: h1 * p1.x + h2 * m1.x + h3 * p2.x + h4 * m2.x, z: h1 * p1.z + h2 * m1.z + h3 * p2.z + h4 * m2.z });
     }
     line[0] = { x: p1.x, z: p1.z };
@@ -73,12 +74,12 @@ export function offsetLine(points, distance) {
     const b = points[i];
     const c = points[Math.min(points.length - 1, i + 1)];
     let [ux, uz, vx, vz] = [b.x - a.x, b.z - a.z, c.x - b.x, c.z - b.z];
-    const u = Math.hypot(ux, uz);
-    const v = Math.hypot(vx, vz);
+    const u = exact.hypot(ux, uz);
+    const v = exact.hypot(vx, vz);
     if (u) [ux, uz] = [ux / u, uz / u];
     if (v) [vx, vz] = [vx / v, vz / v];
     const [sx, sz] = [ux + vx, uz + vz];
-    const length = Math.hypot(sx, sz) || 1;
+    const length = exact.hypot(sx, sz) || 1;
     const reach = distance / (u && v ? length / 2 : 1); // keeps the distance to both pieces at a bend
     out.push({ x: b.x - (sz / length) * reach, z: b.z + (sx / length) * reach });
   }
@@ -89,7 +90,7 @@ export function offsetLine(points, distance) {
 export function directionFrom(points, atStart) {
   const n = points.length;
   const [a, b] = atStart ? [points[0], points[1]] : [points[n - 1], points[n - 2]];
-  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const length = exact.hypot(b.x - a.x, b.z - a.z);
   return { x: (b.x - a.x) / length, z: (b.z - a.z) / length };
 }
 
@@ -129,7 +130,7 @@ export function closestOn({ points, lengths }, x, z, out = {}) {
     const t = Math.max(0, Math.min(span, (x - a.x) * dirX + (z - a.z) * dirZ));
     const px = a.x + dirX * t;
     const pz = a.z + dirZ * t;
-    const distance = Math.hypot(x - px, z - pz);
+    const distance = exact.hypot(x - px, z - pz);
     if (distance >= out.distance) continue;
     out.distance = distance;
     out.x = px;
@@ -157,10 +158,10 @@ export function tightestRadius(points) {
   let least = Infinity;
   for (let i = 1; i < points.length - 1; i++) {
     const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
-    const u = Math.hypot(b.x - a.x, b.z - a.z);
-    const v = Math.hypot(c.x - b.x, c.z - b.z);
+    const u = exact.hypot(b.x - a.x, b.z - a.z);
+    const v = exact.hypot(c.x - b.x, c.z - b.z);
     const cross = ((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)) / (u * v);
-    const angle = Math.asin(Math.min(1, Math.abs(cross)));
+    const angle = exact.asin(Math.min(1, Math.abs(cross)));
     if (angle > 1e-3) least = Math.min(least, (u + v) / 2 / angle);
   }
   return least;
@@ -179,8 +180,8 @@ export function meeting(p, q) {
       if (Math.abs(cross) < 1e-9) continue;
       const s = ((c.x - a.x) * vz - (c.z - a.z) * vx) / cross;
       const t = ((c.x - a.x) * uz - (c.z - a.z) * ux) / cross;
-      const beyond = i === p.points.length - 1 ? REACH / Math.hypot(ux, uz) : 1e-9;
-      const before = j === 1 ? REACH / Math.hypot(vx, vz) : 1e-9;
+      const beyond = i === p.points.length - 1 ? REACH / exact.hypot(ux, uz) : 1e-9;
+      const before = j === 1 ? REACH / exact.hypot(vx, vz) : 1e-9;
       if (s < -1e-9 || s > 1 + beyond || t < -before || t > 1 + 1e-9) continue;
       return [p.lengths[i - 1] + s * (p.lengths[i] - p.lengths[i - 1]), q.lengths[j - 1] + t * (q.lengths[j] - q.lengths[j - 1])];
     }

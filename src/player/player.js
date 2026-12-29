@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER, STAMINA } from '../config.js';
+import { BOARDING, PLAYER, STAMINA } from '../config.js';
 import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
 import { createTransform, damp, interpolateTransform, shiftTransform, snapTransform } from '../core/transform.js';
 import { BODIES } from '../vehicles/car-models.js';
@@ -33,16 +33,19 @@ export function createPlayerSystem(ctx) {
   const character = createCharacter();
   const { root } = character;
   ctx.scene.add(root);
+  ctx.people.dress(character, ctx.people.player);
   const shade = new THREE.Mesh(createBlobGeometry(), ctx.world.materials.decals);
   shade.scale.setScalar(0.42);
   ctx.scene.add(shade);
   const boarding = createBoarding();
   const feet = new THREE.Vector3();
-  const motion = { speed: 0, grounded: true, rise: 0, seated: 0, crouch: 0, steer: 0 };
+  const motion = { speed: 0, grounded: true, rise: 0, seated: 0, crouch: 0, steer: 0, turn: 0, tired: 0, groundAt: null, limbs: null };
+  const groundAt = (x, y, z) => physics.groundBelow(x, y + 0.45, z, 0.9);
   let lastVehicle = null; // still needed while climbing out
   const wish = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const capsule = new RAPIER.Capsule(PLAYER.halfHeight, PLAYER.radius * 0.95);
+  const slim = new RAPIER.Capsule(PLAYER.halfHeight, PLAYER.radius * 0.7);
   let renderYaw = player.yaw;
 
   const teleport = (x, feetY, z) => {
@@ -74,6 +77,13 @@ export function createPlayerSystem(ctx) {
     return { x: position.x, y: position.y + 1.3, z: position.z }; // boxed in: climb out on top
   };
 
+  /** Room for a door to open and for somebody beside it. */
+  const doorFree = (vehicle, { position, rotation }, side) => {
+    const { width, hull, clearance, cabin } = BODIES[vehicle.type];
+    spot.set(side * (width / 2 + BOARDING.away), CENTRE + 0.1 - hull / 2 - clearance, cabin.z0 + BOARDING.behindHinge).applyQuaternion(rotation).add(position);
+    return !world.intersectionWithShape(spot, IDENTITY_ROTATION, slim, undefined, COLLISION.castBody);
+  };
+
   const system = {
     id,
     state: player,
@@ -102,7 +112,10 @@ export function createPlayerSystem(ctx) {
       boarding.cancel(vehicles.visuals);
       if (hold) {
         feet.copy(transform.current.position).y -= CENTRE;
-        boarding.enter(entities.get(vehicleId, 'vehicle'), entities.get(vehicleId, 'transform').current, feet, renderYaw);
+        boarding.setHips(character.body.hips);
+        const { current } = entities.get(vehicleId, 'transform');
+        const vehicle = entities.get(vehicleId, 'vehicle');
+        boarding.enter(vehicle, current, feet, renderYaw, [-1, 1].map((side) => doorFree(vehicle, current, side)));
       }
       lastVehicle = vehicleId;
       player.vehicleId = vehicleId;
@@ -171,15 +184,25 @@ export function createPlayerSystem(ctx) {
       motion.speed = driving ? 0 : Math.hypot(player.velocity.x, player.velocity.z);
       motion.grounded = driving || player.grounded;
       motion.rise = player.velocity.y;
-      motion.seated = motion.crouch = motion.steer = 0;
+      motion.turn = turn;
+      motion.tired = 1 - Math.min(1, stamina.value / 0.6);
+      motion.groundAt = driving || boarding.active ? null : groundAt;
+      motion.seated = motion.crouch = motion.bend = motion.steer = 0;
+      motion.limbs = null;
       if (driving || boarding.active) {
         const vehicle = entities.get(lastVehicle, 'vehicle');
         const { render } = entities.get(lastVehicle, 'transform');
         interpolateTransform(entities.get(lastVehicle, 'transform'), alpha);
-        if (boarding.active) boarding.update(dt, root, vehicle.type, render, vehicles.visuals, feet, renderYaw);
-        else boarding.sit(root, vehicle.type, render);
+        const steer = -vehicle.wheels.current.steer * 1.6;
+        if (boarding.active) boarding.update(dt, root, vehicle.type, render, vehicles.visuals, feet, renderYaw, steer);
+        else {
+          boarding.setHips(character.body.hips);
+          boarding.sit(root, vehicle.type, render, steer);
+        }
+        motion.limbs = boarding.active || driving ? boarding.view.limbs : null;
         motion.seated = boarding.view.seated;
         motion.crouch = boarding.view.crouch;
+        motion.bend = boarding.view.bend;
         motion.speed = Math.max(motion.speed, boarding.view.speed);
         motion.steer = vehicle.wheels.current.steer * 1.6;
       } else {

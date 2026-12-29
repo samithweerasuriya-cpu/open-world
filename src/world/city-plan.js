@@ -1,4 +1,5 @@
 import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE } from '../config.js';
+import * as exact from '../core/exact-math.js';
 import { createRng } from '../core/rng.js';
 import { createRoadNetwork } from '../roads/road-network.js';
 import { shapeGround } from './block-shapes.js';
@@ -10,6 +11,12 @@ import { planOutskirts } from './plan-outskirts.js';
 import { planSpawn, planStreets } from './plan-streets.js';
 import { planDecks, planWaterfront } from './plan-waterfront.js';
 import { createTerrain } from './terrain.js';
+
+/**
+ * Raise when buildings, props or places of a seed change: the small activities depend on them. The streets have
+ * LAYOUT_VERSION in roads/road-network.js, and races depend on nothing else.
+ */
+export const CONTENT_VERSION = 1;
 
 export const chunkKey = (cx, cz) => `${cx},${cz}`;
 export const chunkOf = (value) => Math.floor(value / CHUNK_SIZE);
@@ -58,8 +65,8 @@ export function createCityPlan(seed) {
   // The tallest building stands on the block in the middle of downtown.
   const middle = network.blocks.filter((b) => b.kind === 'block').reduce((best, block) => {
     const { x, z } = centreOf(block.points);
-    const distance = Math.hypot(x - DOWNTOWN.x, z - DOWNTOWN.z);
-    return best && best.distance <= distance ? best : { block, distance };
+    const distance = exact.hypot(x - DOWNTOWN.x, z - DOWNTOWN.z);
+    return best && !exact.clearlyLess(distance, best.distance) ? best : { block, distance };
   }, null).block;
   choosePlaces(createRng(seed, 'places'), network.blocks, middle);
   for (const block of network.blocks) planBlock(createRng(seed, 'block', block.id), block, block === middle, add);

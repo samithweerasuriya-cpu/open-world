@@ -18,8 +18,10 @@ function withTouch(own, body) {
   input.enabled = true;
   const state = { vehicleId: null };
   const done = [];
+  const race = { phase: 'idle', atStart: false };
+  const runs = { active: false, atStart: null };
   const touch = createTouch({
-    input, settings: { values: { touch: readTouch(own) } }, events: createEventBus(), race: { phase: 'idle', atStart: false },
+    runs, input, settings: { values: { touch: readTouch(own) } }, events: createEventBus(), race,
     player: { state, transform: { current: { position: null } } }, vehicles: { nearest: () => null }, stopPlay: () => done.push('pause'),
   });
   const fire = (target, type, pointerId, clientX = 0, clientY = 0) => target.dispatchEvent(new PointerEvent(type, { pointerId, clientX, clientY, pointerType: 'touch', bubbles: true, cancelable: true }));
@@ -31,7 +33,7 @@ function withTouch(own, body) {
   try {
     input.use('touch');
     touch.update();
-    body({ input, state, touch, done, button, fire: (...args) => fire(root(), ...args), on: fire });
+    body({ race, runs, input, state, touch, done, button, fire: (...args) => fire(root(), ...args), on: fire });
   } finally {
     delete root().setPointerCapture;
     root().replaceChildren(...kept);
@@ -76,6 +78,29 @@ export default async function touchTests(test) {
       assert(!input.isHeld('jump') && input.axis('left', 'right') === 0, 'held while paused');
     });
   });
+  await test('steering, in any order of fingers, never lets go of gas or brake, and lifting it does not either', () => {
+    withTouch({}, ({ input, state, touch, fire, on, button }) => {
+      state.vehicleId = 4;
+      touch.update();
+      const now = () => `${input.axis('back', 'forward')} ${input.axis('left', 'right')}`;
+      on(button('gas'), 'pointerdown', 1); // gas first, then the thumb
+      fire('pointerdown', 2, 100, 200);
+      fire('pointermove', 2, 160, 190);
+      assert(now() === '1 1', `gas, then steering: ${now()}`);
+      fire('pointermove', 2, 40, 190);
+      assert(now() === '1 -1', `the other way: ${now()}`);
+      fire('pointerup', 2);
+      assert(now() === '1 0', `thumb lifted: ${now()}`);
+      on(button('gas'), 'pointerup', 1);
+      fire('pointerdown', 2, 100, 200); // the thumb first, then the brake
+      on(button('brake'), 'pointerdown', 3);
+      fire('pointermove', 2, 160, 220);
+      assert(now() === '-1 1', `braking and steering: ${now()}`);
+      state.vehicleId = null; // out of the car: nothing stays held
+      touch.update();
+      assert(now() === '0 0', `on foot: ${now()}`);
+    });
+  });
   await test('accelerating by itself stops for the brake, and swapped sides swap the thumbs', () => {
     withTouch({ gas: true, left: true }, ({ input, state, touch, fire, on, button }) => {
       state.vehicleId = 4;
@@ -89,6 +114,29 @@ export default async function touchTests(test) {
       assert(input.axis('left', 'right') === 1, 'the right thumb does not steer');
     });
   });
+  await test('the flag button does what it says, in a car and on foot, with an activity under way', () => {
+    withTouch({}, ({ input, state, touch, race, runs, button, on }) => {
+      const tap = () => {
+        on(button('flag'), 'pointerdown', 3);
+        on(button('flag'), 'pointerup', 3);
+        const did = ['start_race', 'restart_race'].filter((action) => input.wasPressed(action)).join();
+        input.endFixedStep();
+        return `${button('flag').textContent}: ${did}`;
+      };
+      runs.active = true;
+      touch.update();
+      assert(!button('flag').hidden && tap() === 'Stop: restart_race', `on foot ${tap()}`);
+      Object.assign(state, { vehicleId: 3 });
+      race.atStart = true;
+      touch.update();
+      assert(tap() === 'Go: start_race', `at the race ${tap()}`);
+      Object.assign(race, { phase: 'finished' });
+      runs.active = false;
+      touch.update();
+      assert(tap() === 'Again: restart_race', `after the race ${tap()}`);
+    });
+  });
+
   await test('every button is at least 48 px and has a label', () => {
     withTouch({ size: 0.8 }, ({ state, touch }) => {
       for (const vehicleId of [null, 4]) {

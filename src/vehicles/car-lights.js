@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CITY_LIGHTS } from '../config.js';
 import { shared } from '../world/shader-kit.js';
+import { beamLeft } from './damage.js';
 
 const { car: SPEC, beam } = CITY_LIGHTS;
 
@@ -42,16 +43,20 @@ export function createCarLights(ctx) {
       const { front, back } = vehicles.visuals.lampsOf(car.id);
       const dark = Math.min(1, uNight.value * 2);
       ahead.set(0, 0, -1).applyQuaternion(render.rotation);
-      lampsOn(on, car, entities.get(vehicleId, 'vehicle').speed);
+      const { speed, damage } = entities.get(vehicleId, 'vehicle');
+      lampsOn(on, car, speed);
       for (const side of [-1, 1]) {
-        if (dark) glow(render, front, side, SPEC.head, dark);
+        const lamp = side < 0 ? 0 : 1;
+        if (dark && (damage?.lamps.front[lamp] ?? true)) glow(render, front, side, SPEC.head, dark);
+        if (!(damage?.lamps.back[lamp] ?? true)) continue;
         if (on.brake) glow(render, back, side, SPEC.brake, 1);
         else if (dark) glow(render, back, side, SPEC.tail, dark);
       }
       if (on.reverse) glow(render, back, 1, SPEC.reverse, 1);
-      if (!dark) return;
+      const beams = dark * beamLeft(damage);
+      if (!beams) return;
       at.set(0, front[1], front[2]).applyQuaternion(render.rotation).add(render.position);
-      uBeam.value.set(at.x, at.y, at.z, dark);
+      uBeam.value.set(at.x, at.y, at.z, beams);
       uBeamDir.value.copy(ahead);
       uBeamDir.value.y -= beam.down;
       uBeamDir.value.normalize();

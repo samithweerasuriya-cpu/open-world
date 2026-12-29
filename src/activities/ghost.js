@@ -45,14 +45,14 @@ export function createGhostSystem(ctx) {
     recording = true;
     record();
   });
-  events.on('race_finished', ({ car, time: exact, record: isBest }) => {
+  events.on('race_finished', ({ car, time, record: isBest }) => {
     if (!recording) return;
     recording = false;
     if (!isBest) return;
-    const time = +exact.toFixed(3); // as the best times are kept
     while (path.count < Math.floor(time * GHOST_RATE + 1e-6) + 1) record();
     record();
-    store.put({ rules: RACE_RULES, seed: plan.seed, car, time, path: path.toText() });
+    const stored = store.put({ rules: RACE_RULES, seed: plan.seed, car, time, path: path.toText() });
+    if (!stored && race.records.stored) ctx.hud.toast('Your best time is saved, but this browser had no room for its ghost', 6);
   });
 
   return {

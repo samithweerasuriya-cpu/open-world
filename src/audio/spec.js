@@ -97,6 +97,12 @@ export const GEARBOX = {
   launch: 0.42, launchUntil: 22, flare: 1.9, settle: 0.5, hush: { pull: 0.12, coast: 0.4 }, crank: 0.42, off: 0.4,
 };
 
+/** The horn of each car: pitch against the recording, level, and Hz of the low-pass. on, off: seconds. */
+export const HORN = {
+  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 },
+  on: 0.015, off: 0.06,
+};
+
 /** The whine of the reverse gear, made as it sounds at `speed` km/h. */
 export const REVERSE = { speed: 25, level: 0.02 };
 

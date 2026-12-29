@@ -113,7 +113,8 @@ export function synthesiseEngine({ fires, pipe, burst, rough, drive, hiss, dull 
  * Hiss, rumble and squeal, from noise.
  * noise: [low, high] Hz. tones: [hz, q, level] picked out of it. knocks: [per loop, hz, seconds, level], evenly
  * spaced. grains: [per second, seconds, level], uneven little clicks. waver: how much it swells and sinks.
- * steady: [[hz, level], ...], pure tones on top, moved to the nearest pitch that fits the loop.
+ * steady: [[hz, level, turn], ...], pure tones on top, moved to the nearest pitch that fits the loop; turn: radians by which
+ * one starts later, so that many do not all rise at once.
  * drive: rounds off peaks. coarse: keeps only every so many samples, for a loop without highs.
  * @returns {Float32Array}
  */
@@ -157,9 +158,9 @@ export function synthesiseHum({ seconds, noise: [low, high], tones, knocks, grai
     }
   }
   if (steady) {
-    for (const [hz, level] of steady) {
+    for (const [hz, level, turn = 0] of steady) {
       const step = (2 * Math.PI * Math.round(hz * seconds)) / length;
-      for (let i = 0; i < data.length; i++) data[i] += level * Math.sin((i - front) * step);
+      for (let i = 0; i < data.length; i++) data[i] += level * Math.sin((i - front) * step + turn);
     }
   }
   if (drive) {

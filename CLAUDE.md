@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.1.5 is released. Build only what the current round lists.
+v0.1.6 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -21,7 +21,8 @@ v0.1.5 is released. Build only what the current round lists.
   characters or UI.
 - Display names live only in `src/names.js`. Code uses neutral ids (`saloon`, `coupe`,
   `offroader`).
-- No external assets: geometry, textures and sounds are generated in code. The one exception is the lettering in `fonts/` (OFL).
+- Geometry, textures and sounds are generated in code. Exceptions: the lettering in `fonts/` (OFL) and the free files in `assets/`, made by the scripts in
+  `tools/`. Each is listed in `assets/CREDITS.md` and on the credits page. The game must stay playable with `assets/` blocked: load them after the start, swap them in.
 - No build step, no npm, no CDN at runtime. Plain ES modules plus an import map.
 - Relative paths only (`./src/main.js`, never `/src/main.js`). The site is hosted at
   `/open-world/` on GitHub Pages. File name case must match exactly.
@@ -46,7 +47,7 @@ machine only, under the same subpath as GitHub Pages and with caching off.
 Opening `index.html` from disk does not work: ES modules need a server.
 
 URL parameters: `?seed=<int>` picks the city, `?quality=low|medium|high|ultra|auto`,
-`?limit=screen|60|30` sets the frame limit, `?time=21.5` the hour, `?weather=clear|cloudy|rain|storm|fog` the weather it starts with, `?debug=1`
+`?limit=screen|60|30` sets the frame limit, `?edges=off` stops smoothing edges, on phones too, `?time=21.5` the hour, `?weather=clear|cloudy|rain|storm|fog` the weather it starts with, `?debug=1`
 exposes the game as `openWorld` in the console, `?test=1` runs the in-browser tests,
 `?bench=1` drives a fixed downtown route and
 reports frame times. F3 shows fps, draw calls and
@@ -109,10 +110,12 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `vehicle_entered` | `{ vehicleId, driverId, position }` | v0.1 |
 | `vehicle_exited` | `{ vehicleId, driverId, position }` | v0.1 |
 | `vehicle_stolen` | `{ vehicleId, driverId, position }` | v0.1, first entry to a car the player does not own |
-| `vehicle_collided` | `{ vehicleId, otherId, impulse, position }` | v0.1 |
+| `vehicle_collided` | `{ vehicleId, otherId, impulse, position, point }` | v0.1; `point`, where they touched, since v0.2 |
 | `prop_hit` | `{ type, vehicleId, strength, position }` | v0.1, a prop is knocked loose or broken off; strength is the speed in m/s, `vehicleId` is null for a person or another prop |
 | `prop_landed` | `{ type, strength, position }` | v0.1.3, a loose prop falls onto something or bounces; strength is the speed in m/s it lost, at most 5 a second for each prop |
+| `props_restored` | `{}` | v0.2, fallen props were put back in their places at once, as before a smash run |
 | `chunk_loaded`, `chunk_unloaded` | `{ cx, cz }` | v0.1 |
+| `run_started`, `run_step`, `run_finished` | state of a small activity | v0.2 |
 | `race_started`, `race_checkpoint_passed`, `race_finished` | race state | v0.1 |
 | `game_paused`, `game_resumed` | `{}` | v0.1 |
 | `player_damaged` | `{ playerId, amount, cause, health }` | v0.1, cause is `crash` or `fall` |
@@ -120,12 +123,14 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `pedestrian_hit` | `{ pedestrianId, vehicleId, impulse, position }` | reserved, v0.3 |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
-order. Never use `Math.random()` for world generation. A chunk builds its meshes and colliders
+order and the browser. Never use `Math.random()` for world generation, nor `Math.sin`, `hypot`, `**` and the like:
+use `core/exact-math.js`, the same to the last digit everywhere. A chunk builds its meshes and colliders
 from the plan and frees both on unload. Generators must yield between buildings. Prefer textures,
 shaders and instancing to geometry.
 
 **Streets.** They bend: never assume that a street runs north or east. Use `roads/polyline.js`, `nearestRoad` and `blockAt`.
-To change streets on purpose, raise `LAYOUT_VERSION`; a changed race course or handling raises `HANDLING_VERSION`.
+To change streets on purpose, raise `LAYOUT_VERSION`; a changed race course or handling raises `HANDLING_VERSION`,
+changed buildings, props or places raise `CONTENT_VERSION`.
 
 **Fingerprints.** `tests/world.test.js` and `tests/roads.test.js` hold fingerprints of the colliders and roads; they must
 not change by accident. Renew them only when `tests/layout.test.js` passes on its ten seeds. Street furniture has its own random streams and no colliders.
@@ -142,6 +147,8 @@ under them is solid.
 only it can spin on the handbrake.
 
 **Recovery.** Rules for falling, water, R and the map edge live in `player/safety.js`.
+
+**Damage.** Changes how a car looks, never how it drives.
 
 **Health.** Hurt anyone through `health.damage(amount, cause)`. Whatever moves the player or a car by
 hand must raise its `placements` (`teleport` and `placeCar` do), or it counts as a crash.
@@ -160,6 +167,9 @@ Traffic drives on the right.
 is never changed, and `auto` never picks ultra. `?quality=` and `?limit=` win for one visit and are not saved,
 until the player picks something else in the menu. Changing to or from ultra needs a reload.
 
+**Photographs.** `world/photo-surfaces.js` lays them over the surfaces made in code; `uPhotos` is 0 until they are there, and always with the textures setting off.
+A material that uses them passes `photos: true` to `extend()` and keeps a look of its own without them.
+
 **Light and weather.** It is day or night by `ctx.clock`: never assume daylight or dry roads. Take light from
 `world.atmosphere`, and keep markers unlit. No light sources for lamps: a world material made with `extend()` gets street
 lamps and headlamps by itself (`world/city-lights.js`). `uNight` is 0 by day, `uWet` is how wet the ground is. Races are driven with dry grip, so best times stay comparable. Anything drawn in a plain colour must darken with it.
@@ -173,7 +183,8 @@ must hold no swell, or it is recognised. Hear every sound at `tests/sounds/` on 
 
 **Save.** One localStorage key, `open-world:save`, holding `{ version, ... }`. Handle missing,
 corrupt and blocked storage without crashing. Anything new in the save must also be added to
-`readSaveFile` in `save/save-file.js`, or loading a save file drops it.
+`readSaveFile` in `save/save-file.js`, or loading a save file drops it. Tabs share the save: `save.set` stores only what changed here,
+the better result always wins, and a check that drives by itself calls `save.hold()` first.
 
 **Start.** `src/start.js` runs before the game and must stay a classic script in old syntax. Unsupported
 browsers must get their message before anything large is downloaded. It also decides whether this is a phone (`ctx.phone`): phones
@@ -242,7 +253,7 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.1.1, v0.1.2** light, reflections, the ultra level and a frame limit
 - **v0.1.3** first sounds
 - **v0.1.5** day, night and weather, menus and fonts, streets, challenge links, gamepad, phones and tablets
-- **Next updates** photographed surfaces, people and movement
+- **v0.1.6** photographed surfaces, people with recorded movement, damage, two small activities, the same city in every browser
 - **v0.2** driving, damage, full car sound and the first music
 - **v0.3** traffic and pedestrians that react and flee
 - **v0.4** a bigger map with more regions, and wildlife

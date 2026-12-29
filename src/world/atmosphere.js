@@ -66,6 +66,11 @@ export function createAtmosphere(scene, plan) {
     ambient.intensity = settings.ambientIntensity + flash * FLASH;
     light.color.set(settings.sunColor);
     light.intensity = settings.sunIntensity;
+    // Under thick clouds a shadow is fainter than the eye can tell: then it is not drawn at all.
+    const [none, full] = SHADOWS.faint;
+    const { shadow } = light;
+    shadow.intensity = Math.min(1, Math.max(0, (settings.sunIntensity / settings.ambientIntensity - none) / (full - none)));
+    shadow.autoUpdate = shadow.intensity > 0;
   };
 
   const api = {
