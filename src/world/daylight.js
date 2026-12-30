@@ -12,8 +12,8 @@ const NUMBERS = ['sunIntensity', 'cloudCover', 'ambientIntensity', 'daylight', '
 
 const DAYTIME = { ...ATMOSPHERE, night: 0, windows: 0.13 };
 const NIGHT = {
-  sunColor: 0x9fb4d6, sunIntensity: 0.34, cloudCover: 0.42, cloudLight: 0x2c3650, cloudDark: 0x182138,
-  zenith: 0x111d3a, horizon: 0x2b3650, ambientSky: 0x8a9cc4, ambientGround: 0x66636c, ambientIntensity: 1.15,
+  sunColor: 0x9fb4d6, sunIntensity: 0.34, cloudCover: 0.42, cloudLight: 0x1e2536, cloudDark: 0x111725,
+  zenith: 0x0d1527, horizon: 0x232b3d, ambientSky: 0x8a9cc4, ambientGround: 0x66636c, ambientIntensity: 1.15,
   daylight: 0.55, exposure: 0.8, saturation: 1.04, shadows: 0.15, night: 1, windows: 0.13,
 };
 const DUSK = {

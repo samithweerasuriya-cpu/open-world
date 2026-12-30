@@ -7,19 +7,23 @@
  */
 export const STYLES = {
   saloon: {
-    front: [0.62, 2.7], back: [0.5, 3], nose: 0.14, tail: 0.015, crown: 0.035, roof: 0.05, lamp: 0.13, flare: 0.012, pillar: [0.42, 0.2], posts: [0.53], doors: 2, sill: 0.015, fender: 0.045,
+    front: [0.62, 2.7], back: [0.5, 3], nose: 0.14, tail: 0.015, crown: 0.035, roof: 0.05, lamp: 0.135, flare: 0.016, pillar: [0.36, 0.24], posts: [0.49], doors: 2, sill: -0.045, fender: 0.075,
   },
   coupe: {
-    front: [0.72, 2.5], back: [0.55, 2.8], nose: 0.1, tail: -0.015, crown: 0.03, roof: 0.045, lamp: 0.11, flare: 0.022, pillar: [0.62, 0.16], posts: [], doors: 1, sill: 0.01, fender: 0.028, lift: 0.085,
+    front: [0.5, 3.1], back: [0.42, 3.4], nose: 0.115, tail: 0, crown: 0.03, roof: 0.04, lamp: 0.075, flare: 0.024, pillar: [0.5, 0.34], posts: [], doors: 1, sill: -0.03, fender: 0.045, lift: 0.075,
   },
   offroader: {
-    front: [0.3, 3.6], back: [0.24, 4], nose: 0.05, tail: 0.01, crown: 0.03, roof: 0.04, lamp: 0.19, flare: 0.035, pillar: [0.16, 0.13], posts: [0.4, 0.71], doors: 2, sill: 0.06, fender: 0.07,
+    front: [0.3, 3.6], back: [0.24, 4], nose: 0.05, tail: 0.01, crown: 0.03, roof: 0.04, lamp: 0.24, flare: 0.035, pillar: [0.5, 0.62], posts: [0.42], doors: 2, sill: 0.02, fender: 0.09,
   },
   towtruck: {
     front: [0.32, 3.6], back: [0.14, 6], nose: 0.07, tail: 0, crown: 0.035, roof: 0.035, lamp: 0.2, flare: 0.03, pillar: [0.2, 0.16], posts: [], doors: 1, sill: 0.06, fender: 0.07,
   },
 };
 
+/** Share of a wheel's size in the physics that is drawn. The drawn wheel stands lower by the rest, so it touches the road. */
+export const DRAWN_WHEEL = 0.93;
+
+const FOOT = 0.006; // metres: how wide the step is from the foot of an arch down to the sill
 const WHITE = 0xffffff;
 const LINING = 0x3a3630;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -52,8 +56,9 @@ export function createSkin(body, style, detail = 2) {
   const { width: W, length: L, hull: H, cabin: c, wheel, clearance } = body;
   const belt = H / 2;
   const sill = -belt + style.sill;
-  const hub = -belt - clearance + wheel.radius + 0.02;
-  const arch = wheel.radius + (style.flare > 0.025 ? 0.075 : 0.045);
+  const tyre = wheel.radius * DRAWN_WHEEL;
+  const hub = -belt - clearance + tyre + 0.02;
+  const arch = tyre + (style.flare > 0.025 ? 0.055 : 0.03);
   const middle = (z) => { // height of bonnet and boot in the middle of the car, without the bulge
     if (z < c.z0) return belt - style.nose * (1 - ease(-L / 2 - 0.25, c.z0 + 0.1, z)) + (style.lift ?? 0) * (1 - ease(0.05, Math.abs(c.z0 - wheel.front) + 0.02, Math.abs(z - wheel.front)));
     if (z > c.z1) return belt - style.tail * ease(c.z1, L / 2, z);
@@ -66,7 +71,7 @@ export function createSkin(body, style, detail = 2) {
   };
   const low = (z) => {
     const d = wheelAt(z);
-    return d < arch ? Math.max(sill, hub + Math.sqrt(arch * arch - d * d)) : sill;
+    return d < arch + FOOT / 2 ? Math.max(sill, hub + Math.sqrt(Math.max(0, arch * arch - d * d))) : sill; // below the hub an arch runs straight down
   };
 
   // Right half of the outline, from the middle of the nose to the middle of the tail.
@@ -83,6 +88,7 @@ export function createSkin(body, style, detail = 2) {
   const cuts = [c.z0, c.z1, sideFrom, sideTo];
   const fine = [2, 3, 7][detail];
   for (const at of [wheel.front, wheel.back]) for (let k = -fine; k <= fine; k++) cuts.push(at + Math.sin((k / fine) * (Math.PI / 2)) * arch);
+  if (detail === 2) for (const at of [wheel.front, wheel.back]) cuts.push(at - arch - FOOT, at + arch + FOOT);
   if (detail === 2) for (let z = c.z0; z < c.z1; z += 0.4) cuts.push(z);
   if (detail > 0) for (const at of [wheel.front, wheel.back]) cuts.push(at - arch * 1.45, at + arch * 1.45);
   const ends = { front: [], back: [] };
@@ -156,7 +162,7 @@ export function createSkin(body, style, detail = 2) {
   };
 
   const skin = {
-    body, style, detail, belt, sill, hub, arch, outline, middle, shoulder, low, spot, place, profile, W, L, H, c, wheel,
+    body, style, detail, belt, sill, hub, arch, tyre, outline, middle, shoulder, low, spot, place, profile, W, L, H, c, wheel,
     front: -L / 2, back: L / 2,
     /** How far bonnet and boot rise in the middle: flat at the windows and at the ends. */
     bulge: (z) => style.crown * Math.min(1, Math.min(Math.abs(z - c.z0), Math.abs(z - c.z1)) / 0.3) * ease(0.1, 0.75, L / 2 - Math.abs(z)),
@@ -321,9 +327,16 @@ export function lineArches(trim, skin) {
     const point = (k) => {
       const a = (k / STEPS) * Math.PI;
       const [z, y] = [at - Math.cos(a) * arch, Math.max(sill, hub + Math.sin(a) * arch)];
-      const edge = skin.side(z, y, -0.006);
+      const edge = skin.side(z, y, -0.014);
       return [edge, [inner, y, z]];
     };
+    for (const [end, sign] of [[0, 1], [STEPS, -1]]) { // from the hub straight down to the sill
+      const [a, b] = point(end);
+      if (a[1] < sill + 0.001) continue;
+      const [d, e] = [skin.side(a[2], sill, -0.014), [inner, sill, b[2]]];
+      if (sign > 0) both(trim, d, a, b, e, 0x0d0f10);
+      else both(trim, a, d, e, b, 0x0d0f10);
+    }
     for (let k = 0; k < STEPS; k++) {
       const [[a, b], [d, e]] = [point(k), point(k + 1)];
       both(trim, a, d, e, b, 0x0d0f10);

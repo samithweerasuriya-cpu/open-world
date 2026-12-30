@@ -220,7 +220,24 @@ function addMarking({ x, z, sx, sz, yaw, y, hex }, paint) {
   paint.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), hex);
 }
 
+/** A square bar from one point to another. */
+function addBeam({ x, y, z, to, sx: thick, hex }, details) {
+  const d = [to[0] - x, to[1] - y, to[2] - z];
+  const length = Math.hypot(...d);
+  for (let i = 0; i < 3; i++) d[i] /= length;
+  const flat = Math.hypot(d[0], d[2]);
+  const side = flat > 0.05 ? [d[2] / flat, 0, -d[0] / flat] : [1, 0, 0];
+  const up = [side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]];
+  const corner = (p, u, v) => p.map((c, i) => c + ((side[i] * u + up[i] * v) * thick) / 2);
+  const ring = (p) => [corner(p, -1, -1), corner(p, 1, -1), corner(p, 1, 1), corner(p, -1, 1)];
+  details.hexa([...ring([x, y, z]), ...ring(to)], hex, { bottom: thick > 0.1, top: thick > 0.1 ? hex : null });
+}
+
 function addStructure(s, walls, details) {
+  if (s.shape === 'beam') {
+    addBeam(s, details);
+    return;
+  }
   if (s.shape !== 'box') {
     details.prism(s.x, s.y, s.z, s.sx, s.sz, s.sy, s.sides, s.hex, { top: s.top, spin: s.spin });
     return;

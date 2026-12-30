@@ -1,12 +1,13 @@
 import { challengeLink, runLink } from '../activities/challenge.js';
-import { formatTime } from '../activities/race.js';
-import { challengeText } from '../activities/side-runs.js';
+import { formatTime, recordKey } from '../activities/race.js';
+import { challengeText, RUN_KINDS } from '../activities/side-runs.js';
 import { createButtonHints } from './button-hints.js';
-import { CAR_NAMES, PLACE_NAMES } from '../names.js';
+import { CAR_NAMES, COURSE_NAMES, PLACE_NAMES } from '../names.js';
+import { createResults } from './results.js';
 import { createSettingsMenu } from './settings-menu.js';
 
 const element = (id) => document.getElementById(id);
-const STOPS = 'button, input:not([type="file"]), a[href]';
+const STOPS = 'button, input:not([type="file"]), a[href], [data-stop]'; // data-stop: only to read, so that keys can scroll there
 
 /**
  * Moves the focus inside one page of the menu. Things in a `data-row` count as one step up or down,
@@ -40,6 +41,7 @@ export function createMenu(ctx) {
   const overlay = element('overlay');
   const pages = new Map([...element('menu').querySelectorAll('[data-page]')].map((page) => [page.dataset.page, page]));
   const settings = createSettingsMenu(ctx);
+  const results = createResults(ctx);
   const trail = []; // pages to go back through, each with what had the focus
   let page = 'root';
   let played = false;
@@ -87,8 +89,8 @@ export function createMenu(ctx) {
       const { kind, value } = ctx.runs.result;
       return runLink({ seed, kind, value: ctx.runs.records.best(kind) ?? value });
     }
-    const { car, time } = ctx.race.result;
-    return challengeLink({ seed, car, time: ctx.race.records.best(car) ?? time });
+    const { course, car, time } = ctx.race.result;
+    return challengeLink({ seed, course, car, time: ctx.race.records.best(recordKey(course, car)) ?? time });
   };
   element('challenge-copy').addEventListener('click', async () => {
     const link = linkOfLast();
@@ -118,6 +120,7 @@ export function createMenu(ctx) {
   for (const link of element('menu').querySelectorAll('[data-open]')) {
     link.addEventListener('click', () => {
       trail.push({ page, focus: link });
+      if (link.dataset.open === 'results') results.refresh();
       showPage(link.dataset.open);
     });
   }
@@ -163,8 +166,8 @@ export function createMenu(ctx) {
       element('challenge-start').hidden = !challenge || menu.screen !== 'main'; // never the first button in a paused race
       element('challenge-note').hidden = !challenge && !run && !ctx.oldChallenge;
       element('challenge-note').textContent = challenge
-        ? `Challenge: beat ${formatTime(challenge.time)} in the ${CAR_NAMES[challenge.car]}.`
-        : run ? `Challenge: ${challengeText(run)}. ${PLACE_NAMES[run.kind]} is on the map, and any car will do.`
+        ? `Challenge: beat ${formatTime(challenge.time)} on ${COURSE_NAMES[challenge.course]} in the ${CAR_NAMES[challenge.car]}.`
+        : run ? `Challenge: ${challengeText(run)}. ${PLACE_NAMES[run.kind]} is on the map${ctx.runs.plans[run.kind] ? RUN_KINDS[run.kind].car ? `, and it needs the ${CAR_NAMES[RUN_KINDS[run.kind].car]}` : '' : ', and any car will do'}.`
         : 'This challenge comes from another version of the city, so its time does not count here. The race works as usual.';
       element('challenge-copy').hidden = (!result && !ctx.runs.result) || menu.screen === 'main';
       element('challenge-copy').textContent = 'Copy challenge link';

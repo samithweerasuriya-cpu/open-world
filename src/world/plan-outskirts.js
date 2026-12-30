@@ -1,10 +1,18 @@
 import { PLAY_LIMIT } from '../config.js';
+import { planHarbourRoad, yardSpots } from './plan-harbour.js';
 import { CONTAINER_COLORS } from './plan-waterfront.js';
 
 const RUST = [0x7c5541, 0x6f6257, 0x84694f, 0x6a6d6b];
 
 /** Industrial wasteland east of the city, and scrub on the hills around it. */
-export function planOutskirts(rng, { cityRect, outerRects }, terrain, add) {
+export function planOutskirts(rng, seed, network, terrain, add) {
+  const { cityRect, outerRects } = network;
+  const yards = yardSpots(network);
+  const inYard = (x, z, margin) => yards.some((yard) => Math.abs(z - yard.z) < 19 + margin && x > yard.x - 56 - margin && x < yard.x + 24 + margin);
+  // Sink bases to the lowest corner so nothing floats on a slope.
+  const base = (cx, cz, reach) => Math.min(
+    ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => terrain.height(cx + i * reach, cz + j * reach)),
+  ) - 0.3;
   const limit = PLAY_LIMIT + 20;
   const spin = () => rng.range(0, 6.28);
   const clearOfRoads = (x, z, margin) => outerRects.every((r) =>
@@ -14,9 +22,13 @@ export function planOutskirts(rng, { cityRect, outerRects }, terrain, add) {
     const x = rng.range(cityRect.x0 + 30, limit);
     const z = rng.range(-limit, limit);
     const inCity = x < cityRect.x1 + 3 && z > cityRect.z0 - 3 && z < cityRect.z1 + 3;
-    if (inCity || !clearOfRoads(x, z, 4)) continue;
+    if (inCity || !clearOfRoads(x, z, 4) || inYard(x, z, 0)) continue;
     const y = terrain.height(x, z);
-    if (rng.chance(0.72)) add.prop('scrub', x, y - 0.05, z, spin(), rng.range(0.7, 1.9));
+    if (rng.chance(0.72)) {
+      const [turn, size] = [spin(), rng.range(0.7, 1.9)];
+      // Up on the ridge bushes would stand out against the haze.
+      if (Math.max(Math.abs(z), x) < 440) add.prop('scrub', x, y - 0.05, z, turn, size);
+    }
     else add.prop('rubble', x, y - 0.1, z, spin(), rng.range(0.6, 1.8));
   }
 
@@ -26,13 +38,11 @@ export function planOutskirts(rng, { cityRect, outerRects }, terrain, add) {
   let next = rng.int(0, kinds.length - 1);
   for (let z = cityRect.z0 + 42; z < cityRect.z1 - 36; z += rng.range(44, 60)) {
     const x = rng.range(x0, x1);
-    if (!clearOfRoads(x, z, 22)) continue;
-    // Sink bases to the lowest corner so nothing floats on a slope.
-    const base = (cx, cz, reach) => Math.min(
-      ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => terrain.height(cx + i * reach, cz + j * reach)),
-    ) - 0.3;
+    if (!clearOfRoads(x, z, 22) || inYard(x, z, 21)) continue;
     SITES[kinds[next++ % kinds.length]](rng, x, z, base, add);
   }
+
+  planHarbourRoad(seed, network, base, add);
 
   // Power line along the outer road.
   const poleX = outerRects[outerRects.length - 1].x1 + 16;

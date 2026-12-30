@@ -1,13 +1,16 @@
-import { readPath } from '../activities/ghost-path.js';
+import { MOST_PATH_TEXT, readPath } from '../activities/ghost-path.js';
+import { isRecordKey } from '../activities/race.js';
 
 const KEY = 'open-world:ghosts';
 const VERSION = 1;
-export const MOST_GHOSTS = 6;
+export const MOST_GHOSTS = 12;
+/** Bytes the ghosts can take in a file: the longest paths, and what stands around each. */
+export const MOST_GHOST_BYTES = MOST_GHOSTS * (MOST_PATH_TEXT + 400);
 
 /** Is this a ghost the game could have written? */
 export function isGhost(g) {
   return g !== null && typeof g === 'object' && /^\d{1,4}\.\d{1,4}$/.test(g.rules) && Number.isSafeInteger(g.seed)
-    && /^[a-z]{1,30}$/.test(g.car) && readPath(g.path, g.time) !== null;
+    && isRecordKey(g.car) && readPath(g.path, g.time) !== null;
 }
 const clean = ({ rules, seed, car, time, path }) => ({ rules, seed, car, time, path });
 
@@ -66,6 +69,7 @@ export function createGhostStore(storage, mayWrite = () => true) {
     },
     /** @returns {boolean} whether the browser stored it, or already holds a faster one */
     put(ghost) {
+      if (!isGhost(ghost)) return false; // it could not be read back
       const stored = held ? null : read();
       const writes = stored && !stored.newer && mayWrite();
       if (writes) list = merge(stored.list);

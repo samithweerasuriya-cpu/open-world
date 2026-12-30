@@ -3,9 +3,10 @@ import { createAudioSystem, prepareSounds } from './audio/audio.js';
 import { createCameraRig } from './camera/camera-rig.js';
 import { createMarkers } from './activities/markers.js';
 import { readChallenge, readRunChallenge } from './activities/challenge.js';
+import { createLeftCar } from './activities/left-car.js';
 import { createGhostSystem } from './activities/ghost.js';
 import { createRace } from './activities/race.js';
-import { planCourse } from './activities/race-course.js';
+import { planCourse, planCourses } from './activities/race-course.js';
 import { AUTO_QUALITY, CAMERA, QUALITY } from './config.js';
 import { createAutoQuality, createCrowdGuard, createSlowNotice } from './core/auto-quality.js';
 import { createClock } from './core/clock.js';
@@ -35,10 +36,12 @@ import { createSave } from './save/save.js';
 import { createSettings, FRAME_LIMITS, QUALITY_CHOICES } from './save/settings.js';
 import { createBuildProgress } from './core/build-progress.js';
 import { createCityMap } from './ui/city-map.js';
+import { createFirstGoal } from './ui/first-goal.js';
 import { createHud } from './ui/hud.js';
 import { drawCity } from './ui/map-art.js';
 import { pressEscape } from './ui/escape.js';
 import { createMenu } from './ui/menu.js';
+import { createComfort } from './ui/comfort.js';
 import { createMenuCamera } from './ui/menu-camera.js';
 import { createClockFace } from './ui/clock-face.js';
 import { createMinimap } from './ui/minimap.js';
@@ -63,11 +66,16 @@ import { shared } from './world/shader-kit.js';
 import { createWipers } from './vehicles/wipers.js';
 import { createVehicleSystem } from './vehicles/vehicles.js';
 import { createCityPlan } from './world/city-plan.js';
+import { createShoreGulls } from './world/shore-gulls.js';
 import { createWaterJets } from './world/water-jets.js';
 import { createDamage } from './vehicles/damage.js';
 import { BODIES } from './vehicles/car-models.js';
-import { createSideRuns, planRuns, RUN_KINDS } from './activities/side-runs.js';
-import { planLocations } from './world/locations.js';
+import { createSideRuns, planRuns } from './activities/side-runs.js';
+import { moreLocations, planMoreRuns, planTraps } from './activities/more-runs.js';
+import { createPassengers } from './activities/passenger.js';
+import { createSpeedTraps } from './activities/speed-traps.js';
+import { createFinds, planFinds } from './activities/finds.js';
+import { courseStarts, placesForRuns, planLocations, runStarts } from './world/locations.js';
 import { installSoftShadows } from './world/soft-shadows.js';
 import { installToneCurve } from './world/tone-curve.js';
 import { createGroundMarks } from './world/ground-marks.js';
@@ -93,7 +101,7 @@ function showPanel(title, text) {
 async function boot() {
   if (params.has('test')) {
     const { runTests } = await import('../tests/run.js');
-    const results = await runTests();
+    const results = await runTests(params.get('only'));
     window.testResults = results;
     const failed = results.filter((r) => !r.ok);
     showPanel(failed.length ? `${failed.length} failed` : `All ${results.length} tests passed`,
@@ -212,6 +220,17 @@ async function createGame(physics, progress, sounds) {
   ctx.renderer = renderer;
   ctx.profiler = createProfiler(renderer);
 
+  let whenLost = () => {};
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    ctx.graphicsLost = true;
+    whenLost();
+    const lost = document.getElementById('lost');
+    lost.hidden = false;
+    document.getElementById('lost-reload').focus();
+  });
+  document.getElementById('lost-reload').addEventListener('click', () => location.reload());
+
   const visit = createVisit({ params, settings, save, bench: params.has('bench') });
   ctx.clock = createClock({
     start: visit.time,
@@ -249,22 +268,39 @@ async function createGame(physics, progress, sounds) {
   const tyreEffects = createTyreEffects(ctx);
   ctx.damage = createDamage(ctx);
   ctx.waterJets = createWaterJets(ctx);
+  ctx.shoreGulls = createShoreGulls(ctx);
+  ctx.comfort = createComfort(ctx);
+  ctx.applyBindings = () => {
+    ctx.input.bind(settings.values);
+    ctx.input.sprintToggles = settings.values.sprint === 'toggle';
+  };
+  ctx.applyBindings();
   ctx.cameraRig = createCameraRig(ctx);
   ctx.photo = createPhotoMode(ctx);
   ctx.hud = createHud(ctx);
   ctx.locations = planLocations(ctx.plan, ctx.course);
+  const courses = planCourses(ctx.plan, ctx.course, runStarts(ctx.locations));
+  ctx.locations.push(...courseStarts(courses));
+  const moreRuns = planMoreRuns(ctx.plan, ctx.locations);
+  const trapSpots = planTraps(ctx.plan);
   ctx.navigation = createNavigation(ctx);
-  ctx.race = createRace(ctx, ctx.course);
+  ctx.race = createRace(ctx, courses);
   const challenge = params.has('bench') ? null : readChallenge(location.search);
   if (challenge?.current) ctx.race.challenge = challenge;
   ctx.oldChallenge = Boolean(challenge) && !challenge.current;
-  ctx.runs = createSideRuns(ctx, planRuns(ctx.plan, ctx.locations.filter((l) => !(l.type in RUN_KINDS))));
+  ctx.runs = createSideRuns(ctx, { ...planRuns(ctx.plan, placesForRuns(ctx.locations)), ...moreRuns });
+  ctx.locations.push(...moreLocations(moreRuns, trapSpots));
+  ctx.traps = createSpeedTraps(ctx, trapSpots);
+  ctx.finds = createFinds(ctx, planFinds(ctx.plan));
+  const passengers = createPassengers(ctx);
   const runChallenge = params.has('bench') ? null : readRunChallenge(location.search);
   if (runChallenge?.current) {
     ctx.runs.challenge = runChallenge;
-    ctx.navigation.set(ctx.runs.plans[runChallenge.kind].start.x, ctx.runs.plans[runChallenge.kind].start.z);
+    const { x, z } = ctx.runs.plans[runChallenge.kind]?.start ?? trapSpots[runChallenge.kind];
+    ctx.navigation.set(x, z);
   }
   ctx.oldChallenge ||= Boolean(runChallenge) && !runChallenge.current;
+  ctx.leftCar = createLeftCar(ctx);
   ctx.ghosts = createGhostSystem(ctx);
   const markers = createMarkers(ctx);
   await progress.reach(0.25);
@@ -279,7 +315,9 @@ async function createGame(physics, progress, sounds) {
   window.addEventListener('storage', () => save.sync()); // sent only by other tabs
   ctx.vitals = createVitalsSystem(ctx);
   if (params.has('bench')) ctx.vitals.health.least = 1;
-  const panels = [createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx)];
+  const firstGoal = params.has('goal') || (save.fresh && !challenge && !runChallenge && !params.has('bench') && !params.has('debug'));
+  ctx.firstGoal = createFirstGoal(ctx, firstGoal);
+  const panels = [ctx.firstGoal, createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx)];
   ctx.safety = createSafetySystem(ctx);
   ctx.audio = createAudioSystem(ctx, undefined, sounds?.buffers);
   ctx.weather.onFlash = (near) => ctx.audio.lightning(near);
@@ -293,6 +331,7 @@ async function createGame(physics, progress, sounds) {
   ctx.benchmark = benchmark;
 
   ctx.toStart = () => {
+    ctx.audio.toStart();
     menuCamera.place();
     ctx.vehicles.setInteriorView(false);
     ctx.cameraRig.hidesPlayer = false;
@@ -378,6 +417,7 @@ async function createGame(physics, progress, sounds) {
   };
   // The benchmark drives through empty streets, or with everybody out: never by the hour.
   const withoutCrowd = params.get('crowd') === 'off' || (params.has('bench') && !params.has('load'));
+  ctx.applyBlur = () => ctx.lastPass?.setBlur(ctx.comfort.calm ? 'off' : ctx.singles.blur ?? 'off');
   ctx.setQuality = (name) => {
     ctx.qualityName = name;
     const quality = withSingles(QUALITY, name, ctx.crowdSent ? { ...ctx.singles, crowd: 'off' } : ctx.singles, phone);
@@ -385,7 +425,7 @@ async function createGame(physics, progress, sounds) {
     if (quality.lastPass) {
       ctx.lastPass ??= createLastPass(renderer, ctx.scene, ctx.camera);
       ctx.lastPass.effects.shade = ctx.lastPass.effects.mirror = ctx.lastPass.effects.shafts = ctx.singles.effects !== 'off';
-      ctx.lastPass.setBlur(ctx.singles.blur ?? 'off');
+      ctx.applyBlur();
     }
     else {
       ctx.lastPass?.dispose();
@@ -516,6 +556,9 @@ async function createGame(physics, progress, sounds) {
     updateFocus();
     ctx.race.fixedUpdate(dt);
     ctx.runs.fixedUpdate(dt);
+    ctx.leftCar.fixedUpdate(dt);
+    ctx.traps.fixedUpdate(dt);
+    ctx.finds.fixedUpdate();
     ctx.ghosts.fixedUpdate();
     ctx.navigation.fixedUpdate(dt);
     ctx.world.fixedUpdate();
@@ -539,6 +582,7 @@ async function createGame(physics, progress, sounds) {
     ctx.input.endFixedStep();
   };
   ctx.renderFrame = (dt, alpha, rawDt) => {
+    if (ctx.graphicsLost) return; // nothing can be drawn until the page is loaded again
     clockFace.update();
     if (ctx.cityMap.open) return; // it covers the whole window
     const atStart = ctx.menu.screen === 'main' && !overlay.hidden;
@@ -550,8 +594,12 @@ async function createGame(physics, progress, sounds) {
     ctx.player.update(dt, alpha);
     ctx.vehicles.update(dt, atStart ? 1 : alpha);
     ctx.towing.update(dt);
+    ctx.shoreGulls.update(dt);
+    ctx.traps.update();
+    ctx.finds.update(dt);
+    passengers.update(dt);
     ctx.ghosts.update(alpha);
-    if (atStart) menuCamera.update(dt, ctx.quality.shadow === null);
+    if (atStart) menuCamera.update(dt, ctx.quality.shadow === null || ctx.comfort.calm);
     else if (ctx.photo.open) ctx.photo.update(dt);
     else ctx.cameraRig.update(dt);
     if (!ctx.loop.paused) {
@@ -614,6 +662,8 @@ async function createGame(physics, progress, sounds) {
     ctx.input.clear();
     ctx.events.emit('game_paused');
   };
+  whenLost = stop;
+  if (ctx.graphicsLost) stop();
   ctx.pause = () => {
     stop();
     ctx.photo.hide();

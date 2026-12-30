@@ -299,7 +299,7 @@ export function createShopAtlas() {
       front('#3f5566');
       window(44, 126, 300, 306, '#22282c', 3);
       door(378, 122, 96, 390, '#22282c');
-      for (const [x, y] of [[62, 330], [164, 330], [262, 330]]) glow(rng.pick(['#86aebf', '#9fb7c0', '#7f98a8']))(x, y, 64, 44);
+      for (const [x, y] of [[62, 330], [164, 330], [262, 330]]) glow(rng.pick(['#5b7e90', '#6d7f78', '#4f6b80']))(x + 8, y + 10, 48, 32);
       for (let i = 0; i < 10; i++) solid('#8c9092')(48 + i * 30, 126, 3, 306);
     },
     bakery() {
@@ -712,18 +712,18 @@ export function createDecalAtlas() {
 export function createFoliageTexture(alphaTest = LEAF_EDGE) {
   const [canvas, g] = canvasOf(512, 256);
   const rng = createRng('texture', 'foliage');
-  for (let i = 0; i < 95; i++) {
+  for (let i = 0; i < 230; i++) {
     const a = rng.range(0, 6.28);
-    const r = Math.sqrt(rng.next()) * 104;
+    const r = Math.sqrt(rng.next()) * 108;
     g.save();
     g.translate(132 + Math.cos(a) * r, 124 + Math.sin(a) * r);
     g.rotate(rng.range(0, 6.28));
     const v = rng.int(140, 250) - r * 0.2;
     g.fillStyle = `rgb(${v},${v},${v * 0.88})`;
     g.beginPath();
-    g.moveTo(-15, 0);
-    g.quadraticCurveTo(-2, -10, 15, 0);
-    g.quadraticCurveTo(-2, 10, -15, 0);
+    g.moveTo(-10, 0);
+    g.quadraticCurveTo(-1, -8, 10, 0);
+    g.quadraticCurveTo(-1, 8, -10, 0);
     g.fill();
     g.restore();
   }

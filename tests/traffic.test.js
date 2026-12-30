@@ -6,6 +6,7 @@ import { createTransform, shiftTransform } from '../src/core/transform.js';
 import { createJunctionRules, createSignalClock } from '../src/roads/junction-rules.js';
 import { DRIVERS, follow, pickDriver, speedBefore } from '../src/traffic/driver.js';
 import { busyAt, createTraffic } from '../src/traffic/traffic.js';
+import { pointAlong } from '../src/roads/polyline.js';
 import { createWay } from '../src/traffic/way.js';
 import { BODIES } from '../src/vehicles/car-models.js';
 import { createCityPlan } from '../src/world/city-plan.js';
@@ -77,6 +78,31 @@ export const overlap = (a, b) => [[a.fx, a.fz], [-a.fz, a.fx], [b.fx, b.fz], [-b
   return Math.abs((a.x - b.x) * ax + (a.z - b.z) * az) <= reach(a) + reach(b);
 });
 
+/** Two ways straight across a junction that meet at nearly a right angle, and where on each of them. */
+function crossing(rules, skip) {
+  const found = [];
+  for (const a of rules.turns.values()) {
+    if (a.edge.turn !== 'straight') continue;
+    for (const { turn: b } of rules.meets(a)) {
+      if (b.edge.turn !== 'straight' || b.edge.id < a.edge.id) continue;
+      const [p, q] = [pointAlong(a.edge, a.edge.length / 2), pointAlong(b.edge, b.edge.length / 2)];
+      const turned = p.dirX * q.dirZ - p.dirZ * q.dirX;
+      if (Math.abs(turned) < 0.97) continue;
+      const s = a.edge.length / 2 + ((q.x - p.x) * q.dirZ - (q.z - p.z) * q.dirX) / turned;
+      const t = b.edge.length / 2 + ((q.x - p.x) * p.dirZ - (q.z - p.z) * p.dirX) / turned;
+      if (s > 7 && t > 7 && s < a.edge.length && t < b.edge.length) found.push({ a, b, s, t });
+    }
+  }
+  return found[(skip * 7) % found.length];
+}
+/** Put a car of the traffic on a way across a junction, standing. */
+function put(car, turn, s, routes) {
+  car.way.begin(turn.from, turn.from.length - 0.01);
+  car.way.pieces.push(turn.edge, routes.laneAfter(turn.edge));
+  car.way.advance(s + 0.01);
+  Object.assign(car, { v: 0, route: [], goal: null, reverse: 0, stuck: 0, waited: 0, turn: null, committed: false });
+}
+
 export default async function trafficTests(test) {
   await test('however impatient, nobody drives into the car ahead in the same lane', () => {
     let tries = 0;
@@ -110,6 +136,50 @@ export default async function trafficTests(test) {
     run(4);
     assert(moving.length > 10 && moving.every((car) => car.reverse >= 0), `left over: ${moving.map((car) => car.reverse).filter((left) => left < 0)}`);
     assert(moving.some((car) => car.reverse === 0));
+  });
+
+  await test('two cars nose to side in a junction get free of each other, also with a third close behind', () => {
+    let knots = 0;
+    for (const seed of [3, 7, 42]) {
+      for (const crowded of [false, true]) {
+        for (const first of [0, 1]) {
+          const { ctx, traffic, run } = createTown(seed);
+          const { rules, routes } = traffic;
+          const pair = crossing(rules, knots);
+          traffic.clear();
+          const middle = pointAlong(pair.a.edge, pair.s);
+          ctx.focus.position.set(middle.x, 0, middle.z);
+          ctx.camera.position.set(middle.x, 9, middle.z + 12); // in sight, so nobody is taken away
+          ctx.camera.lookAt(middle.x, 0, middle.z);
+          ctx.camera.updateMatrixWorld();
+          traffic.setAmount(3);
+          for (let i = 0; i < 20 && traffic.active.length < 3; i++) traffic.fill();
+          const [low, third, high] = [...traffic.active].sort((a, b) => a.id - b.id);
+          const turns = first ? [pair.b, pair.a] : [pair.a, pair.b];
+          if (!crowded) Object.assign(third, { state: 'parked', wait: 1e6, v: 0 });
+          // As near to each other as they can stand without touching.
+          for (let back = 0; back < 2; back += 0.05) {
+            put(low, turns[0], (first ? pair.t : pair.s) - high.width / 2 - low.length / 2 - back, routes);
+            put(high, turns[1], (first ? pair.s : pair.t) - low.width / 2 - high.length / 2 - back, routes);
+            if (crowded) put(third, turns[1], high.way.s - high.length / 2 - third.length / 2 - 0.3, routes);
+            else third.transform.current.position.x = 1e4;
+            run(1 / 60);
+            if (!overlap(boxOf(low), boxOf(high))) break;
+          }
+          assert(!overlap(boxOf(low), boxOf(high)), 'they start apart');
+          const goals = [low, high].map((car) => car.way.pieces[2]);
+          let [free, now] = [null, 0];
+          for (; now < 60 && free === null; now += 0.25) {
+            run(0.25);
+            assert(!overlap(boxOf(low), boxOf(high)), `seed ${seed}: one in the other after ${now} s`);
+            if ([low, high].every((car, i) => car.state === 'drive' && (car.way.piece === goals[i] || car.way.pieces.indexOf(goals[i]) < 0))) free = now;
+          }
+          assert(free !== null, `seed ${seed}, ${crowded ? 'with' : 'without'} a third, ${first ? 'swapped' : 'plain'}: still there after a minute: ${[low, high].map((c) => `${c.id} v ${c.v.toFixed(1)} gap ${c.gap.toFixed(1)} ${c.why} reverse ${c.reverse.toFixed(1)}`)}`);
+          knots += 1;
+        }
+      }
+    }
+    assert(knots === 12);
   });
 
   await test('a car on the hook of the tow truck is never taken back, one that was let go is', () => {

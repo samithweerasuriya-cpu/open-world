@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PHOTO_SURFACES, SEA_LEVEL } from '../config.js';
-import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas, LEAF_EDGE } from './atlases.js';
+import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas, LEAF_EDGE, SHOP_UNITS } from './atlases.js';
 import { PHOTO_LAYER, photoUniforms } from './photo-surfaces.js';
+import { OPEN_SHOPS } from './shop-fronts.js';
 import { createGrainTexture, createNoiseTexture, extend, shared } from './shader-kit.js';
 
 /** `surface` attribute on ground geometry. */
@@ -45,6 +46,7 @@ export function createMaterials(plan, smoothed = false, physical = false) {
     markings: extend(lambert({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MARKINGS),
     poles: extend(lambert(), POLES),
     decals: extend(lambert({ map: decalMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), SIGNS),
+    wire: extend(lambert({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), WIRE),
     foliage: extend(lambert({ map: foliageMap, alphaTest: LEAF_EDGE, side: THREE.DoubleSide, ...KEEP_ALPHA }), { ...FOLIAGE, uniforms: photoUniforms }),
     signals: extend(lambert(), SIGNALS),
   };
@@ -116,6 +118,9 @@ const PHOTO_NUMBERS = `
   #define WALL_CONTRAST ${PHOTO_SURFACES.strength.brick.toFixed(2)}
   #define BRICK_SIZE vec2(${PHOTO_SURFACES.bricks.map((v) => (1 / v).toFixed(4)).join(', ')})
 `;
+
+/** Homes, stores and offices on the ground floor have rooms without shelves. */
+const UNITS_THAT_SELL = [...OPEN_SHOPS].map((name) => `unit == ${SHOP_UNITS[name].toFixed(1)}`).join(' || ');
 
 const WALLS = {
   key: 'walls',
@@ -196,8 +201,19 @@ const WALLS = {
         float item = hash1(vec2(id, 9.0));
         if (shelves < 0.5) c = mix(c, vec3(0.13, 0.11, 0.1), step(0.45, item) * band(along / size.x, 0.2 + 0.4 * fract(item * 9.0), 0.5 + 0.4 * fract(item * 9.0), max(0.004, pixel.x / size.x)) * below(1.1 + item, hit.y, pixel.y));
       }
+      if (shelves > 0.5) {
+        // A counter behind the glass, with things on it.
+        float near = 0.75 / ray.z;
+        vec2 on = at + ray.xy * near;
+        float item = hash1(vec2(floor(on.x * 3.2), id));
+        float height = 0.92 + (item > 0.3 ? 0.1 + 0.22 * fract(item * 9.0) : 0.0) * below(0.4, abs(fract(on.x * 3.2) - 0.5), 3.2 * pixel.x);
+        float counter = step(near, t) * below(height, on.y, pixel.y);
+        vec3 wares = 0.1 + 0.34 * vec3(item, fract(item * 7.0), fract(item * 13.0) * 0.8);
+        c = mix(c, on.y > 0.92 ? wares : on.y > 0.86 ? vec3(0.3, 0.27, 0.22) : vec3(0.13, 0.115, 0.1), counter);
+        hit.z = mix(hit.z, 0.75, counter);
+      }
       float glow = mix(0.17 * uDaylight * (1.0 - 0.65 * hit.z / depth) * (1.0 - 0.8 * uNight), 0.85, lit);
-      return c * glow * mix(vec3(1.0), mix(vec3(1.15, 0.98, 0.74), vec3(1.12, 0.84, 0.48), uNight), lit);
+      return c * glow * mix(vec3(1.0), mix(vec3(1.0, 0.88, 0.7), vec3(0.95, 0.66, 0.35), uNight), lit);
     }
   `,
   color: `
@@ -246,16 +262,17 @@ const WALLS = {
         // The bricks around doors and windows get the photo of the storeys above.
         if (mask.b > 0.02) base = mix(base, vec3(0.6, 0.57, 0.545) * bricks(vec2(f.x * vFacade.z, f.y * 3.5), tint, dist, mask.b), uPhotos * mask.b);
       #endif
-      base *= mix(vec3(0.9 + 0.2 * seed), tint * 1.25, mask.b);
+      base *= mix(vec3(0.9 + 0.2 * seed), mix(tint, vec3(dot(tint, vec3(0.333))) * vec3(1.06, 1.0, 0.95), 0.32) * 1.2, mask.b); // as calm as the brick above
       wall = base * (0.78 + 0.35 * soot.r) * (1.0 - mask.r);
+      bool sells = ${UNITS_THAT_SELL};
       float open = step(0.22, fract(seed * 7.3));
       #if DETAIL > 0
         vec2 size = vec2(vFacade.z, 3.5);
         vec3 inside = vec3(0.05) * (1.0 - 0.8 * uNight);
-        if (mask.r > 0.02 && dist < 80.0) inside = room(f * size, size, 5.5, ray, seed * 91.0, open, step(0.3, seed), pixel, dist);
-        inside = mix(inside, vec3(0.16, 0.15, 0.13) * (0.5 * (1.0 - uNight) + open), smoothstep(50.0, 80.0, dist));
+        if (mask.r > 0.02 && dist < 80.0) inside = room(f * size, size, 5.5, ray, seed * 91.0, open, step(0.2, seed) * float(sells), pixel, dist);
+        inside = mix(inside, mix(vec3(0.16, 0.15, 0.13), vec3(0.24, 0.14, 0.055), uNight) * (0.5 * (1.0 - uNight) + open), smoothstep(50.0, 80.0, dist));
       #else
-        vec3 inside = vec3(0.09, 0.085, 0.075) * (0.6 * (1.0 - uNight) + open * (1.0 + uNight));
+        vec3 inside = mix(vec3(0.09, 0.085, 0.075), vec3(0.15, 0.085, 0.03), uNight) * (0.6 * (1.0 - uNight) + open * (1.0 + uNight));
       #endif
       float gloss = clamp(fresnel * 0.9 + 0.05, 0.0, 1.0);
       glow = mix(inside, envColor(reflect(view, n)) * uDaylight, gloss) * mask.r;
@@ -269,9 +286,10 @@ const WALLS = {
       vec2 w = max(fwidth(vWall) * (0.7 + 0.35 * soft), vec2(0.0008));
       float far = smoothstep(0.16, 0.45, max(w.x, w.y));
       float id = hash1(cell + vFacade.y * 97.0);
-      vec2 lo = style < 0.5 ? vec2(0.27, 0.22) : style < 1.5 ? vec2(0.08, 0.3) : vec2(0.025, 0.03);
-      vec2 hi = style < 0.5 ? vec2(0.73, 0.82) : style < 1.5 ? vec2(0.92, 0.86) : vec2(0.975, 0.97);
-      float inset = style < 0.5 ? 0.17 : style < 1.5 ? 0.22 : 0.05;
+      // The same openings as WINDOWS in building-mesh.js, which puts real sills under them.
+      vec2 lo = style < 0.5 ? vec2(0.27, 0.22) : style < 1.5 ? vec2(0.12, 0.29) : vec2(0.09, 0.25);
+      vec2 hi = style < 0.5 ? vec2(0.73, 0.82) : style < 1.5 ? vec2(0.88, 0.84) : vec2(0.91, 0.86);
+      float inset = style < 0.5 ? 0.2 : 0.34;
 
       if (style < 0.5) {
         wall = mix(wall, vec3(dot(wall, vec3(0.333))) * vec3(1.06, 1.0, 0.95), 0.32);
@@ -287,7 +305,7 @@ const WALLS = {
         // Finer than a pixel, a pattern gives way to its average share, here and below.
         wall = mix(wall, stone, mix(clamp(ledge, 0.0, 1.0), 0.072, far));
         wall *= 1.0 - 0.5 * mix(boxMask(f, vec2(0.23, 0.13), vec2(0.77, 0.165), w * 2.0), 0.019, far);
-      } else if (style < 1.5) {
+      } else {
         float grit = texture2D(uGrain, m * 0.45, soft).r * 0.5 + texture2D(uGrain, m * 0.21, soft).g * 0.5;
         vec3 look = vec3(0.8 + 0.3 * grit);
         #if PHOTO > 0
@@ -298,11 +316,9 @@ const WALLS = {
             if (share > 0.0) photoBump = reliefAt(at, LAYER_CONCRETE) * share * STRENGTH_WALL;
           #endif
         #endif
-        wall *= look;
+        wall *= look * vec3(1.07, 1.01, 0.92); // warm enough to stay stone under a grey sky
         float joint = band(abs(f.x - 0.5), 0.494, 0.51, w.x) + band(f.y, 0.0, 0.018, w.y) + band(f.y, 0.2, 0.212, w.y) * 0.6;
         wall *= 1.0 - 0.45 * mix(clamp(joint, 0.0, 1.0), 0.037, far);
-      } else {
-        wall = mix(wall, vec3(0.2), 0.45);
       }
       // Rain streaks under openings, soot in broad patches.
       float under = band(f.x, lo.x - 0.03, hi.x + 0.03, max(0.03, w.x)) * smoothstep(0.0, lo.y, f.y) * below(lo.y, f.y, w.y);
@@ -314,22 +330,23 @@ const WALLS = {
         // Step back to the glass so the opening has real-looking depth.
         vec2 deep = f + slope * inset / size * (1.0 - far);
         float onGlass = mix(boxMask(deep, lo, hi, w), 1.0, far);
-        vec3 reveal = wall * 0.42;
+        // Light falls on the sill, hardly any under the lintel.
+        vec3 reveal = wall * (deep.y < lo.y ? 0.74 : deep.y > hi.y ? 0.24 : 0.44);
         vec2 g = clamp((deep - lo) / (hi - lo), 0.0, 1.0);
         vec2 gw = w / (hi - lo);
         vec2 trim = 0.05 / ((hi - lo) * size);
         float frame = 1.0 - boxMask(g, trim * 1.3, 1.0 - trim * 1.3, gw);
         if (style < 0.5) frame += band(g.y, 0.5 - trim.y, 0.5 + trim.y, gw.y);
         else frame += band(abs(g.x - 0.5), -1.0, trim.x * 0.8, gw.x);
-        float spandrel = style > 1.5 ? 1.0 - smoothstep(0.24 - gw.y, 0.24 + gw.y, g.y) : 0.0;
         frame = clamp(frame, 0.0, 1.0) * (1.0 - far);
         vec3 frameColor = style < 0.5 ? mix(vec3(0.36, 0.35, 0.32), vec3(0.1, 0.13, 0.12), step(0.55, fract(vFacade.y * 13.0))) : vec3(0.13, 0.14, 0.145);
 
         float lit = step(1.0 - uWindows, id);
         vec3 dark = vec3(0.03, 0.034, 0.036) * (1.0 - 0.8 * uNight);
-        vec3 bright = vec3(0.44, 0.31, 0.15) * (0.7 + 0.6 * fract(id * 77.0) * uNight + 0.3 * (1.0 - uNight));
+        vec3 lamp = mix(vec3(0.22, 0.18, 0.12), vec3(0.33, 0.17, 0.05), uNight);
+        vec3 bright = lamp * (0.7 + 0.6 * fract(id * 77.0) * uNight + 0.3 * (1.0 - uNight));
         vec3 inside = mix(dark, bright, lit);
-        vec3 typical = mix(dark, vec3(0.44, 0.31, 0.15), uWindows); // every window at once
+        vec3 typical = mix(dark, lamp, uWindows); // every window at once
         #if DETAIL > 1
           if (dist < 55.0) {
             vec3 deepRoom = room(clamp((g * (hi - lo) + lo) * size, vec2(0.0), size), size, 4.2, ray, id * 53.0, lit, 0.0, pixel, dist);
@@ -338,31 +355,28 @@ const WALLS = {
         #endif
         #if DETAIL > 0
           float kind = fract(id * 23.0);
-          float drop = 0.25 + 0.75 * fract(id * 41.0);
-          float slats = 0.8 + 0.2 * sin(g.y * 150.0) * smoothstep(0.013, 0.0055, gw.y);
-          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit) * mix(vec3(1.0), vec3(1.6, 0.96, 0.38), lit * uNight); // a lamp behind a blind
-          float shade = kind < 0.38 ? (1.0 - below(1.0 - drop, g.y, gw.y)) * slats
-            : step(0.7, kind) * (1.0 - below(0.27 + 0.03 * sin(g.y * 9.0), abs(g.x - 0.5), gw.x)) * (0.75 + 0.25 * sin(g.x * 70.0) * smoothstep(0.028, 0.012, gw.x));
+          // In the evening more blinds are down, and further.
+          float drop = mix(0.25, 0.5, uNight) + mix(0.75, 0.5, uNight) * fract(id * 41.0);
+          float slats = 0.8 + (0.2 - 0.05 * uNight) * sin(g.y * 150.0) * smoothstep(0.013, 0.0055, gw.y);
+          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit) * mix(vec3(1.0), vec3(1.0, 0.54, 0.19), lit * uNight); // a lamp behind a blind
+          float shade = kind < 0.38 + 0.3 * uNight ? (1.0 - below(1.0 - drop, g.y, gw.y)) * slats
+            : step(0.7, kind) * (1.0 - below(0.3 - 0.07 * g.y * g.y, abs(g.x - 0.5), gw.x)) * (0.75 + 0.25 * sin(g.x * 70.0) * smoothstep(0.028, 0.012, gw.x));
           float behind = mix(1.0, 0.12 + 0.75 * lit, uNight); // at night only a lamp in the room lights a blind
-          inside = mix(inside, cloth * uDaylight * behind, clamp(shade, 0.0, 1.0) * (style > 1.5 ? 0.45 : 0.9));
-          typical = mix(typical, vec3(0.202, 0.182, 0.154) * uDaylight * mix(1.0, 0.12 + 0.75 * uWindows, uNight), style > 1.5 ? 0.13 : 0.26);
+          inside = mix(inside, cloth * uDaylight * behind, clamp(shade, 0.0, 1.0) * 0.9);
+          typical = mix(typical, vec3(0.202, 0.182, 0.154) * uDaylight * mix(1.0, 0.12 + 0.75 * uWindows, uNight), 0.26);
         #endif
         inside = mix(inside, typical, far);
         // Each pane leans a little differently, so reflections break up like old glass.
         vec3 lean = normalize(n + (t * (id - 0.5) * 0.05 + vec3(0.0, (fract(id * 7.0) - 0.5) * 0.07, 0.0)) * (1.0 - far));
-        float gloss = clamp(fresnel + (style > 1.5 ? 0.3 : 0.1), 0.0, 1.0);
+        float gloss = clamp(fresnel + 0.1, 0.0, 1.0);
         vec3 pane = mix(inside, envColor(reflect(view, lean)) * uDaylight, gloss);
-        pane = mix(pane, pane * 0.35 + tint * 0.05, spandrel);
-        if (style > 1.5) pane *= mix(vec3(1.0), tint * 1.7, 0.5);
         pane *= 0.72 + 0.28 * smoothstep(1.02, 0.8, g.y);
         float glass = hole * onGlass * (1.0 - frame);
         wall = mix(wall, mix(reveal, frameColor, onGlass), hole);
         wall *= 1.0 - glass;
         photoBump *= 1.0 - hole;
         glow = pane * glass;
-        // Whatever dims the pane dims its reflection; one number has to do for the tint, and more than its weakest colour would take that colour out.
-        MIRROR(gloss * (1.0 - 0.65 * spandrel) * (style > 1.5 ? 0.5 + 0.85 * min(tint.r, min(tint.g, tint.b)) : 1.0)
-          * (0.72 + 0.28 * smoothstep(1.02, 0.8, g.y)) * glass)
+        MIRROR(gloss * (0.72 + 0.28 * smoothstep(1.02, 0.8, g.y)) * glass)
       }
     }
     photoBump = t * photoBump.x + vec3(0.0, photoBump.y, 0.0);
@@ -563,6 +577,11 @@ const SOIL = {
         // Ruts and scorched ground.
         c *= 0.8 + 0.34 * broad.g;
         c *= mix(1.0, texture2D(uGrain, p * 0.06).b, 0.25);
+        // The hills that close the map: dry scrub, and the haze takes them back early.
+        float hill = smoothstep(425.0, 480.0, max(abs(p.y), p.x)) * step(uShoreX, p.x);
+        c = mix(c, vec3(0.17, 0.165, 0.125) * (0.75 + 0.5 * broad.r), 0.75 * hill);
+        totalEmissiveRadiance += uHorizon * 0.42 * hill * smoothstep(60.0, 220.0, dist);
+        c *= 1.0 - 0.42 * hill * smoothstep(60.0, 220.0, dist);
         // Shore: dry sand, damp sand, then dark wet sand with a line of wrack.
         float h = vWorld.y - uSeaLevel + 0.12 * (mid.r - 0.5);
         float beachy = smoothstep(-14.0, 10.0, seaward + 14.0 * (mid.g - 0.5));
@@ -638,6 +657,25 @@ const MARKINGS = {
     float cover = mix(0.88 * (1.0 - smoothstep(0.5, 0.72, wear)), 0.757, smoothstep(0.2, 1.0, max(pixel.x, pixel.y)));
     diffuseColor.a = mix(0.42, cover, paint);
     diffuseColor.rgb *= 0.86 + 0.26 * texture2D(uGrain, p * 0.41).r;
+  `,
+};
+
+/** Woven fence wire: every line covers its share of the pixel, so it neither flickers near nor vanishes far away. */
+const WIRE = {
+  key: 'wire',
+  vertexHead: 'varying vec2 vWire;\n',
+  vertexBody: 'vWire = position.xy;',
+  fragmentHead: `varying vec2 vWire;
+    float strand(float v) {
+      float w = max(fwidth(v), 1e-5);
+      float d = abs(fract(v) - 0.5);
+      float cover = clamp((min(d + 0.5 * w, 0.045) - max(d - 0.5 * w, -0.045)) / w, 0.0, 1.0);
+      return mix(cover, 0.09, smoothstep(0.35, 0.9, w));
+    }
+  `,
+  color: `
+    float across = strand((vWire.x + vWire.y) * 11.0), along = strand((vWire.x - vWire.y) * 11.0);
+    diffuseColor.a = 1.0 - (1.0 - across) * (1.0 - along);
   `,
 };
 

@@ -67,11 +67,13 @@ src/
                     static city and icons, minimap.js and city-map.js show it, navigation.js
                     holds the waypoint and its route
   activities/       checkpoint race: race-course.js plans it, race.js runs it, markers.js;
-                    side-runs.js holds the small activities
+                    side-runs.js holds the small activities, more-runs.js plans the newer ones,
+                    speed-traps.js, passenger.js, finds.js (hidden things, photo tasks), left-car.js
   save/             versioned localStorage; settings.js validates the player's settings,
                     save-file.js writes and checks save files
   audio/            sounds.js describes every sound, synth.js makes them, mixer.js plays them,
                     loops.js and loop-synth.js the same for sounds without an end,
+                    music.js, music-pieces.js and music-synth.js the music,
                     spec.js holds the tuning; audio.js ties them to the game, footsteps.js and
                     impacts.js, doors.js, breath.js, signals.js, car-sounds.js (with engine.js),
                     and beds.js and around.js (with places.js) decide what is heard
@@ -237,8 +239,12 @@ small activities depend on it.
 
 **Input.** Gameplay asks `input` for named actions. An action has a strength from 0 to 1, so sticks, triggers and touch can be pushed
 partly (`push(source, action, strength)`); keys count as 1. `input.source` is what the player used last: `keys`, `pad` or `touch`, and
-`input.label(action)` is what a prompt calls it. `input/gamepad.js` is read once a frame, before the fixed steps and also while paused,
+`input.label(action)` is what a prompt calls it. `input/bindings.js` knows every key and button, their names and what the player changed
+(`settings.keys`, `settings.pad`, only the differences); a key that is taken changes places. `ui/keys-menu.js` has the two pages for it. `input/gamepad.js` is read once a frame, before the fixed steps and also while paused,
 because it moves the focus in the menu too. Start and go on with `ctx.play()`, stop with `ctx.stopPlay()`: only they know about the mouse.
+
+**Comfort.** `ui/comfort.js` turns the settings for motion and sizes into `ctx.comfort.calm` and two CSS values, `--text` and `--hud`. Anything new that
+moves the picture by itself must ask `ctx.comfort.calm`; `auto` follows the computer's own setting for less motion.
 
 **Phones.** `start.js` decides once whether this is a phone or tablet: touch, and nothing precise to point with. That becomes `ctx.phone`: the
 level `phone` below low, 30 frames a second, no single settings, and never high or ultra, also not through the address or an old save.
@@ -250,7 +256,7 @@ turn the phone. A device that stays under 20 frames a second on the lowest level
 handling version. The link comes from a stranger, so whatever does not fit exactly is ignored; one from another version only says so.
 `activities/ghost.js` records the race ten times a second and shows the own best run with the same city, car and versions as a see-through
 car without a body. `activities/ghost-path.js` holds the format (seven 16-bit numbers a sample, about 45 kB for four minutes), and
-`save/ghosts.js` keeps the last six under `open-world:ghosts`, apart from the save; when storage is full the oldest go. A ghost is shown
+`save/ghosts.js` keeps the last twelve, of races up to 15 minutes (`LONGEST_GHOST`), under `open-world:ghosts`, apart from the save; when storage is full the oldest go. A ghost is shown
 only when its time equals the stored best time. A small activity is `?seed=7&run=smash-23-2-1-1`, with `CONTENT_VERSION` last. It is not in the link: 32,000 characters are too many for a chat.
 
 **Places and street life.** `choosePlaces` in `plan-blocks.js` gives every city one park, one square and one car park
@@ -403,6 +409,27 @@ moved since the last picture. The player's car is kept sharp. A jump of the came
 **Small activities.** `activities/side-runs.js`: a delivery round against the clock, and breaking as many props as possible in a
 minute. `planRuns` places them by the seed. Never together with the race, always with dry grip, so results stay
 comparable. Best results are in the save under `runs`, challenge links use `?run=`.
+Slides, the tow job and the taxi rides come from `planMoreRuns`, which runs after everything older so that nothing moves.
+`RUN_KINDS` says for each kind what is counted, which way is better and which car it needs; a new kind there is kept by the save, its file,
+links and the results page without more code. The four speed traps are kinds without a start: `speed-traps.js` measures
+the player's car as it crosses their line. The tow job ends only with the marked car on the hook in the yard; a car put elsewhere by the game ends it.
+
+**Race courses.** `planCourses` gives `loop` (the first course, never changed), `short` and `harbour`. The new two may change lanes
+(`createRouteGraph`). `race.course` is the one whose start the player was at last. Times and ghosts are kept under the car, with
+the course in front on every course but the first: `short-coupe` (`recordKey`).
+
+**Leaving the car.** `activities/left-car.js`: an activity that belongs to a car gives a minute to come back to it.
+
+**Hidden things and photo tasks.** `activities/finds.js`. Tin boats lie behind props that stand off the street, checked against walls, roads, water and
+other props. A photo task is done when its place is in the picture, near enough, with nothing solid in front. Both are in the save under `found`: each boat by its place (`boatId`), so one that moves is new and the others stay found, and photo tasks by the city; two
+tabs add up.
+
+**Harbour, quay and skyline.** `plan-harbour.js` lines the harbour road with halls, wire fences, containers and cranes of real beams, of which
+only the legs are solid. `plan-waterfront.js` puts a row of shops on the northern half of the boardwalk, with water beside it. `skyline.js` draws hills, sheds,
+cranes and far blocks in the haze: one mesh, out of reach. `shore-gulls.js` holds nine gulls that walk, peck and fly off.
+
+**Falls and feet.** `fallPose` in `pose.js` lets the knees give way first. Near the camera a planted foot is held where it
+touched the ground until it lifts (`BODY.hold`).
 
 **Photo mode.** `camera/photo-mode.js`. The loop is paused but `input.enabled` stays true, so keys, sticks and touch move the camera
 with the actions they have in play. A ball is swept along each direction, so the camera stops at walls, cars and the ground, and it stays
@@ -426,8 +453,8 @@ What could not be stored is said once, at the finish. Times are rounded to thous
 **Sound.** Every sound is data in `audio/sounds.js`: layers of noise, ringing modes and grains.
 A worker (`sound-worker.js`), started before anything else, computes them while the city is built, with a fixed seed, so they are the
 same on every start; `make-sounds.js` collects them, or makes them itself where no worker runs.
-A voice goes through its own low-pass, level and pan to a bus (effects or ambience), then the limiter,
-the volume, and a gate that closes for a pause, the map and a hidden tab. All fades run on the audio
+A voice goes through its own low-pass, level and pan to a bus (effects or ambience), then a gate that closes
+for a pause, the map and a hidden tab, the limiter, and the volume. All fades run on the audio
 clock. In first person inside a car, one low-pass in front of the limiter makes everything duller
 (`setInside`). The mixer has 32 voices: when all are busy, a new sound takes the quietest one or is dropped.
 Each sound has a `gap`, the least time before it plays again; only a clearly harder one may break it.
@@ -435,6 +462,11 @@ Strength, 0 to 1, sets level, brightness and pitch together. The audio context s
 click on Play, and without audio everything else runs as usual. `mixer.js` knows nothing of the game,
 so `tests/sounds/` plays through the same code. How loud a sound is to the ear is measured by
 `tests/loudness.js`; the audio tests keep the order of steps, landings and hits, also without bass.
+
+**Music.** `audio/music-pieces.js` holds the notes, two versions of each piece; `music-synth.js` turns them into sound in a worker
+(`music-worker.js`), one piece at a time and only shortly before it is heard, at half the samples on phones. `music.js` decides: a piece
+in the start menu, another in the city from evening to early morning, once through and then minutes of quiet. A pause or photo mode holds it
+where it is, a race, a small activity, a knockout or fast driving fades it out. It joins at the limiter, past the cabin and the gate.
 
 Sounds without an end are loops: `loop-synth.js` makes them so that the end leads into the start, and
 `mixer.createLoops` plays a group of them outside the 32 voices. Every frame `set` gives level, speed and
@@ -468,6 +500,8 @@ steps to the side (a lane change, a parking space, round something in the way), 
 how fast for the bend, what is ahead in its corridor, whether it may cross, when to sound the horn, when to go round what does not move. Within
 68 m of the player a car has a body that follows its line, further away only a place. A car that is hit stops, and drives on after a while. It belongs to the
 player once they take it. Cars come and go only where `world/sight.js` says that nobody can see it.
+Cars that wait for each other in a ring (`ringOf`) first let one creep past, always with a little air between them. When that does not help, the last
+one backs up, and whoever stands close behind it does so first.
 How many there are is `quality.crowd` (`TRAFFIC` in `config.js` has the share for each hour). Races close their streets (`traffic.close`), small activities
 ask for an empty city (`traffic.empty`). Anything else drivers should see goes in with `traffic.addOther`. `?crowd=off` leaves traffic and people out, and so does `bench=1` without
 `load=1`. With `?debug=1`, F4 writes over every car what it does and why.

@@ -17,6 +17,8 @@ const DEG = Math.PI / 180;
 const LOOK = 2; // metres between the points of the way that are searched for obstacles
 const SEEN_AHEAD = 3; // seconds that drivers think ahead for somebody on foot
 const SIDE_ROOM = 0.28; // metres kept free beside the car
+const PAST = 0.03; // the same for the one that goes first out of a knot: past the other, never through it
+const HOLD = 5; // seconds that whoever backed up out of a knot leaves the room to the others
 const STOP_SHORT = 1.2; // metres before the end of a lane, behind the stop line
 const LANE = 3.5;
 /** The same people coming to a stop line: they roll up to it instead of keeping a distance in seconds. */
@@ -58,7 +60,7 @@ export function createTraffic(ctx, { sight, signals }) {
       v: 0, push: 0, steer: 0, yaw: 0, body: false,
       gap: Infinity, lead: 0, blocker: null, stop: Infinity, limit: 0, why: '',
       turn: null, turnIn: Infinity, committed: false, blink: 0, blinkFor: 0, changing: 0,
-      waited: 0, stuck: 0, honk: 0, quiet: 0, ignore: null, ignoreFor: 0, reverse: 0, wait: 0, odd: 0, taste: 0, spare: 0,
+      waited: 0, stuck: 0, honk: 0, quiet: 0, ignore: null, ignoreFor: 0, tried: 0, reverse: 0, waits: false, hold: 0, wait: 0, odd: 0, taste: 0, spare: 0,
       controls: { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, slow: 0 },
     };
   });
@@ -134,16 +136,17 @@ export function createTraffic(ctx, { sight, signals }) {
     seen.body = null;
     const mine = bodyOf.get(car.id);
     for (const body of others) {
-      if (body === mine || body === car.ignore || (still && Math.abs(body.speed) > 0.5)) continue;
+      if (body === mine || (still && Math.abs(body.speed) > 0.5)) continue;
       const far = Math.hypot(body.x - mine.x, body.z - mine.z);
       if (far > reach + front + 6) continue;
+      const beside = body === car.ignore ? PAST : room;
       if ((body.x - mine.x) * mine.dirX + (body.z - mine.z) * mine.dirZ < 0) continue; // behind its own middle
       for (let k = 0; k < count && k * LOOK < least; k++) {
         const m = marks[k];
         const [dx, dz] = [body.x - m.x, body.z - m.z];
         let along = dx * m.dirX + dz * m.dirZ;
         let side = dz * m.dirX - dx * m.dirZ;
-        if (body.person && body.speed > 0.3 && Math.abs(side) > car.width / 2 + room) {
+        if (body.person && body.speed > 0.3 && Math.abs(side) > car.width / 2 + beside) {
           // Somebody on foot who is not in the way yet: where will they be when the car is there?
           const seconds = Math.min(SEEN_AHEAD, (k * LOOK) / Math.max(car.v, 2.5) + 0.4) * body.speed;
           const nextSide = side + (body.dirZ * m.dirX - body.dirX * m.dirZ) * seconds;
@@ -155,7 +158,7 @@ export function createTraffic(ctx, { sight, signals }) {
         const c = Math.abs(body.dirX * m.dirX + body.dirZ * m.dirZ);
         const s = Math.sqrt(Math.max(0, 1 - c * c));
         const ex = c * body.half + s * body.wide;
-        if (Math.abs(along) > LOOK / 2 + ex || Math.abs(side) > car.width / 2 + room + s * body.half + c * body.wide) continue;
+        if (Math.abs(along) > LOOK / 2 + ex || Math.abs(side) > car.width / 2 + beside + s * body.half + c * body.wide) continue;
         const gap = Math.max(0, k * LOOK + along - ex);
         if (gap < least) {
           least = gap;
@@ -588,6 +591,36 @@ export function createTraffic(ctx, { sight, signals }) {
     return standStill(car);
   };
 
+  /**
+   * Cars that wait for each other in a ring: a for b, b for c, c for a. None of them can go on until one makes room.
+   * @returns {number} the highest id in the ring this car is part of, 0 when there is none
+   */
+  const ringOf = (car) => {
+    let most = car.id;
+    let next = car;
+    for (let i = 0; i < 8; i++) {
+      if (next.state !== 'drive' || next.why !== '' || next.reverse || next.gap > 9 || Math.abs(next.v) > 0.4) return 0;
+      next = next.blocker?.car;
+      if (!next) return 0;
+      if (next === car) return most;
+      most = Math.max(most, next.id);
+    }
+    return 0;
+  };
+  /** Back up to make room. Whoever stands close behind has to do it first. */
+  const backUp = (car, metres) => {
+    car.reverse = metres;
+    car.hold = HOLD;
+    let last = car;
+    for (let i = 0; i < 8; i++) {
+      const behind = rearBlocked(last)?.car;
+      if (!behind || behind === car || behind.state !== 'drive' || behind.reverse || Math.abs(behind.v) > 0.4) return;
+      behind.reverse = metres;
+      behind.hold = HOLD;
+      last = behind;
+    }
+  };
+
   /** What to do about standing still. */
   const standStill = (car) => {
     const { blocker, driver, way } = car;
@@ -597,10 +630,12 @@ export function createTraffic(ctx, { sight, signals }) {
     const held = car.gap < 9 && blocker;
     if (!standing || (!held && car.why !== 'nowhere to go' && car.why !== 'street closed' && car.why !== 'no room behind the junction')) {
       if (!standing) car.stuck = 0;
+      if (car.v > 2) car.tried = 0;
       return;
     }
     const other = blocker?.car;
-    const queueing = held && other && other.state === 'drive' && (other.why !== '' || (other.gap < 9 && other.blocker?.id !== car.id));
+    const ring = held && other ? ringOf(car) : 0;
+    const queueing = held && !ring && other && other.state === 'drive' && (other.why !== '' || (other.gap < 9 && other.blocker?.id !== car.id));
     if (queueing && other.why !== 'nowhere to go') {
       car.stuck = Math.min(car.stuck + seconds * 0.15, 30);
       return;
@@ -619,13 +654,15 @@ export function createTraffic(ctx, { sight, signals }) {
     if (held && other?.state === 'drive' && !inFront && car.id < other.id && car.stuck > driver.patience + 4) {
       car.ignore = blocker; // two who wait for each other: one of them goes first, slowly
       car.ignoreFor = 3;
+      car.tried += 1;
       car.stuck = 0;
       return;
     }
-    // Nose to nose: the other one has tried, so make room.
-    if (held && other?.state === 'drive' && other.blocker?.id === car.id && car.id > other.id && car.stuck > driver.patience + 9 && !car.reverse) {
-      car.reverse = 4;
+    // Nobody gets through: the last of the ring makes room, and when that has not helped, whoever has tried to go first.
+    if (ring && !car.reverse && (car.id === ring ? car.stuck > driver.patience + 9 : car.tried > 2)) {
+      backUp(car, 4);
       car.stuck = driver.patience;
+      car.tried = 0;
       return;
     }
     if (car.stuck > 22 && !car.reverse) {
@@ -678,7 +715,8 @@ export function createTraffic(ctx, { sight, signals }) {
 
   const wantedPush = (car) => {
     const { driver } = car;
-    if (car.reverse > 0) return follow(driver, -car.v, 1.6) * -1;
+    if (car.reverse > 0) return car.waits ? 2 : follow(driver, -car.v, 1.6) * -1;
+    if (car.hold > 0) return -2;
     const limit = car.ignore ? Math.min(car.limit, 2) : car.limit;
     let push = follow(driver, car.v, limit, Math.max(0, car.gap - car.spare), car.lead);
     if (car.stop < Infinity) push = Math.min(push, follow(STOPPING[car.kind], car.v, limit, car.stop, 0, 0.35));
@@ -751,8 +789,8 @@ export function createTraffic(ctx, { sight, signals }) {
     controls.wet = ctx.weather?.wet ?? 0;
     controls.slow = 0;
     if (back) {
-      controls.throttle = car.v < -1.6 ? 0 : -0.35;
-      controls.slow = car.v < -1.9 ? 2 : 0;
+      controls.throttle = car.waits || car.v < -1.6 ? 0 : -0.35;
+      controls.slow = car.waits ? 5 : car.v < -1.9 ? 2 : 0;
     } else if (car.push > 0) controls.throttle = clamp(car.push / (h.acceleration * Math.max(0.15, 1 - (car.v / top) ** 2)), 0, 1);
     else {
       controls.throttle = 0;
@@ -766,6 +804,7 @@ export function createTraffic(ctx, { sight, signals }) {
     car.wait = seconds;
     car.odd = 0;
     car.reverse = 0;
+    car.hold = 0;
     car.v = 0;
     vehicles.setDriver(car.id, null);
   };
@@ -841,7 +880,7 @@ export function createTraffic(ctx, { sight, signals }) {
     stats.recycled += 1;
   };
   const place = (car, lane, s) => {
-    Object.assign(car, { kind: pickDriver(rng.next), taste: rng.range(0, 100), route: [], goal: null, spot: null, reverse: 0, stuck: 0, waited: 0, ignore: null, honk: 0, quiet: rng.range(2, 6), blink: 0, blinkFor: 0, changing: 0, odd: 0, turn: null, committed: false, gap: Infinity, stop: Infinity, why: '', wait: 0 });
+    Object.assign(car, { kind: pickDriver(rng.next), taste: rng.range(0, 100), route: [], goal: null, spot: null, reverse: 0, hold: 0, tried: 0, stuck: 0, waited: 0, ignore: null, honk: 0, quiet: rng.range(2, 6), blink: 0, blinkFor: 0, changing: 0, odd: 0, turn: null, committed: false, gap: Infinity, stop: Infinity, why: '', wait: 0 });
     car.driver = DRIVERS[car.kind];
     car.vehicle.passenger = (car.id * 7 + Math.floor(car.taste)) % 4 === 0;
     car.way.begin(lane, s);
@@ -950,7 +989,11 @@ export function createTraffic(ctx, { sight, signals }) {
       if (car.state === 'drive') {
         car.gap -= (car.v - car.lead) * dt;
         car.stop -= car.v * dt;
-        if (car.reverse > 0) car.reverse = car.v < 0 && rearBlocked(car) ? 0 : Math.max(0, car.reverse - Math.max(0, -car.v) * dt - dt * 0.2); // exactly 0 at the end: others ask whether it is
+        if (car.reverse > 0) {
+          const behind = rearBlocked(car);
+          car.waits = Boolean(behind?.car?.reverse); // the one behind is making room
+          car.reverse = car.v < 0 && behind && !car.waits ? 0 : Math.max(0, car.reverse - Math.max(0, -car.v) * dt - dt * 0.2); // exactly 0 at the end: others ask whether it is
+        } else if (car.hold > 0) car.hold -= dt;
         if (car.ignoreFor > 0 && (car.ignoreFor -= dt) <= 0) car.ignore = null;
         if (car.body) drive(car, dt);
         else guide(car, dt);
@@ -970,9 +1013,10 @@ export function createTraffic(ctx, { sight, signals }) {
     }
     stats.thinkMs += (performance.now() - began - stats.thinkMs) * 0.02;
   };
+  /** Who or what stands so close behind that it cannot back up. */
   const rearBlocked = (car) => {
     const mine = bodyOf.get(car.id);
-    return others.some((body) => {
+    return others.find((body) => {
       if (body === mine) return false;
       const [dx, dz] = [body.x - mine.x, body.z - mine.z];
       const behind = -(dx * mine.dirX + dz * mine.dirZ);

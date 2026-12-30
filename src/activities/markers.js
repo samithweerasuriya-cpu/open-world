@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RUNS } from '../config.js';
+import { LEFT_CAR } from '../config.js';
 import { GeoBuilder } from '../world/geo-builder.js';
 
 const SIDES = 28;
@@ -35,31 +35,35 @@ export function createMarkers(ctx) {
   };
   const current = make(0xf0b04a, 7);
   const next = make(0xf0b04a, 3.5, 0.35);
-  const start = make(0x5fc2b0, 3);
   const waypoint = make(0x6fb4ea, 14);
+  const ownCar = make(0xf2efe6, 6, 0.6);
   const put = (mesh, spot, radius) => {
     mesh.visible = Boolean(spot);
     if (!spot) return;
     mesh.position.set(spot.x, Math.max(0.03, plan.terrain.height(spot.x, spot.z)), spot.z);
     mesh.scale.set(radius, 1, radius);
   };
-  put(start, race.course.start, 3.2);
-  const others = Object.values(runs.plans).map(({ start: spot }) => {
-    const ring = make(0x5fc2b0, 2.4);
-    put(ring, spot, 2.6);
+  const startRing = (spot, height, radius) => {
+    const ring = make(0x5fc2b0, height);
+    put(ring, spot, radius);
     return ring;
-  });
+  };
+  const starts = [
+    ...Object.values(race.courses).map((course) => startRing(course.start, 3, 3.2)),
+    ...Object.values(runs.plans).map((plan) => startRing(plan.start, 2.4, 2.6)),
+  ];
   let time = 0;
   return {
     update(dt) {
       time += dt;
       const { checkpoints } = race.course;
-      if (runs.target) put(current, runs.target, RUNS.delivery.radius - 1.2);
+      if (runs.target) put(current, runs.target, runs.targetRadius);
       else put(current, race.target, (race.target?.radius ?? 1) - 1.2);
       put(next, race.active ? checkpoints[race.index + 1] : null, (checkpoints[race.index + 1]?.radius ?? 1) - 1.2);
+      const car = ctx.leftCar.position;
+      put(ownCar, car && Math.hypot(car.x - ctx.focus.position.x, car.z - ctx.focus.position.z) > LEFT_CAR.ring ? car : null, 3); // beside it the ring would be in the way
       put(waypoint, navigation.waypoint, 2.2);
-      start.visible = !race.active && !runs.active;
-      for (const ring of others) ring.visible = start.visible;
+      for (const ring of starts) ring.visible = !race.active && !runs.active;
       current.material.opacity = 0.85 + 0.15 * Math.sin(time * 4);
     },
   };

@@ -16,7 +16,7 @@ import { createTerrain } from './terrain.js';
  * Raise when buildings, props or places of a seed change: the small activities depend on them. The streets have
  * LAYOUT_VERSION in roads/road-network.js, and races depend on nothing else.
  */
-export const CONTENT_VERSION = 2; // 2 since v0.3.0: more signal poles at the crossings
+export const CONTENT_VERSION = 3; // 2 since v0.3.0: more signal poles at the crossings; 3: container yards and fences along the harbour road, a row of shops on the boardwalk
 
 export const chunkKey = (cx, cz) => `${cx},${cz}`;
 export const chunkOf = (value) => Math.floor(value / CHUNK_SIZE);
@@ -27,7 +27,7 @@ export const chunkOf = (value) => Math.floor(value / CHUNK_SIZE);
  *
  * buildings:  { x, z, tiers: [{ y, h, sx, sz, quad, wall, tint }], roof, ... }   see footprint.js
  * props:      { type, x, y, z, yaw, scale }                        instanced
- * structures: { shape: 'box' | 'cylinder', x, y, z, sx, sy, sz, hex, solid, hidden, ... }
+ * structures: { shape: 'box' | 'cylinder' | 'beam', x, y, z, sx, sy, sz, hex, solid, hidden, ... }
  *             y is the base; a cylinder uses sx as radius and sz as top radius
  * markings:   { x, z, sx, sz, yaw, hex, y }                        flat paint and patches
  * decals:     { tile, x, y, z, sx, sz, yaw, upright, alpha }       pictures from the decal atlas
@@ -58,6 +58,8 @@ export function createCityPlan(seed) {
     decal: (tile, x, y, z, sx, sz, options = {}) => chunkFor(x, z)?.decals.push({ tile, x, y, z, sx, sz, yaw: 0, ...options }),
     box: (x, y, z, sx, sy, sz, hex, options = {}) =>
       chunkFor(x, z)?.structures.push({ shape: 'box', x, y, z, sx, sy, sz, hex, solid: true, ...options }),
+    /** A square bar between two points, to look at only. */
+    beam: ([x, y, z], to, thick, hex) => chunkFor(x, z)?.structures.push({ shape: 'beam', x, y, z, sx: thick, sy: thick, sz: thick, to, hex, solid: false }),
     cylinder: (x, y, z, radius, sy, topRadius, hex, options = {}) =>
       chunkFor(x, z)?.structures.push({ shape: 'cylinder', x, y, z, sx: radius, sy, sz: topRadius, hex, solid: true, ...options }),
   };
@@ -72,8 +74,8 @@ export function createCityPlan(seed) {
   for (const block of network.blocks) planBlock(createRng(seed, 'block', block.id), block, block === middle, add);
   shapeGround(network);
   const { parking, vents } = planStreets(seed, network, add);
-  planWaterfront(createRng(seed, 'waterfront'), network, decks, add);
-  planOutskirts(createRng(seed, 'outskirts'), network, terrain, add);
+  planWaterfront(createRng(seed, 'waterfront'), seed, network, decks, add);
+  planOutskirts(createRng(seed, 'outskirts'), seed, network, terrain, add);
 
   planDecor(seed, network, terrain, add);
 

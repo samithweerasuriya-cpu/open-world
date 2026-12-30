@@ -129,6 +129,39 @@ export function sitPose(out, height, hands = 0, time = 0) {
   }
 }
 
+/**
+ * Knocked over: the knees give way, the hips drop, then the body lies. The root tips over meanwhile, see `tipOf`.
+ * @param {number} at 0 upright .. 1 flat @param {number} way 1 on the back, -1 on the front
+ */
+export function fallPose(out, at, way) {
+  out.fill(0);
+  const back = way > 0;
+  const give = Math.sin(Math.PI * clamp(at * 1.05, 0, 1)) ** 0.8;
+  const lies = ease((at - 0.55) / 0.45);
+  out[P.rise] = -(back ? 0.46 : 0.36) * give;
+  out[P.lean] = (back ? -0.95 : -0.5) * give + (back ? 0.06 : 0.12) * lies;
+  out[P.nod] = back ? -0.55 * give - 0.1 * lies : 0.5 * give + 0.22 * lies;
+  out[P.look] = 0.5 * lies;
+  out[P.chestYaw] = 0.3 * give + 0.08 * lies;
+  out[P.hipRoll] = 0.12 * give;
+  for (const [s, k] of [[-1, 0], [1, 1]]) {
+    const leg = LEG + k * 5;
+    // On the back one knee stays up; on the front the legs are nearly straight, or the knees would be in the ground.
+    const high = back ? mix(ANKLE, k ? 0.34 : 0.13, lies) : ANKLE + 0.02;
+    reachLeg(out, leg, (back ? 0.16 : -0.14) * give * (1 - lies) + s * 0.07 * give, high, mix(0, back && k ? 0 : -0.75, lies), out[P.rise]);
+    out[leg + 1] = 0.05 + 0.12 * give + 0.1 * lies;
+    out[leg + 4] = 0.1 + 0.3 * lies;
+    const arm = ARM + k * 5;
+    // Backwards the hands go behind to catch the fall, forwards in front.
+    out[arm] = (back ? -0.75 : 1) * give + (back ? 0.1 : -0.25) * lies;
+    out[arm + 1] = 0.12 + 0.45 * give + (k ? 0.85 : 0.5) * lies;
+    out[arm + 2] = 0.2;
+    out[arm + 3] = 0.25 + 0.5 * give + (back ? 0.35 : 0) * lies;
+  }
+}
+/** How far the whole body has tipped over: the knees go first. */
+export const tipOf = (at) => ease((at - 0.22) / 0.78);
+
 /** rising: 1 going up, -1 coming down. */
 export function airPose(out, rising) {
   out.fill(0);

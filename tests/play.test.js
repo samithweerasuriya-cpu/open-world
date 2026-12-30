@@ -7,7 +7,8 @@ import { nearestLanePoint } from '../src/roads/lane-graph.js';
 import { pointAlong } from '../src/roads/polyline.js';
 import { createSave } from '../src/save/save.js';
 import { createSettings } from '../src/save/settings.js';
-import { createNavigation, createRouteGraph, planRoute } from '../src/ui/navigation.js';
+import { createNavigation, planRoute } from '../src/ui/navigation.js';
+import { createRouteGraph } from '../src/roads/route-graph.js';
 import { streetAt } from '../src/ui/street-sign.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { planLocations } from '../src/world/locations.js';
@@ -132,7 +133,7 @@ export default async function (test) {
     const { values } = createSettings(createSave(storage));
     assert(values.quality === 'low' && values.sensitivity === 1.5 && values.invertY === true);
     const broken = createSave(memory());
-    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes', graphics: { shadows: 'best', distance: 4, clouds: 'low' }, volume: 'loud', effects: null, ambience: [], muted: 1 });
+    broken.set('settings', { quality: 'best', sensitivity: 'fast', invertY: 3, frameLimit: 45, limitSuggested: 'yes', graphics: { shadows: 'best', distance: 4, clouds: 'low' }, volume: 'loud', effects: null, ambience: [], music: '1', muted: 1 });
     assert(JSON.stringify(createSettings(broken).values) === JSON.stringify(createSettings(createSave(memory())).values));
     broken.set('settings', { volume: 40, effects: -3, ambience: 0 });
     const { volume, effects, ambience } = createSettings(broken).values;
@@ -140,7 +141,7 @@ export default async function (test) {
   });
 
   await test('every setting survives a save file, and older saves keep their choices', () => {
-    const chosen = { quality: 'low', fov: 61, sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, muted: true, dayLength: 48, hours24: false, weather: 'fog', padVibrate: false };
+    const chosen = { quality: 'low', fov: 61, sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, music: 0.35, muted: true, sprint: 'toggle', keys: { horn: 'KeyB' }, pad: { hook: 15 }, motion: 'less', textSize: 1.2, hudSize: 1.3, dayLength: 48, hours24: false, weather: 'fog', padVibrate: false };
     const from = createSave(memory());
     const settings = createSettings(from);
     assert(Object.keys(settings.values).sort().join() === Object.keys(chosen).sort().join(), 'a new setting must be added to this test');
@@ -171,7 +172,7 @@ export default async function (test) {
       assert(createRecords(save, 7, '1.1').best('coupe') === 70.5, 'v0.1.2: the best time was lost');
       assert(createRecords(save, 7).best('coupe') === null, 'a time from other streets must not be compared');
       assert(now.touch.controls === 'auto' && now.touch.size === 1 && now.touch.vibrate === true);
-      assert(now.volume === 0.5 && now.effects === 1 && now.ambience === 1 && now.muted === false);
+      assert(now.volume === 0.5 && now.effects === 1 && now.ambience === 1 && now.music === 0.5 && now.muted === false);
     }
   });
 

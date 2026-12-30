@@ -6,19 +6,24 @@ export const GHOST_RATE = 10;
 const NUMBERS = 7;
 const METRE = 50; // steps of 2 cm, up to 655 m from the middle
 const TURN = 32767;
-const MOST_SECONDS = 900;
+/** The longest race whose way is kept, in seconds. A longer one keeps its best time without a ghost. */
+export const LONGEST_GHOST = 900;
 
+/** How many samples a race of this time has: one at the start of each tenth of a second, and one at the finish. */
 export const samplesFor = (time) => Math.floor(time * GHOST_RATE + 1e-6) + 2;
+const MOST_SAMPLES = samplesFor(LONGEST_GHOST);
+/** Characters of the longest path as text. */
+export const MOST_PATH_TEXT = Math.ceil((MOST_SAMPLES * NUMBERS * 2) / 3) * 4;
 
 export function createPath() {
-  const data = new Int16Array(samplesFor(MOST_SECONDS) * NUMBERS);
+  const data = new Int16Array(MOST_SAMPLES * NUMBERS);
   let count = 0;
   return {
     clear: () => (count = 0),
     get count() {
       return count;
     },
-    /** @returns {boolean} false when the race takes too long to keep */
+    /** @returns {boolean} false when there is no room for more: the race takes too long to keep */
     add(p, q) {
       if ((count + 1) * NUMBERS > data.length) return false;
       const at = count * NUMBERS;
@@ -43,7 +48,7 @@ export function createPath() {
 
 /** @returns {Int16Array | null} null unless it holds exactly the samples a race of this time has */
 export function readPath(text, time) {
-  if (typeof text !== 'string' || !Number.isFinite(time) || time <= 0 || time > MOST_SECONDS) return null;
+  if (typeof text !== 'string' || !Number.isFinite(time) || time <= 0 || time > LONGEST_GHOST) return null;
   let raw;
   try {
     raw = atob(text);

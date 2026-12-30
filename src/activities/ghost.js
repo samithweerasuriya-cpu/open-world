@@ -3,8 +3,8 @@ import { GHOST } from '../config.js';
 import { CAR_NAMES } from '../names.js';
 import { buildCarGeometry } from '../vehicles/car-models.js';
 import { shared } from '../world/shader-kit.js';
-import { createPath, GHOST_RATE, placeAt, readPath } from './ghost-path.js';
-import { RACE_RULES } from './race.js';
+import { createPath, GHOST_RATE, LONGEST_GHOST, placeAt, readPath, samplesFor } from './ghost-path.js';
+import { RACE_RULES, recordKey } from './race.js';
 
 const DAY_COLOR = new THREE.Color(GHOST.color);
 /** The ghost gets no light of its own, so its colour follows the hour and the weather. */
@@ -35,9 +35,11 @@ export function createGhostSystem(ctx) {
     if (shown) shown.mesh.visible = false;
     shown = null;
   };
+  /** @returns {boolean} false once there is no more room, which ends the recording */
   const record = () => {
     const { current } = entities.get(race.vehicleId, 'transform');
-    if (!path.add(current.position, current.rotation)) recording = false;
+    recording = path.add(current.position, current.rotation);
+    return recording;
   };
 
   events.on('race_started', () => {
@@ -45,15 +47,19 @@ export function createGhostSystem(ctx) {
     recording = true;
     record();
   });
-  events.on('race_finished', ({ car, time, record: isBest }) => {
-    if (!recording) return;
+  events.on('race_finished', ({ course, car, time, record: isBest }) => {
+    const whole = recording && time <= LONGEST_GHOST;
+    if (isBest && !whole && race.records.stored) ctx.hud.toast(`Your best time is saved. It has no ghost: that ends after ${LONGEST_GHOST / 60} minutes`, 6);
+    if (isBest && whole) keep(course, car, time);
     recording = false;
-    if (!isBest) return;
-    while (path.count < Math.floor(time * GHOST_RATE + 1e-6) + 1) record();
-    record();
-    const stored = store.put({ rules: RACE_RULES, seed: plan.seed, car, time, path: path.toText() });
-    if (!stored && race.records.stored) ctx.hud.toast('Your best time is saved, but this browser had no room for its ghost', 6);
   });
+  function keep(course, car, time) {
+    const samples = samplesFor(time);
+    while (path.count < samples && record());
+    if (path.count !== samples) return;
+    const stored = store.put({ rules: RACE_RULES, seed: plan.seed, car: recordKey(course, car), time, path: path.toText() });
+    if (!stored && race.records.stored) ctx.hud.toast('Your best time is saved, but this browser had no room for its ghost', 6);
+  }
 
   return {
     get shown() {
@@ -65,7 +71,7 @@ export function createGhostSystem(ctx) {
         run = race.runs;
         recording = false;
         hide();
-        const best = store.get(RACE_RULES, plan.seed, race.car);
+        const best = store.get(RACE_RULES, plan.seed, recordKey(race.courseId, race.car));
         const data = best && best.time === race.best ? readPath(best.path, best.time) : null;
         if (data) shown = { path: data, time: best.time, mesh: meshes[race.car] };
       }

@@ -20,36 +20,44 @@ the people in the street take it when you drive on the pavement.
 
 | | |
 |---|---|
-| ![People wait and walk at a downtown crossing while a silver blue saloon turns the corner](docs/media/street.jpg) | ![An off-road car with its lamps on turns at a wet crossing at night, past lit office windows](docs/media/night.jpg) |
+| ![A woman walks over a crossing downtown while cars wait and turn behind her](docs/media/street.jpg) | ![People with umbrellas at a wet crossing at night, below lit office windows](docs/media/night.jpg) |
 | **Traffic and people** that react to what you do. | **Day, night and weather.** Rain, storms, fog and wet roads. |
 | ![A yellow tow truck pulls a white saloon, its front wheels off the ground, past a row of shops](docs/media/tow.jpg) | ![A dented red coupe in the rain at night, with neon signs and lit shops along the street](docs/media/damage.jpg) |
 | **Tow any car** with the truck and its winch. | **Damage you can see:** dents, cracked glass and broken lamps. |
-| ![The towers of the city from above at dusk, with many lit windows](docs/media/city.jpg) | ![A man stands on the wooden boardwalk, with a loading crane and a shed at the docks behind the beach](docs/media/boardwalk.jpg) |
-| **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, beach and docks. |
+| ![The towers of the city from above at dusk, with many lit windows](docs/media/city.jpg) | ![A man walks along the wooden boardwalk past shops with awnings, with containers and a rusty shed across the water](docs/media/boardwalk.jpg) |
+| **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, shops, beach and docks. |
+| ![An off-road car drives along the road to the harbour, with sheds, pylons and the pale towers of the skyline ahead](docs/media/harbour-road.jpg) | ![The city map with the names of streets and places, and the starts of races and activities](docs/media/map.jpg) |
+| **Drive out to the harbour** and the wasteland. | **Always something to do:** races, activities and speed traps on the map. |
 
-## New in 0.3.0
+## New in 0.3.5
 
-- **Traffic.** Cars with drivers who keep to their lanes, stop at red lights, give way and use the horn.
-- **People in the street.** They walk, talk, sit, wait at crossings and open umbrellas in the rain. They step back from a
-  car that comes too close, run from danger, and fall if you hit them, without gore.
-- **Take any car.** If somebody is at the wheel, the driver is pulled out.
-- **A tow truck** with a winch and a hook. One stands somewhere in the city, and it tows any car.
-- **New bodies for all cars**, and a calmer view with less stretching at the edges. The field of view is a setting.
-- **Softer light:** haze by day, deep blue nights, and calmer streets and walls.
-- **You decide how full it is:** "Traffic and people" in the settings goes down to none, on phones too. Phones start
-  with few. Phones, tablets and gamepads are still new:
+- **Three races in every city:** the old loop, a short sprint and a long run by the harbour. Each has its own best
+  times, the ghost of your best run and a link to challenge a friend.
+- **Three more activities:** slide the red coupe for points, fetch a car with the tow truck, drive three passengers.
+- **Speed traps, tin boats and photo tasks:** four yellow boxes remember how fast you passed, ten tin boats are hidden
+  for people on foot, and five things want their picture taken.
+- **A page with all results** in the menu, each with its challenge link.
+- **The first music,** in the menu and in the city from evening to early morning, with its own slider.
+- **Your own keys and gamepad buttons,** sprint by hold or toggle, larger text and display, and less camera motion.
+- **A finer city:** shop fronts, lit windows, stone doorways, sheds, cranes and containers along the harbour road, shops on the
+  boardwalk, gulls, a skyline in the haze and people who fall and stand more naturally.
+- **You take more in a crash:** health falls more slowly at speed, and heals all the way.
+- **Smaller things:** a minute to get back to your car in a race, a map legend that folds away, and a clear message when
+  the browser cannot store a result or loses the graphics.
+- **Race times stay.** Best results of Parcel Round and Smash Minute start again, because the streets hold more to break.
+- Phones, tablets and gamepads are still new:
   please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
-- **Race times stay.** Best results of the two small activities start again, because the streets now hold more to break.
 
-**Earlier:** 0.1.6 brought photographed surfaces, visible damage, two small activities and the same city in every browser,
-0.1.5 day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds,
-0.1.2 the ultra setting and the frame limit, 0.1.1 richer light and reflections.
+**Earlier:** 0.3.0 brought traffic and people who react, the tow truck, new car bodies and a calmer view, 0.1.6 photographed
+surfaces, visible damage, two small activities and the same city in every browser, 0.1.5 day, night and weather, streets
+with bends, challenge links and photo mode, 0.1.3 the first sounds, 0.1.2 the ultra setting and the frame limit, 0.1.1
+richer light and reflections.
 
 ## What's in it
 
 - **Four vehicles that handle differently:** the Marlow 4 saloon, the Corvane S coupe, the Brant X
   off-roader and the Haskin Tow truck. Only the coupe spins on the handbrake.
-- **A checkpoint race** and two small activities, with your best results saved and links to challenge a friend.
+- **Three checkpoint races, five activities and four speed traps**, with your best results saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
 - **Health and stamina**, so falls and hard crashes hurt.
@@ -72,7 +80,7 @@ the people in the street take it when you drive on the pavement.
 | <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
 | <kbd>F</kbd> | B | Start the race or an activity, at its marker on the map |
 | <kbd>R</kbd> | X | Reset the car; a second time repairs it |
-| <kbd>Esc</kbd> | Menu | Pause and settings |
+| <kbd>Esc</kbd> | Menu | Pause, results and settings, where keys and buttons can be changed |
 
 On a phone or tablet the left thumb walks or steers, dragging on the right looks around, and every other action has a
 button with its name. Hold the phone sideways.
@@ -82,12 +90,11 @@ button with its name. Hold the phone sideways.
 What is planned, in this order. Plans can change, and there are no dates.
 
 1. **Better looks:** finer buildings, shops, trees, harbour and water.
-2. **More to do in the city:** more races, time trials, taxi rides and hidden things to find.
-3. **More driving:** gears, weight you can feel in bends, damage that slows the car, and the first music.
-4. **Police:** a wanted level, chases and ways to get away.
-5. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
-6. **Combat:** stylised, with no gore.
-7. **Missions and a story:** side jobs, money, a garage and a safehouse.
+2. **More driving:** gears, weight you can feel in bends, and damage that slows the car.
+3. **Police:** a wanted level, chases and ways to get away.
+4. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+5. **Combat:** stylised, with no gore.
+6. **Missions and a story:** side jobs, money, a garage and a safehouse.
 
 ## How it is made
 
@@ -140,7 +147,9 @@ the browser's own maths slightly disturbed, and expects the same cities.
 
 **Not covered by a fingerprint:** colours, textures, decoration without collision, where cars are parked, and
 the finished picture. Those are compared by eye, with screenshots from the fixed camera spots in
-`tests/shots.js`. The tests are run by hand before a release; there is no automatic run on GitHub.
+`tests/shots.js`. All tests are run by hand before a release. After
+a push, GitHub runs them again in Chrome and Firefox, and the fingerprints in two more browsers, see
+[check.yml](.github/workflows/check.yml).
 
 `python tools/check_paths.py` checks that every file path and file version is right before a commit.
 

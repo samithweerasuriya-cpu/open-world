@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { ATMOSPHERE, SEA_LEVEL, SHADOWS } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { shared, SHARED_GLSL } from './shader-kit.js';
+import { createSkyline } from './skyline.js';
 import { createStreetPicture } from './street-picture.js';
+import { quayOf } from './plan-waterfront.js';
+import { QUAY } from './terrain.js';
 import { applyToneCurve } from './tone-curve.js';
 
 const FLASH = 3.2;
@@ -24,6 +27,7 @@ export function createAtmosphere(scene, plan) {
   scene.add(ambient, light, light.target);
   const dome = createDome(scene);
   createSea(scene, plan);
+  createSkyline(scene, plan.seed);
   const gulls = createGulls(scene, plan);
   const street = createStreetPicture();
   shared.uStreet.value = street.texture;
@@ -232,8 +236,9 @@ function createDome(scene) {
 /** Depth follows terrain.js: a gentle shelf, then the drop. */
 function createSea(scene, plan) {
   const shoreX = plan.network.cityRect.x0 - 14;
+  const quay = quayOf(plan.network.cityRect);
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...shared, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShoreX: { value: shoreX }, uSeaLevel: { value: SEA_LEVEL } },
+    uniforms: { ...shared, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShoreX: { value: shoreX }, uSeaLevel: { value: SEA_LEVEL }, uQuay: { value: new THREE.Vector2(quay.z0, quay.z1) } },
     transparent: true,
     fog: true,
     vertexShader: `
@@ -248,6 +253,7 @@ function createSea(scene, plan) {
     fragmentShader: `
       varying vec3 vWorld;
       uniform float uShoreX, uSeaLevel;
+      uniform vec2 uQuay;
       ${SHARED_GLSL}
       #include <fog_pars_fragment>
       void main() {
@@ -255,27 +261,29 @@ function createSea(scene, plan) {
         float dist = length(cameraPosition - vWorld);
         float s = uShoreX - vWorld.x;
         float bed = -0.1 - 1.1 * pow(clamp(s / 60.0, 0.0, 1.0), 1.3) - 8.0 * smoothstep(52.0, 150.0, s);
+        bed -= ${QUAY.deep.toFixed(2)} * smoothstep(0.0, ${QUAY.wall.toFixed(1)}, s) * smoothstep(0.0, ${QUAY.fade.toFixed(1)}, min(p.y - uQuay.x, uQuay.y - p.y));
         float slowNoise = texture2D(uNoise, p * 0.021 + vec2(uTime * 0.004, 0.0)).g;
         float lap = 0.09 * sin(uTime * 0.7 + slowNoise * 7.0 + p.y * 0.05);
         float depth = uSeaLevel - bed + lap * smoothstep(1.2, 0.1, uSeaLevel - bed);
         if (depth < 0.0) discard;
-        // Three wave sets sliding over each other; calmer with distance.
+        // Swell from the open sea, and three wave sets sliding over each other; calmer with distance.
+        vec4 swell = texture2D(uNoise, p * vec2(0.021, 0.0085) + uTime * vec2(0.0085, 0.002));
         vec2 w1 = texture2D(uNoise, p * 0.034 + uTime * vec2(0.011, 0.006)).rg - 0.5;
         vec2 w2 = texture2D(uNoise, p * 0.11 + uTime * vec2(0.017, -0.013)).gb - 0.5;
         vec2 w3 = texture2D(uNoise, p * 0.37 - uTime * vec2(0.031, 0.02)).br - 0.5;
         float calm = 1.0 / (1.0 + dist * 0.012);
-        vec2 slope = (w1 * 0.3 + w2 * 0.3 * calm + w3 * 0.24 * calm) * (0.35 + 0.65 * smoothstep(0.0, 1.5, depth));
+        vec2 slope = ((swell.rb - 0.5) * 0.26 + w1 * 0.3 + w2 * 0.34 * calm + w3 * 0.26 * calm) * (0.35 + 0.65 * smoothstep(0.0, 1.5, depth));
         vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
         vec3 view = normalize(vWorld - cameraPosition);
         vec3 r = reflect(view, n);
         r.y = abs(r.y);
         float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(-view, n), 0.0), 5.0);
         vec3 shallow = vec3(0.19, 0.2, 0.165);
-        vec3 deep = vec3(0.035, 0.062, 0.07);
+        vec3 deep = vec3(0.05, 0.078, 0.078);
         vec3 body = mix(shallow, deep, smoothstep(0.1, 3.5, depth)) * uDaylight;
         vec3 sky = mix(uHorizon, uZenith, sqrt(r.y));
         sky = mix(sky, uCloudDark, 0.4 * texture2D(uNoise, r.xz * 0.2 + uTime * 0.0012).r);
-        vec3 col = mix(body, sky, clamp(fresnel * 0.85, 0.0, 1.0));
+        vec3 col = mix(body, sky, clamp(fresnel * 0.62, 0.0, 1.0));
         col += uSunColor * pow(max(dot(r, uSunDir), 0.0), 180.0) * 0.6 * uDaylight;
         // Foam: a broken line at the edge, a second roller behind it, flecks further out.
         float lace = texture2D(uNoise, p * 0.4 + slope * 0.6).b * 0.6 + texture2D(uNoise, p * 1.3 - uTime * 0.01).g * 0.4;
@@ -283,6 +291,11 @@ function createSea(scene, plan) {
         float roller = smoothstep(0.05, 0.0, abs(depth - 0.2 - 0.09 * sin(uTime * 0.5 + slowNoise * 9.0)));
         float foam = smoothstep(0.38, 0.62, lace + edge * 0.45 - 0.12) * max(edge, roller * 0.7);
         foam += 0.35 * smoothstep(0.67, 0.78, lace) * smoothstep(0.62, 0.75, texture2D(uNoise, p * 0.02 + uTime * 0.003).b) * calm;
+        // Small white crests where the swell stands high.
+        float high = swell.r * 0.6 + (w1.x + 0.5) * 0.4;
+        foam += 0.7 * smoothstep(0.66, 0.76, high) * smoothstep(0.56, 0.7, lace) * smoothstep(1.5, 3.5, depth) * calm;
+        // The quay's wall keeps the light off the water at its foot.
+        col *= 1.0 - 0.45 * smoothstep(2.2, 0.0, s) * step(uQuay.x, p.y) * step(p.y, uQuay.y);
         col = mix(col, vec3(0.62, 0.64, 0.63) * uDaylight * (1.0 - 0.8 * uNight), clamp(foam, 0.0, 1.0));
         float alpha = clamp(smoothstep(0.0, 0.9, depth) * 0.75 + fresnel * 0.5 + foam + 0.12, 0.0, 0.98);
         gl_FragColor = vec4(col, alpha);

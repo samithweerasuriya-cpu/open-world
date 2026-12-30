@@ -34,6 +34,7 @@ export function createCameraRig(ctx) {
   const from = new THREE.Vector3();
   let lookYaw = 0; // first person in a car: relative to the car
   let lookPitch = 0;
+  let height = 0; // of the target behind a car, which follows slowly with less motion
   let clearing = false; // third person: keep the line from camera to target free of poles
 
   const rig = {
@@ -63,6 +64,7 @@ export function createCameraRig(ctx) {
       input.takeLook(look);
       clearing = false;
       const { sensitivity, invertY } = ctx.settings.values;
+      const calm = Boolean(ctx.comfort?.calm);
       const dx = look.x * CAMERA.mouseSensitivity * sensitivity;
       const dy = look.y * CAMERA.mouseSensitivity * sensitivity * (invertY ? -1 : 1);
       mouseIdle = look.x || look.y ? 0 : mouseIdle + dt;
@@ -101,7 +103,8 @@ export function createCameraRig(ctx) {
         const vehicle = entities.get(vehicleId, 'vehicle');
         heading.set(0, 0, -1).applyQuaternion(render.rotation);
         const carYaw = Math.atan2(-heading.x, -heading.z);
-        const pace = Math.min(1, Math.abs(vehicle.speed) / (HANDLING[vehicle.type].topSpeed / 3.6));
+        // With less motion the view neither widens nor draws back with speed.
+        const pace = calm ? 0 : Math.min(1, Math.abs(vehicle.speed) / (HANDLING[vehicle.type].topSpeed / 3.6));
         fov += pace * CAMERA.fast;
         if (first) {
           if (mouseIdle > CAMERA.car.recentreDelay && Math.abs(vehicle.speed) > 3) {
@@ -112,7 +115,9 @@ export function createCameraRig(ctx) {
           lookPitch = THREE.MathUtils.clamp(lookPitch - dy, -0.9, 0.7);
           const [ex, ey, ez] = vehicles.eye(vehicleId);
           camera.position.set(ex, ey, ez).applyQuaternion(render.rotation).add(render.position);
-          camera.quaternion.copy(render.rotation).multiply(lookRotation.setFromEuler(euler.set(lookPitch, lookYaw, 0)));
+          if (calm) camera.quaternion.setFromEuler(euler.set(0, carYaw, 0)); // the horizon stays level
+          else camera.quaternion.copy(render.rotation);
+          camera.quaternion.multiply(lookRotation.setFromEuler(euler.set(lookPitch, lookYaw, 0)));
           rig.yaw = wrap(carYaw + lookYaw);
           rig.pitch = CAMERA.car.pitch;
         } else {
@@ -124,6 +129,8 @@ export function createCameraRig(ctx) {
           }
           target.copy(render.position);
           target.y += CAMERA.car.height;
+          if (calm && Math.abs(target.y - height) < 1.5 && sinceSwitch > SLIDE) target.y = height += (target.y - height) * damp(5, dt);
+          else height = target.y;
           towed += ((ctx.towing?.state.vehicleId == null ? 0 : TOWING.camera) - towed) * damp(2, dt);
           follow(dt, (CAMERA.car.distance + pace * 1.2 + towed) * back, 0, vehicles.bodyOf(vehicleId));
         }
@@ -141,7 +148,7 @@ export function createCameraRig(ctx) {
 
   function follow(dt, wanted, shoulder, body) {
     // Slide between walker and car instead of cutting; a teleport still cuts.
-    const slide = 1 - ease(sinceSwitch / SLIDE);
+    const slide = ctx.comfort?.calm ? 0 : 1 - ease(sinceSwitch / SLIDE);
     if (slide > 0 && from.distanceToSquared(target) < 64) target.lerp(from, slide);
     const ignoreBody = body ?? (sinceSwitch < SLIDE ? leftBody : null);
     camera.rotation.set(rig.pitch, rig.yaw, 0, 'YXZ');

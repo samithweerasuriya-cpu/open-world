@@ -22,8 +22,8 @@ export default async function (test) {
 
   await test('collisions are unchanged', () => {
     // New numbers here also mean a new CONTENT_VERSION in world/city-plan.js, or old results of the small activities are compared.
-    const all = { 1: 4040354333, 2: 3683571217, 7: 2337372744, 42: 1265936576, 99: 3238207776 };
-    const withoutProps = { 1: 3737536547, 2: 1303429459, 7: 1165514973, 42: 3103421209, 99: 3417292451 };
+    const all = { 1: 1294990840, 2: 757916269, 7: 3359196154, 42: 2809120838, 99: 1769110221 };
+    const withoutProps = { 1: 1848655725, 2: 2660414434, 7: 2208510546, 42: 3699348363, 99: 2141318307 };
     for (const seed of Object.keys(all)) {
       const plan = createCityPlan(Number(seed));
       assert(colliderHash(plan, false) === withoutProps[seed], `seed ${seed}: ground, buildings or structures moved`);

@@ -14,10 +14,11 @@ import { createImpacts } from './impacts.js';
 import { createSignals } from './signals.js';
 import { startMakingSounds } from './make-sounds.js';
 import { createMixer } from './mixer.js';
+import { createMusic, createMusicMaker, musicFor } from './music.js';
 import { createPlaces } from './places.js';
 import { SOUNDS } from './sounds.js';
 import { createTowerBell } from './tower-bell.js';
-import { AUDIO, WINCH } from './spec.js';
+import { AUDIO, MUSIC, WINCH } from './spec.js';
 
 /**
  * Begin to make every sound beside the loading, as early as possible; `finish` of what it returns waits for them.
@@ -46,6 +47,9 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let beds = null;
   let places = null;
   let singles = null;
+  let music = null;
+  let started = false; // the player has left the start menu
+  const moment = { id: null, held: false, rain: 0 };
   const around = noPlace();
   let thunder = 0; // how strong the next one is, and in how many seconds
   let thunderIn = 0;
@@ -53,10 +57,25 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let since = 0;
 
   const setVolumes = () => {
-    const { volume, effects, ambience, muted } = ctx.settings.values;
-    mixer?.setVolumes({ master: volume, effects, ambience, muted });
+    const { volume, effects, ambience, music: tune, muted } = ctx.settings.values;
+    mixer?.setVolumes({ master: volume, effects, ambience, music: tune, muted });
   };
-  const settle = () => mixer?.setOpen(!ctx.loop.paused && !document.hidden);
+  const settle = () => {
+    mixer?.setOpen(!ctx.loop.paused && !document.hidden);
+  };
+  const shown = () => {
+    settle();
+    listen(0); // a hidden tab has slow timers
+  };
+  /** By a timer, as it also plays in the menu, where `update` does not run. */
+  const listen = (dt) => {
+    if (!music || context.state !== 'running') return;
+    const { music: tune, volume, muted } = ctx.settings.values;
+    if (!tune || !volume || muted) moment.held = true; // nobody would hear it, so nothing is made or used up
+    else musicFor(moment, ctx, { started, hidden: document.hidden }, dt);
+    music.update(dt, moment);
+  };
+  const ticking = setInterval(listen, MUSIC.every * 1000, MUSIC.every);
   const start = () => {
     if (!context && !failed) {
       try {
@@ -69,6 +88,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
         places = createPlaces(ctx.plan);
         beds = createBeds(mixer);
         singles = createAround(ctx.plan, places, play);
+        music = createMusic({ play: mixer.playMusic }, createMusicMaker(context, MUSIC.by[ctx.phone ? 'phone' : 'other']));
         setVolumes();
       } catch (error) {
         failed = true;
@@ -131,15 +151,25 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     ctx.events.on('person_called', timed(({ sound, strength, position }) => mixer.play(sound, strength, position))),
     ctx.events.on('game_paused', settle),
     ctx.events.on('game_resumed', () => {
+      started = true;
       start();
       settle();
     }),
   ];
-  document.addEventListener('visibilitychange', settle);
+  document.addEventListener('visibilitychange', shown);
+  /** The first click or key anywhere in the start menu lets it have music. */
+  const greet = () => {
+    if (!started && ctx.loop.paused) start();
+  };
+  for (const kind of ['click', 'keydown']) document.addEventListener(kind, greet, { once: true });
 
   return {
     /** Call from a click: some browsers start sound only inside one. */
     start,
+    /** Call when the start menu comes back. */
+    toStart() {
+      started = false;
+    },
     /** Call after the player changed a volume or muted the sound. */
     setVolumes,
     get car() {
@@ -148,6 +178,10 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     /** What the ambience is made of here. */
     get around() {
       return around;
+    },
+    /** The piece that is heard now, or null. */
+    get music() {
+      return music?.playing ?? null;
     },
     get horn() {
       return horn;
@@ -201,8 +235,11 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     },
     dispose() {
       signals.dispose();
+      clearInterval(ticking);
+      music?.stop();
+      for (const kind of ['click', 'keydown']) document.removeEventListener(kind, greet);
       for (const stop of stopListening) stop();
-      document.removeEventListener('visibilitychange', settle);
+      document.removeEventListener('visibilitychange', shown);
       context?.close().catch(() => {});
       mixer = null;
     },

@@ -1,7 +1,8 @@
 import { CAMERA, SINGLE_COST } from '../config.js';
 import { needsReload, PHONE_CHOICES } from '../core/reload.js';
 import { PHONE_CROWDS, SINGLES, singleOfLevel } from '../core/single-settings.js';
-import { DAY_LENGTHS, FIELD_OF_VIEW, FRAME_LIMITS, QUALITY_CHOICES, SENSITIVITY, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
+import { DAY_LENGTHS, FIELD_OF_VIEW, FRAME_LIMITS, HUD_SIZE, MOTION_CHOICES, QUALITY_CHOICES, SENSITIVITY, SPRINT_CHOICES, TEXT_SIZE, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
+import { createKeysMenu } from './keys-menu.js';
 
 const element = (id) => document.getElementById(id);
 const title = (name) => name[0].toUpperCase() + name.slice(1);
@@ -27,6 +28,7 @@ function showChoice(row, value) {
 /** The settings page: graphics, sound, controls and game. */
 export function createSettingsMenu(ctx) {
   const { settings } = ctx;
+  const bindings = createKeysMenu(ctx);
   const question = element('reload-confirm');
   const slider = element('sensitivity');
   const view = element('fov');
@@ -118,6 +120,21 @@ export function createSettingsMenu(ctx) {
   };
   addChoices(element('day-choices'), DAY_LENGTHS, (length) => (length === 'off' ? 'Time stands still' : `${length} min`), (length) => setClock('dayLength', length));
   addChoices(element('weather-choices'), WEATHER_CHOICES, (kind) => (kind === 'auto' ? 'Changes' : title(kind)), (kind) => ctx.chooseWeather(kind));
+  const setComfort = (key, value) => {
+    settings.set(key, value);
+    ctx.comfort.apply();
+    menu.refresh();
+  };
+  addChoices(element('motion-choices'), MOTION_CHOICES, (kind) => ({ auto: 'As the computer', full: 'Full', less: 'Less' })[kind], (kind) => setComfort('motion', kind));
+  for (const [id, key, range] of [['text-size', 'textSize', TEXT_SIZE], ['hud-size', 'hudSize', HUD_SIZE]]) {
+    Object.assign(element(id), { ...range, step: 0.05 });
+    element(id).addEventListener('input', () => setComfort(key, Number(element(id).value)));
+  }
+  addChoices(element('sprint-choices'), SPRINT_CHOICES, (kind) => (kind === 'hold' ? 'Hold the key' : 'Press once'), (kind) => {
+    settings.set('sprint', kind);
+    ctx.applyBindings();
+    menu.refresh();
+  });
   addChoices(element('hours-choices'), [true, false], (hours24) => (hours24 ? '24 hours' : '12 hours'), (hours24) => setClock('hours24', hours24));
   const setTouch = (key, value) => {
     settings.set('touch', { ...settings.values.touch, [key]: value });
@@ -140,6 +157,7 @@ export function createSettingsMenu(ctx) {
     closeQuestion() {
       agreed = null;
       question.hidden = true;
+      bindings.stop();
     },
     refresh() {
       const { singles, qualityMode, qualityName } = ctx;
@@ -175,6 +193,13 @@ export function createSettingsMenu(ctx) {
       showChoice(element('day-choices'), settings.values.dayLength);
       showChoice(element('weather-choices'), settings.values.weather);
       showChoice(element('hours-choices'), settings.values.hours24);
+      showChoice(element('motion-choices'), settings.values.motion);
+      showChoice(element('sprint-choices'), settings.values.sprint);
+      for (const [id, key] of [['text-size', 'textSize'], ['hud-size', 'hudSize']]) {
+        element(id).value = settings.values[key];
+        element(`${id}-value`).textContent = `${Math.round(settings.values[key] * 100)}%`;
+      }
+      bindings.refresh();
       invert.checked = settings.values.invertY;
       element('pad-vibrate').checked = settings.values.padVibrate;
       stats.checked = !element('stats').hidden;

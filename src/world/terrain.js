@@ -1,6 +1,7 @@
 import { SEA_LEVEL } from '../config.js';
 import * as exact from '../core/exact-math.js';
 import { hashSeed } from '../core/rng.js';
+import { quayOf } from './plan-waterfront.js';
 
 export const smoothstep = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -11,6 +12,8 @@ const rectDistance = (r, x, z) =>
   exact.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
 
 const FLAT = -0.1; // just below road level so roads never fight the ground for depth
+/** Beside the row of shops the water is deep at once. The sea's shader knows the same numbers. */
+export const QUAY = { deep: 3.6, wall: 4, fade: 9 };
 const RIDGE = { start: 440, top: 506, height: 34 };
 
 /** Height field for shore, sea bed, low hills and the ridge that closes the map. */
@@ -32,10 +35,12 @@ export function createTerrain(seed, { cityRect, outerRects }, decks = []) {
     return top * (1 - v) + low * v;
   };
 
+  const quay = quayOf(cityRect);
   const height = (x, z) => {
     const seaward = cityRect.x0 - 14 - x;
     if (seaward > 0) {
-      const shore = 1.1 * exact.pow(Math.min(1, seaward / 60), 1.3);
+      const shore = 1.1 * exact.pow(Math.min(1, seaward / 60), 1.3)
+        + QUAY.deep * smoothstep(0, QUAY.wall, seaward) * smoothstep(0, QUAY.fade, Math.min(z - quay.z0, quay.z1 - z));
       return FLAT - shore - 8 * smoothstep(52, 150, seaward);
     }
     let distance = Infinity;

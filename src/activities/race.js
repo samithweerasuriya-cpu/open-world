@@ -1,12 +1,18 @@
 import { RACE } from '../config.js';
 import { yawOf } from '../core/transform.js';
-import { CAR_NAMES } from '../names.js';
+import { CAR_NAMES, COURSE_NAMES } from '../names.js';
 import { LAYOUT_VERSION } from '../roads/road-network.js';
 import { HANDLING_VERSION } from '../vehicles/handling.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 
 /** Times are only compared when they were driven on the same streets, with the same handling. */
 export const RACE_RULES = `${LAYOUT_VERSION}.${HANDLING_VERSION}`;
+
+/** What a best time and a ghost are kept under: the car, with the course before it on every course but the first. */
+export const recordKey = (course, car) => (course === 'loop' ? car : `${course}-${car}`);
+const KEY = new RegExp(`^(?:(?:${Object.keys(COURSE_NAMES).join('|')})-)?[a-z]{1,30}$`);
+/** Is this a name `recordKey` could have made? */
+export const isRecordKey = (key) => typeof key === 'string' && KEY.test(key);
 
 /** Best times by rules, city seed and car type, kept in the save. */
 export function createRecords(save, seed, rules = RACE_RULES) {
@@ -60,13 +66,21 @@ export function formatTime(seconds) {
  * costs time and nothing else. Getting out does not stop the clock, but only the car that
  * started can pass checkpoints.
  */
-export function createRace(ctx, course) {
+export function createRace(ctx, courses) {
   const { events, input, vehicles, player, entities, plan } = ctx;
   const records = createRecords(ctx.save, plan.seed);
-  const { start, checkpoints } = course;
   const race = {
-    course,
+    courses,
+    /** The course of this race, or of the start the player was at last. */
+    courseId: 'loop',
+    get course() {
+      return courses[race.courseId];
+    },
     records,
+    /** The best time on this course. */
+    bestOf(car) {
+      return records.best(recordKey(race.courseId, car));
+    },
     phase: 'idle',
     time: 0,
     index: 0,
@@ -77,21 +91,22 @@ export function createRace(ctx, course) {
     before: null, // the best time until the last finish
     record: false,
     runs: 0, // starts so far
-    /** Set by a challenge link: { car, time }. */
+    /** Set by a challenge link: { course, car, time }. */
     challenge: null,
-    result: null, // the last finished race, { car, time }
+    result: null, // the last finished race, { course, car, time }
     get active() {
       return race.phase === 'countdown' || race.phase === 'running';
     },
     get target() {
-      return race.active ? checkpoints[race.index] : null;
+      return race.active ? race.course.checkpoints[race.index] : null;
     },
     /** True when the player is at the start line. */
     atStart: false,
 
     /** Take the car of the challenge, wherever one stands, and start. */
     accept() {
-      const { car } = race.challenge;
+      const { course, car } = race.challenge;
+      race.courseId = course;
       const own = player.state.vehicleId;
       if (own !== null && entities.get(own, 'vehicle').type === car) race.vehicleId = own;
       else for (const [id, vehicle] of entities.all('vehicle')) if (vehicle.type === car && id !== own) { race.vehicleId = id; break; }
@@ -100,6 +115,7 @@ export function createRace(ctx, course) {
     },
     begin() {
       ctx.runs?.stop();
+      const { start, points } = race.course;
       const id = race.active || race.phase === 'finished' ? race.vehicleId : player.state.vehicleId;
       if (id === null) return;
       if (player.state.vehicleId !== id) {
@@ -113,14 +129,15 @@ export function createRace(ctx, course) {
       const yaw = yawOf(start.dirX, start.dirZ);
       ctx.cameraRig.face(yaw);
       ctx.hud.flash();
-      ctx.traffic?.close(ctx.traffic.waysOf(course.points));
+      ctx.traffic?.close(ctx.traffic.waysOf(points));
       vehicles.holdStill(RACE.countdown);
       Object.assign(race, {
-        runs: race.runs + 1, phase: 'countdown', time: 0, index: 0, countdown: RACE.countdown, vehicleId: id, car: type, best: records.best(type), record: false,
+        runs: race.runs + 1, phase: 'countdown', time: 0, index: 0, countdown: RACE.countdown, vehicleId: id, car: type, best: race.bestOf(type), record: false,
       });
     },
-    quit() {
-      if (race.active) ctx.hud.toast('Race ended');
+    /** @param {string} [why] */
+    quit(why = 'Race ended') {
+      if (race.active) ctx.hud.toast(why, 4);
       race.stop();
     },
     /** End it without a message. */
@@ -134,7 +151,16 @@ export function createRace(ctx, course) {
     fixedUpdate(dt) {
       const { vehicleId } = player.state;
       const { x, z } = ctx.focus.position;
-      race.atStart = !race.active && Math.hypot(x - start.x, z - start.z) < RACE.startReach;
+      race.atStart = false;
+      if (!race.active) {
+        for (const id in courses) {
+          if (Math.hypot(x - courses[id].start.x, z - courses[id].start.z) >= RACE.startReach) continue;
+          race.atStart = true;
+          if (id !== race.courseId) race.phase = 'idle'; // the result of another course has been read
+          race.courseId = id;
+        }
+      }
+      const { start, checkpoints } = race.course;
       if (race.phase !== 'idle' && input.wasPressed('restart_race')) return race.begin();
       if (race.atStart && vehicleId !== null && input.wasPressed('start_race')) {
         race.phase = 'idle';
@@ -146,7 +172,7 @@ export function createRace(ctx, course) {
         if (vehicleId !== race.vehicleId) return race.quit();
         if (race.countdown <= 0) {
           race.phase = 'running';
-          events.emit('race_started', { vehicleId: race.vehicleId, car: race.car, seed: plan.seed });
+          events.emit('race_started', { vehicleId: race.vehicleId, car: race.car, seed: plan.seed, course: race.courseId });
         }
         return undefined;
       }
@@ -156,7 +182,7 @@ export function createRace(ctx, course) {
       const p = entities.get(race.vehicleId, 'transform').current.position;
       if (vehicleId !== race.vehicleId || Math.hypot(p.x - target.x, p.z - target.z) > target.radius) return undefined;
       race.index += 1;
-      const state = { vehicleId: race.vehicleId, car: race.car, time: race.time, checkpoint: race.index, checkpoints: checkpoints.length };
+      const state = { vehicleId: race.vehicleId, course: race.courseId, car: race.car, time: race.time, checkpoint: race.index, checkpoints: checkpoints.length };
       if (race.index < checkpoints.length) {
         events.emit('race_checkpoint_passed', state);
         return undefined;
@@ -164,11 +190,11 @@ export function createRace(ctx, course) {
       race.index = checkpoints.length - 1;
       race.phase = 'finished';
       race.time = roundTime(race.time);
-      race.before = records.best(race.car);
+      race.before = race.bestOf(race.car);
       ctx.traffic?.close(null);
-      race.record = records.submit(race.car, race.time);
-      race.best = records.best(race.car);
-      race.result = { car: race.car, time: race.time };
+      race.record = records.submit(recordKey(race.courseId, race.car), race.time);
+      race.best = race.bestOf(race.car);
+      race.result = { course: race.courseId, car: race.car, time: race.time };
       if (race.record && !records.stored) ctx.hud.toast(NOT_KEPT, 6);
       events.emit('race_finished', { ...state, time: race.time, best: race.best, record: race.record });
       return undefined;
@@ -177,14 +203,15 @@ export function createRace(ctx, course) {
     /** What the prompt at the bottom of the screen should say, or ''. */
     prompt() {
       if (!race.atStart || race.phase === 'finished') return '';
-      if (player.state.vehicleId === null) return 'Bring a car here to start the race';
+      if (player.state.vehicleId === null) return `Bring a car here to start ${COURSE_NAMES[race.courseId]}`;
       const { type } = entities.get(player.state.vehicleId, 'vehicle');
-      const best = records.best(type);
-      return `${input.label('start_race')}  Start the race${best === null ? '' : `   ${CAR_NAMES[type]} best ${formatTime(best)}`}`;
+      const best = race.bestOf(type);
+      return `${input.label('start_race')}  Start ${COURSE_NAMES[race.courseId]}${best === null ? '' : `   ${CAR_NAMES[type]} best ${formatTime(best)}`}`;
     },
   };
 
   function placeOnLine(id) {
+    const { start } = race.course;
     // Move anything parked across the line out of the way.
     for (const [other] of entities.all('vehicle')) {
       const p = entities.get(other, 'transform').current.position;

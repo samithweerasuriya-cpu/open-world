@@ -8,7 +8,7 @@ import { createCarSounds } from '../../src/audio/car-sounds.js';
 import { makeLoops } from '../../src/audio/loops.js';
 import { createMixer } from '../../src/audio/mixer.js';
 import { createPlaces } from '../../src/audio/places.js';
-import { makeMusic, MUSIC } from './music.js';
+import { makeMusic, MUSIC, versionsOf } from './music.js';
 import { makeSounds, SOUNDS } from '../../src/audio/sounds.js';
 import { AROUND, BEDS, FEET } from '../../src/audio/spec.js';
 import { PLAYER } from '../../src/config.js';
@@ -465,31 +465,35 @@ window.soundPage = { get car() { return car; }, get carSounds() { return carSoun
     row.className = 'sound';
     const name = document.createElement('div');
     name.append(title, Object.assign(document.createElement('small'), { textContent: about }));
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Play' });
-    button.setAttribute('aria-pressed', 'false');
-    button.setAttribute('aria-label', `Play ${title}`);
-    button.addEventListener('click', () => {
-      const same = playing?.button === button;
-      stop();
-      if (same) return;
-      context ??= new AudioContext();
-      if (!made.has(id)) {
-        const data = makeMusic(id);
-        const buffer = context.createBuffer(1, data.length, RATE);
-        buffer.copyToChannel(data, 0);
-        made.set(id, buffer);
-      }
-      const source = new AudioBufferSourceNode(context, { buffer: made.get(id) });
-      const level = new GainNode(context, { gain: Number(document.querySelector('#volume').value) ** 2 });
-      source.connect(level).connect(context.destination);
-      source.start();
-      source.onended = () => playing?.source === source && stop();
-      playing = { source, button };
-      button.setAttribute('aria-pressed', 'true');
-    });
     const group = document.createElement('div');
     group.className = 'group';
-    group.append(button);
+    for (let version = 0; version < versionsOf(id); version++) {
+      const label = versionsOf(id) > 1 ? `Version ${version + 1}` : 'Play';
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+      button.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-label', `${label}: ${title}`);
+      button.addEventListener('click', () => {
+        const same = playing?.button === button;
+        stop();
+        if (same) return;
+        context ??= new AudioContext();
+        const key = `${id}-${version}`;
+        if (!made.has(key)) {
+          const { data, rate } = makeMusic(id, version);
+          const buffer = context.createBuffer(1, data.length, rate);
+          buffer.copyToChannel(data, 0);
+          made.set(key, buffer);
+        }
+        const source = new AudioBufferSourceNode(context, { buffer: made.get(key) });
+        const level = new GainNode(context, { gain: Number(document.querySelector('#volume').value) ** 2 });
+        source.connect(level).connect(context.destination);
+        source.start();
+        source.onended = () => playing?.source === source && stop();
+        playing = { source, button };
+        button.setAttribute('aria-pressed', 'true');
+      });
+      group.append(button);
+    }
     row.append(name, group);
     document.querySelector('#music').append(row);
   }

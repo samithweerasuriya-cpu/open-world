@@ -135,7 +135,7 @@ export function createReactions(ctx, walkers, { traffic }) {
     const from = Math.cos(wrap(Math.atan2(-vx, -vz) - person.yaw));
     Object.assign(person, {
       act: 'down', react: 'down', line: null, legs: [], leg: null, slideX: vx, slideZ: vz, falls: 0, fallsTo: from > 0 ? -1 : 1, seated: 0, v: 0, why: 'fell',
-      stage: 'falls', stageUntil: time + 0.45, badly: hurt > 9 || (hurt > 6 && person.temper.brave < 0.5), kind: 'step',
+      stage: 'falls', stageUntil: time + REACT.fall.seconds + 0.05, badly: hurt > 9 || (hurt > 6 && person.temper.brave < 0.5), kind: 'step',
     });
   };
   const dodge = (person, car) => {
@@ -225,8 +225,7 @@ export function createReactions(ctx, walkers, { traffic }) {
       person.stageUntil = time + seconds;
     };
     if (person.stage === 'falls') {
-      person.falls = Math.min(1, person.falls + dt / 0.42);
-      person.seated = Math.sin(person.falls * Math.PI) * 0.45; // the knees give way
+      person.falls = Math.min(1, person.falls + dt / REACT.fall.seconds);
       if (time > person.stageUntil) next('lies', rng.range(...REACT.fall.lies));
     } else if (person.stage === 'lies') {
       person.why = 'lies on the ground';

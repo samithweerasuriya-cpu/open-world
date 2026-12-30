@@ -47,7 +47,7 @@ export const FEET = {
  * prop-behaviour.js that can be hit needs one; a test checks it.
  */
 export const PROP_MATERIAL = {
-  bin: 'tin', newsRed: 'box', newsBlue: 'box', newsGreen: 'box', barrel: 'drum', scrap: 'scrap', bag: 'rubbish', bench: 'wood',
+  bin: 'tin', newsRed: 'box', newsBlue: 'box', newsGreen: 'box', barrel: 'drum', fence: 'tin', scrap: 'scrap', bag: 'rubbish', bench: 'wood',
   crate: 'slat', pallet: 'scrap', cableDrum: 'wood', aBoard: 'slat', cafeTable: 'box', stall: 'wood', planter: 'stone',
   lamp: 'pole', signal: 'pole', busPole: 'thin-pole', hydrant: 'iron', bollard: 'iron',
   tree: 'trunk', treeRust: 'trunk', rubble: 'stone', busStop: 'glass',
@@ -209,3 +209,16 @@ export const AROUND = {
  * one breath in to the next, at `from` and with nothing left. in: share of that until it goes out. strength: at both ends.
  */
 export const BREATH = { from: 0.35, until: 0.6, slow: 1.7, fast: 0.95, in: 0.42, strength: [0.45, 1] };
+
+/**
+ * Music. level: of a piece at full volume, before the slider. quiet: seconds between two pieces, from and to, in the menu and in
+ * the city. first: seconds before the first one. fade: seconds; pause is as quick as for every other sound. rain: share of the level a storm takes.
+ * ahead: seconds before it is due that a piece is made. every: seconds between two looks. by: keeps every so many samples, on phones and elsewhere.
+ * city: hours of the evening and the early morning; calm: m/s at which it may begin, and hurried: beyond which it leaves
+ * after `patience` seconds.
+ */
+export const MUSIC = {
+  level: 0.3, quiet: { 'last-ferry': [6, 9], 'grey-water': [120, 300] }, first: { 'last-ferry': 0.5, 'grey-water': 25 },
+  fade: { in: 2.5, out: 3, level: 2, pause: 0.25 }, rain: 0.5, ahead: 6, every: 0.25, by: { phone: 2, other: 1 },
+  city: { hours: [19.5, 6], calm: 17, hurried: 24, patience: 5 },
+};

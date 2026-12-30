@@ -4,6 +4,7 @@ import { createPlateAtlas } from '../world/atlases.js';
 import { createBlobGeometry } from '../world/props.js';
 import { extend } from '../world/shader-kit.js';
 import { BODIES, buildCarGeometry, buildDoorGeometry, buildWheelGeometry, buildWiperGeometry, DOOR, plateSpot } from './car-models.js';
+import { DRAWN_WHEEL } from './car-body.js';
 import { wheelConnection } from './car-physics.js';
 import { createWrecks } from './car-wrecks.js';
 
@@ -31,10 +32,13 @@ function createCarMaterials() {
         float dust = texture2D(uNoise, vWorld.xz * 0.6 + vWorld.y).g;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.08), 0.3 * dust * smoothstep(0.7, 0.2, vWorld.y));
         diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.12, 0.8, vWorld.y + 0.35 * n.y)); // the street below gives less light than the sky
-        float gloss = (0.055 + 0.6 * fresnel) * smoothstep(0.1, 0.6, vWorld.y) SCRAPED;
-        totalEmissiveRadiance += envColor(reflect(view, n)) * uDaylight * gloss;
+        vec3 seen = reflect(view, n);
+        float open = smoothstep(-0.1, 0.09, seen.y); // the line where the street ends and the sky begins runs along the sides
+        diffuseColor.rgb *= mix(0.8, 1.0, open);
+        float gloss = (0.05 + 0.6 * fresnel) * smoothstep(0.1, 0.6, vWorld.y) SCRAPED;
+        totalEmissiveRadiance += envColor(seen) * uDaylight * gloss * mix(0.3, 1.0, open) + envColor(seen) * uDaylight * 0.06 * open SCRAPED;
         MIRROR(gloss)
-      `.replace('SCRAPED', worn ? '* (1.0 - 0.8 * bare)' : '') });
+      `.replaceAll('SCRAPED', worn ? '* (1.0 - 0.8 * bare)' : '') });
   const glass = (key, worn = '', more = {}) => extend(lambert({ transparent: true, depthWrite: false }), { key, ...more, color: `${SHINE}
         // Tinted from straight on; at low angles the sky takes over.
         float low = 1.0 - clamp(-dot(view, n), 0.0, 1.0);
@@ -195,7 +199,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         const c = wheelConnection(slot.id, i);
         steering.setFromAxisAngle(Y_AXIS, i < 2 ? wheelState.steer : 0);
         rolling.setFromAxisAngle(X_AXIS, wheelState.spin[i]);
-        local.compose(position.set(c.x, c.y - wheelState.drop[i], c.z), steering.multiply(rolling), scale.set(width, radius, radius));
+        local.compose(position.set(c.x, c.y - wheelState.drop[i] - radius * (1 - DRAWN_WHEEL), c.z), steering.multiply(rolling), scale.set(width, radius * DRAWN_WHEEL, radius * DRAWN_WHEEL));
         if (!(i % 2)) local.multiply(FLIP); // hub caps face outward
         slot.wheels[i].multiplyMatrices(slot.matrix, local);
       }

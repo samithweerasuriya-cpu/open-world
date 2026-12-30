@@ -38,10 +38,10 @@ function limb(g, a, b, r0, r1, hex) {
 }
 
 const CROWNS = [
-  // Broad street plane, tall and narrow, low and spreading: [x, y, z, radius, squash]
-  { trunk: 2.3, lumps: [[0, 4.4, 0, 1.55, 0.85], [1, 3.7, 0.4, 1.05, 0.85], [-0.95, 3.9, -0.5, 1.1, 0.9], [0.1, 5.4, -0.2, 1, 0.8], [-0.2, 3.6, 1, 0.85, 0.8]] },
-  { trunk: 1.9, lumps: [[0, 3.3, 0, 1.05, 1.1], [0.15, 4.6, 0.1, 0.95, 1.15], [-0.1, 5.8, 0, 0.7, 1.2], [0.5, 3.6, -0.5, 0.75, 1], [-0.55, 4, 0.4, 0.7, 1]] },
-  { trunk: 2.1, lumps: [[0.4, 3.9, 0, 1.2, 0.65], [1.6, 3.7, 0.5, 0.95, 0.65], [-1.3, 3.8, -0.6, 1.1, 0.65], [-0.5, 4.3, 1, 0.95, 0.65], [0.3, 4.5, -1.1, 0.95, 0.7]] },
+  // Round street tree, tall and narrow, broad: [x, y, z, radius, squash]
+  { trunk: 2.3, lumps: [[0, 4.4, 0, 1.45, 0.95], [0.85, 3.85, 0.45, 1, 0.9], [-0.8, 3.95, -0.5, 1.05, 0.9], [0.1, 5.35, -0.1, 0.95, 0.85], [-0.35, 3.75, 0.85, 0.85, 0.85], [0.45, 4, -0.85, 0.85, 0.85]] },
+  { trunk: 2, lumps: [[0, 3.35, 0, 1.05, 1.05], [0.12, 4.55, 0.1, 1, 1.15], [-0.08, 5.7, 0, 0.72, 1.2], [0.45, 3.7, -0.45, 0.8, 1], [-0.5, 4, 0.4, 0.8, 1]] },
+  { trunk: 2.2, lumps: [[0.1, 4.2, 0, 1.4, 0.8], [1.15, 3.9, 0.4, 1, 0.8], [-1.1, 3.95, -0.4, 1.05, 0.8], [-0.4, 4, 0.95, 0.95, 0.8], [0.35, 4.05, -1, 0.95, 0.8]] },
 ];
 
 /** Leaf cards scattered through overlapping lumps. Instance colour gives the leaf hue. */
@@ -50,8 +50,14 @@ export function tree(shape, cards, size) {
   const rng = createRng('tree', shape);
   const { trunk, lumps } = CROWNS[shape];
   const BARK = 0x9a8c7e;
-  limb(g, [0, -0.1, 0], [0.05, trunk, 0.03], 0.19, 0.12, BARK);
-  for (const [x, y, z] of lumps) limb(g, [0.05, trunk - 0.15, 0.03], [x * 0.75, y - 0.2, z * 0.75], 0.085, 0.03, BARK);
+  limb(g, [0, -0.1, 0], [0.01, 0.3, 0.01], 0.23, 0.15, BARK);
+  limb(g, [0.01, 0.3, 0.01], [0.05, trunk, 0.03], 0.15, 0.115, BARK);
+  for (const [x, y, z] of lumps) {
+    // Each branch leaves the trunk steeply and bends outwards.
+    const bend = [x * 0.35 + 0.05, trunk + (y - trunk) * 0.55, z * 0.35 + 0.03];
+    limb(g, [0.05, trunk - 0.12, 0.03], bend, 0.08, 0.05, BARK);
+    limb(g, bend, [x * 0.85, y + 0.1, z * 0.85], 0.05, 0.02, BARK);
+  }
   const volume = lumps.reduce((sum, l) => sum + l[3] ** 2, 0);
   for (const [x, y, z, r, squash] of lumps) {
     const count = Math.max(2, Math.round((cards * r * r) / volume));
@@ -61,7 +67,7 @@ export function tree(shape, cards, size) {
       const turn = i * 2.39996 + rng.range(-0.3, 0.3);
       const flat = Math.sqrt(1 - h * h);
       const out = [Math.cos(turn) * flat, h, Math.sin(turn) * flat];
-      const depth = rng.range(0.55, 0.95) * r;
+      const depth = rng.range(0.5, 0.86) * r; // inside the lump, so no card sticks out alone
       const centre = [x + out[0] * depth, y + out[1] * depth * squash, z + out[2] * depth];
       const tilt = unit([out[0] + rng.range(-0.7, 0.7), out[1] + rng.range(-0.5, 0.7), out[2] + rng.range(-0.7, 0.7)]);
       const right = unit([tilt[2], 0.001, -tilt[0]]);
@@ -170,6 +176,24 @@ function rubble() {
     g.box(rng.range(-0.95, 1.1), 0, rng.range(-0.8, 0.95), s * 1.4, s * 0.8, s, brick ? 0x86503f : 0x8d8a81, { topX: s * rng.range(0.7, 1.2), topZ: s * 0.7, shiftX: rng.range(-0.05, 0.05) });
   }
   for (const [x, z, lean] of [[0.2, 0.1, 0.3], [-0.2, -0.1, -0.25]]) g.box(x, 0.3, z, 0.03, 0.9, 0.03, 0x6b4a38, { shiftX: lean });
+  return g;
+}
+
+/** Three metres of wire fence: posts and rails, the wire is drawn by its own material. */
+function fence() {
+  const g = new GeoBuilder();
+  const POST = 0x8b8f8f;
+  for (const x of [-1.48, 1.48]) {
+    g.prism(x, 0, 0, 0.032, 0.032, 1.98, 6, POST, { top: 0x6d7171 });
+    g.box(x, -0.05, 0, 0.16, 0.08, 0.16, 0x77756e);
+  }
+  for (const y of [0.1, 1.88]) g.box(0, y, 0, 2.94, 0.035, 0.035, POST, { bottom: true });
+  return g;
+}
+
+function fenceWire() {
+  const g = new GeoBuilder();
+  g.quad([-1.47, 0.11, 0], [1.47, 0.11, 0], [1.47, 1.89, 0], [-1.47, 1.89, 0], 0x9a9e9e);
   return g;
 }
 
@@ -287,6 +311,8 @@ const PROP_TYPES = {
   bench: { near: bench, split: 90, blob: 1.1 },
   bollard: { near: bollard, split: 90, blob: 0.42 },
   rubble: { near: rubble, split: 130 },
+  fence: { near: fence, split: 130 },
+  fenceWire: { near: fenceWire, split: 130, material: 'wire' },
   barrel: { near: barrel, split: 110 },
   stones: { near: stones, split: 40 },
   scrap: { near: scrap, split: 48 },
@@ -303,12 +329,12 @@ const PROP_TYPES = {
 };
 for (let i = 0; i < CROWNS.length; i++) {
   PROP_TYPES[`tree${i}`] = {
-    near: () => tree(i, 120, 0.62), far: () => tree(i, 26, 1.15), split: 62, range: 999, material: 'foliage', shadow: true, blob: 1.1,
+    near: () => tree(i, 170, 0.5), far: () => tree(i, 34, 0.95), split: 62, range: 999, material: 'foliage', shadow: true, blob: 1.1,
   };
 }
 export const PROP_NAMES = Object.keys(PROP_TYPES);
 const GREENS = [0x5a6638, 0x667040, 0x4d5c36, 0x6f7345];
-const RUSTS = [0x8a5f34, 0x94703a, 0x7a4c2e, 0x83743c];
+const RUSTS = [0x7d7238, 0x877a3a, 0x7c6233, 0x6d713c, 0x83743c]; // yellowing, one in five nearly brown
 const STRAWS = [0x7a7350, 0x6c6e48, 0x857a55, 0x5f6640];
 
 const BLOB_CAPACITY = 1400;

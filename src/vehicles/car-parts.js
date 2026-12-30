@@ -9,7 +9,8 @@ const WHITE = 0xffffff;
 const SEAM = 0x0c0d0e;
 const RUBBER = 0x1b1e20;
 const PLASTIC = 0x33383a;
-const SHELL = 0x3b4043; // inside of a lamp
+const SHELL = 0x646b6e; // inside of a lamp, under clear glass
+const DEEP = 0x34393b; // its shaded upper part
 const REFLECTOR = 0xd9dedf;
 const BULB = 0xfff4d2;
 const ORANGE = 0xc97428;
@@ -30,7 +31,7 @@ function disc(target, skin, end, d, y, radius, off, hex, sides = 10) {
 }
 
 /** Lamps, grille, bumpers and everything else on the two ends. @returns {{ front: number[], back: number[] }} middle of the right lamps */
-export function addEnds(trim, skin, id) {
+export function addEnds(paint, trim, skin, id) {
   const { style, sill, front, back } = skin;
   const boxy = id === 'offroader' || id === 'towtruck';
   const nose = skin.shoulder(front);
@@ -42,11 +43,12 @@ export function addEnds(trim, skin, id) {
   };
 
   // Front lamps: a dark housing, two reflectors with a bulb, the orange part at the corner, a bright rim below.
-  const [in0, out0] = { saloon: [0.42, 1.06], coupe: [0.4, 1.08], offroader: [0.5, 0.93], towtruck: [0.5, 0.96] }[id];
-  const top = nose - (boxy ? 0.075 : 0.07);
+  const [in0, out0] = { saloon: [0.42, 1.08], coupe: [0.34, 1.06], offroader: [0.72, 0.97], towtruck: [0.56, 0.96] }[id];
+  const top = nose - (boxy ? 0.075 : id === 'coupe' ? 0.12 : 0.07);
   const foot = top - style.lamp;
-  const lower = (t) => (boxy ? foot : foot + 0.045 * (1 - t) ** 2 + 0.035 * t ** 3);
-  const upper = (t) => (boxy ? top : top - (id === 'coupe' ? 0.035 : 0.02) * (1 - t) + 0.012 * t);
+  const plain = boxy || id === 'coupe';
+  const lower = (t) => (plain ? foot : foot + 0.045 * (1 - t) ** 2 + 0.035 * t ** 3);
+  const upper = (t) => (plain ? top : top - 0.02 * (1 - t) + 0.012 * t);
 
   skin.patch(trim, 'front', in0 - 0.012, out0 + 0.012, (t) => lower(t) - 0.012, (t) => upper(t) + 0.012, 0.003, SEAM, 7);
   skin.patch(trim, 'front', in0, out0, lower, upper, 0.007, SHELL, 7);
@@ -54,27 +56,38 @@ export function addEnds(trim, skin, id) {
   const share = (d) => (d - in0) / (out0 - in0);
   skin.patch(trim, 'front', turn, out0 - 0.01, (t) => lower(mix(0.8, 0.98, t)) + 0.01, (t) => upper(mix(0.8, 0.98, t)) - 0.01, 0.011, ORANGE, 3);
   skin.patch(trim, 'front', in0 + 0.015, turn - 0.01, (t) => lower(t * 0.78) + 0.006, (t) => lower(t * 0.78) + 0.016, 0.012, CHROME, 4);
-  const size = Math.min(style.lamp * 0.41, 0.07);
-  for (const d of boxy ? [mix(in0, turn, 0.5)] : [in0 + 0.125, in0 + 0.33]) {
-    const y = (lower(share(d)) + upper(share(d))) / 2 + 0.004;
-    const r = boxy ? style.lamp * 0.44 : size;
-    disc(trim, skin, 'front', d, y, r, 0.02, REFLECTOR, 12);
-    disc(trim, skin, 'front', d, y, r * 0.62, 0.024, 0xf2f3ee, 10);
-    disc(trim, skin, 'front', d, y, r * 0.3, 0.028, BULB, 8);
-  }
+  // Shade under the upper edge, then bowls: round on the saloon, square cells on the others, stacked on the off-roader.
+  skin.patch(trim, 'front', in0 + 0.006, turn - 0.006, (t) => mix(lower(t * 0.78), upper(t * 0.78), 0.72), (t) => upper(t * 0.78) - 0.004, 0.009, DEEP, 4);
+  const bowl = (d0, d1, y0, y1) => {
+    const [d, y] = [(d0 + d1) / 2, (y0 + y1) / 2];
+    const [w, h] = [(d1 - d0) / 2, (y1 - y0) / 2];
+    for (const [size, off, hex] of [[1, 0.012, DEEP], [0.86, 0.015, 0x9aa2a5], [0.62, 0.018, REFLECTOR], [0.28, 0.022, BULB]]) skin.patch(trim, 'front', d - w * size, d + w * size, y - h * size, y + h * size, off, hex, 2);
+  };
+  if (id === 'saloon') {
+    for (const d of [in0 + 0.135, in0 + 0.34]) {
+      const y = (lower(share(d)) + upper(share(d))) / 2 + 0.002;
+      for (const [size, off, hex] of [[0.056, 0.013, DEEP], [0.05, 0.016, 0x9aa2a5], [0.036, 0.019, REFLECTOR], [0.016, 0.023, BULB]]) disc(trim, skin, 'front', d, y, size, off, hex, 14);
+    }
+  } else if (id === 'coupe') {
+    for (let i = 0; i < 3; i++) bowl(mix(in0, turn, i / 3) + 0.012, mix(in0, turn, (i + 1) / 3) - 0.012, foot + 0.008, top - 0.008);
+  } else if (id === 'offroader') {
+    for (const [a, b] of [[0.03, 0.49], [0.53, 0.97]]) bowl(in0 + 0.014, turn - 0.012, mix(foot, top, a), mix(foot, top, b));
+  } else bowl(in0 + 0.016, turn - 0.016, foot + 0.014, top - 0.014);
   spots.front = middleOf('front', mix(in0, turn, 0.5), (top + foot) / 2);
 
   // Grille between them, with slats and a frame.
-  const wide = { saloon: 0.34, coupe: 0.27, offroader: 0.46, towtruck: 0.46 }[id];
-  const [g0, g1] = boxy ? [foot - 0.005, top] : [foot + 0.055, top - 0.03];
+  // The coupe has one slot from lamp to lamp, the off-roader a bar in the colour of the car across its grille.
+  const wide = { saloon: 0.34, coupe: 0.315, offroader: 0.66, towtruck: 0.5 }[id];
+  const [g0, g1] = id === 'coupe' ? [foot + 0.012, top - 0.012] : boxy ? [foot - 0.005, top] : [foot + 0.055, top - 0.03];
   skin.patch(trim, 'front', 0, wide + 0.014, g0 - 0.014, (t) => g1 + 0.014 - 0.012 * t * t, 0.005, id === 'coupe' ? PLASTIC : CHROME, 5);
   skin.patch(trim, 'front', 0, wide, g0, (t) => g1 - 0.012 * t * t, 0.009, BLACK, 5);
-  const slats = boxy ? 4 : id === 'coupe' ? 2 : 3;
+  const slats = { saloon: 3, coupe: 1, offroader: 5, towtruck: 3 }[id];
   for (let i = 1; i <= slats; i++) {
     const y = mix(g0, g1, i / (slats + 1));
     skin.patch(trim, 'front', 0, wide - 0.012, y - 0.004, y + 0.005, 0.016, 0x4a5053, 4);
   }
-  if (boxy) for (const d of [0.12, 0.27]) skin.patch(trim, 'front', d - 0.006, d + 0.006, g0, g1, 0.018, 0x4a5053, 1);
+  if (id === 'offroader') skin.patch(paint, 'front', 0, wide + 0.02, mix(g0, g1, 0.38), mix(g0, g1, 0.62), 0.03, WHITE, 5);
+  if (id === 'towtruck') for (const d of [0.12, 0.27]) skin.patch(trim, 'front', d - 0.006, d + 0.006, g0, g1, 0.018, 0x4a5053, 1);
 
   // Bumpers: on the cars part of the body, with a gap above, air intake and fog lamps; dark plastic on the other two.
   const line = foot - (boxy ? 0.05 : 0.03);
@@ -109,15 +122,16 @@ export function addEnds(trim, skin, id) {
     skin.patch(trim, 'back', d0, d1, y0, mix(y0, y1, 0.25), 0.01, 0xc9cccb, 3);
     spots.back = middleOf('back', (d0 + d1) / 2, (y0 + y1) / 2);
   } else {
-    const [d0, d1] = id === 'coupe' ? [0.42, 1.04] : [0.48, 1.06];
+    const [d0, d1] = id === 'coupe' ? [0.3, 1.02] : [0.48, 1.06];
     const y1 = tail - 0.075;
-    const y0 = y1 - (id === 'coupe' ? 0.12 : 0.15);
-    const under = (t) => y0 + 0.045 * (1 - t) ** 2;
+    const y0 = y1 - (id === 'coupe' ? 0.085 : 0.15);
+    const under = (t) => y0 + (id === 'coupe' ? 0 : 0.045) * (1 - t) ** 2;
     skin.patch(trim, 'back', d0 - 0.01, d1 + 0.012, (t) => under(t) - 0.01, y1 + 0.01, 0.003, SEAM, 7);
     skin.patch(trim, 'back', d0, d1, under, y1, 0.008, RED, 7);
     skin.patch(trim, 'back', d0 + 0.012, d0 + 0.13, (t) => under(t * 0.2) + 0.014, y1 - 0.03, 0.012, 0xc9cccb, 2);
-    skin.patch(trim, 'back', d1 - 0.17, d1 - 0.01, (t) => under(0.72 + t * 0.26) + 0.014, y1 - 0.075, 0.012, ORANGE, 3);
-    disc(trim, skin, 'back', d0 + 0.225, (under(0.38) + y1) / 2, 0.05, 0.014, BRIGHT_RED, 12);
+    skin.patch(trim, 'back', d1 - 0.17, d1 - 0.01, (t) => under(0.72 + t * 0.26) + 0.014, y1 - (id === 'coupe' ? 0.02 : 0.075), 0.012, ORANGE, 3);
+    if (id === 'coupe') for (let i = 0; i < 3; i++) skin.patch(trim, 'back', d0 + 0.155 + i * 0.13, d0 + 0.265 + i * 0.13, y0 + 0.014, y1 - 0.014, 0.013, BRIGHT_RED, 2);
+    else for (const [size, off, hex] of [[0.056, 0.012, 0x6e1512], [0.046, 0.015, BRIGHT_RED], [0.02, 0.018, 0xe0574a]]) disc(trim, skin, 'back', d0 + 0.225, (under(0.38) + y1) / 2, size, off, hex, 12);
     // The lid of the boot down to the bumper, with a strip above the plate.
     const gap = tail - style.lamp - 0.12;
     skin.patch(trim, 'back', 0, 1.16, gap - 0.034, gap - 0.027, 0.003, SEAM, 8);
@@ -347,9 +361,9 @@ export function beam(target, from, to, size, hex) {
 
 /** Rims by type: how many spokes, how wide at the hub and at the rim, and their colour. */
 const RIMS = {
-  saloon: { spokes: 10, hub: 0.12, rim: 0.085, hex: 0xa3a9ab, tyre: 0.66 },
-  coupe: { spokes: 5, hub: 0.2, rim: 0.15, hex: 0xb2b7b8, tyre: 0.72 },
-  offroader: { spokes: 6, hub: 0.22, rim: 0.19, hex: 0x8f9698, tyre: 0.58 },
+  saloon: { spokes: 10, hub: 0.12, rim: 0.085, hex: 0x969c9f, tyre: 0.62 },
+  coupe: { spokes: 7, hub: 0.17, rim: 0.12, hex: 0x9da3a5, tyre: 0.67 },
+  offroader: { spokes: 6, hub: 0.22, rim: 0.19, hex: 0x858c8e, tyre: 0.55 },
   towtruck: { spokes: 8, hub: 0.2, rim: 0.2, hex: 0xb9bdbb, tyre: 0.6 },
 };
 

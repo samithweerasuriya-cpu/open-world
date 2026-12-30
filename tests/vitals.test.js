@@ -3,6 +3,7 @@ import { COLLISION, createPhysics } from '../src/core/physics.js';
 import { crashDamage, createCrashMeter, createHealth, fallDamage, landingSpeed } from '../src/player/health.js';
 import { createStamina } from '../src/player/stamina.js';
 import { createCarBody, driveCar, rideHeight } from '../src/vehicles/car-physics.js';
+import { HANDLING } from '../src/vehicles/handling.js';
 import { assert } from './run.js';
 
 const seconds = (n, each) => {
@@ -37,20 +38,22 @@ export default async function (test) {
     assert(s.value === 1, `refilled to ${s.value}`);
   });
 
-  await test('health takes damage, stops at zero and heals up to half', () => {
+  await test('health takes damage, stops at zero and heals all the way', () => {
     const hits = [];
     const h = createHealth((hit) => hits.push(hit));
     h.damage(70, 'crash');
     h.damage(0, 'fall');
     h.damage(NaN, 'fall');
     assert(h.value === 30 && hits.length === 1 && hits[0].cause === 'crash', JSON.stringify(hits));
-    seconds(7.9, () => h.update(FIXED_DT));
+    seconds(5.9, () => h.update(FIXED_DT));
     assert(h.value === 30, 'healed too early');
-    seconds(30, () => h.update(FIXED_DT));
-    assert(h.value === 50, `healed to ${h.value}`);
+    seconds(5.2, () => h.update(FIXED_DT));
+    assert(h.value > 52 && h.value < 58, `${h.value} after five seconds of healing`);
+    seconds(10, () => h.update(FIXED_DT));
+    assert(h.value === HEALTH.max, `healed to ${h.value}`);
     h.damage(500, 'fall');
     seconds(30, () => h.update(FIXED_DT));
-    assert(h.value === 0 && hits[1].amount === 50, 'zero is final');
+    assert(h.value === 0 && hits[1].amount === HEALTH.max, 'zero is final');
     h.restore();
     assert(h.value === HEALTH.max, 'not restored');
   });
@@ -59,12 +62,12 @@ export default async function (test) {
     assert(fallDamage(PLAYER.jumpSpeed + 0.5) === 0 && fallDamage(landingSpeed(3)) === 0, 'a small drop hurts');
     assert(fallDamage(landingSpeed(7)) > 20 && fallDamage(landingSpeed(7)) < 80, 'a 7 m fall');
     assert(fallDamage(landingSpeed(14)) >= HEALTH.max, 'a 14 m fall');
-    assert(crashDamage(34 / 3.6) === 0, 'a slow crash hurts');
+    assert(crashDamage(44 / 3.6) === 0, 'a slow crash hurts');
   });
 
   await test('real cars hurt their driver in hard crashes only, and once per crash', async () => {
     for (const type of ['saloon', 'coupe', 'offroader']) {
-      for (const [kmh, least, most] of [[30, 0, 0], [60, 20, 60], [97, 50, 99.9]]) {
+      for (const [kmh, least, most] of [[30, 0, 0], [60, 3, 10], [97, 23, 31], [190, 70, 85]]) {
         const { world, RAPIER } = await createPhysics();
         world.createCollider(RAPIER.ColliderDesc.cuboid(100, 1, 100).setTranslation(0, -1, 0).setFriction(0.8).setCollisionGroups(COLLISION.world));
         world.createCollider(RAPIER.ColliderDesc.cuboid(10, 5, 1).setTranslation(0, 5, -20).setCollisionGroups(COLLISION.world));
@@ -85,6 +88,42 @@ export default async function (test) {
         assert(lost >= least && lost <= most, `${type} into a wall at ${kmh} km/h: lost ${lost.toFixed(1)}`);
       }
     }
+  });
+
+  await test('nobody faints from one crash at any top speed, but from four at 100 km/h', async () => {
+    const { world, RAPIER } = await createPhysics();
+    world.createCollider(RAPIER.ColliderDesc.cuboid(100, 1, 100).setTranslation(0, -1, 0).setFriction(0.8).setCollisionGroups(COLLISION.world));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(10, 5, 1).setTranslation(0, 5, -20).setCollisionGroups(COLLISION.world));
+    for (const type of Object.keys(HANDLING)) {
+      const car = createCarBody({ world, RAPIER }, type);
+      car.rigid.setEnabled(true);
+      const crashes = (kmh, most) => {
+        const health = createHealth();
+        const meter = createCrashMeter();
+        let count = 0;
+        while (health.value > 0 && count < most) {
+          count += 1;
+          car.rigid.setTranslation({ x: 0, y: rideHeight(type), z: 0 }, true);
+          car.rigid.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+          car.rigid.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          car.rigid.setLinvel({ x: 0, y: 0, z: -kmh / 3.6 }, true);
+          meter.reset();
+          seconds(5, () => {
+            health.update(FIXED_DT);
+            driveCar(car, coast);
+            world.step();
+            health.damage(meter.step(car.rigid.linvel()), 'crash');
+          });
+        }
+        return { count, left: health.value };
+      };
+      const one = crashes(HANDLING[type].topSpeed, 1);
+      assert(one.left > 10, `${type} at ${HANDLING[type].topSpeed} km/h leaves ${one.left}`);
+      const many = crashes(100, 9);
+      assert(many.count === 4 && many.left === 0, `${type}: ${many.count} crashes at 100 km/h`);
+      car.rigid.setEnabled(false);
+    }
+    world.free();
   });
 
   await test('braking and being moved are not crashes', () => {

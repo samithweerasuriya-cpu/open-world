@@ -1,5 +1,6 @@
 import { CAMERA } from '../config.js';
 import { readSingles } from '../core/single-settings.js';
+import { bindingsOf, ownOf } from '../input/bindings.js';
 import { WEATHER_KINDS } from '../core/weather.js';
 
 /**
@@ -9,16 +10,19 @@ import { WEATHER_KINDS } from '../core/weather.js';
  * dayLength: real minutes in a day of the game, or 'off' for a day that stands still. hours24: how the time is shown.
  * weather: a kind the player wants to stay, see core/weather.js.
  * fov: degrees the camera sees up and down, behind the player.
+ * sprint: held down, or one press to start and one to stop. keys, pad: only what the player changed, see input/bindings.js.
+ * motion: 'auto' does what the computer is set to. textSize, hudSize: against the normal size.
  * padVibrate: a gamepad shakes in a crash.
- * volume: everything, 0 to 1, moderate at first because many people wear headphones. effects, ambience: shares of it.
+ * volume: everything, 0 to 1, moderate at first because many people wear headphones. effects, ambience, music: shares of it.
  */
 const DEFAULTS = {
   quality: 'auto', fov: CAMERA.fov, sensitivity: 1, invertY: false, frameLimit: null, limitSuggested: false,
   graphics: {},
   touch: {},
   dayLength: 24, hours24: true, weather: 'auto',
-  padVibrate: true,
-  volume: 0.5, effects: 1, ambience: 1, muted: false,
+  padVibrate: true, sprint: 'hold', keys: {}, pad: {},
+  motion: 'auto', textSize: 1, hudSize: 1,
+  volume: 0.5, effects: 1, ambience: 1, music: 0.5, muted: false,
 };
 /** controls: 'auto' shows them while touch is used. size and opacity of the buttons; left: sides swapped; gas: accelerate by itself. */
 const TOUCH = { controls: 'auto', size: 1, opacity: 0.7, left: false, gas: false, vibrate: true };
@@ -37,7 +41,12 @@ export function readTouch(stored) {
   return touch;
 }
 
-export const VOLUMES = ['volume', 'effects', 'ambience'];
+/** Shares of the normal size. */
+export const TEXT_SIZE = { min: 0.85, max: 1.4 };
+export const HUD_SIZE = { min: 0.8, max: 1.5 };
+export const MOTION_CHOICES = ['auto', 'full', 'less'];
+export const SPRINT_CHOICES = ['hold', 'toggle'];
+export const VOLUMES = ['volume', 'effects', 'ambience', 'music'];
 export const FIELD_OF_VIEW = { min: 40, max: 75 };
 export const SENSITIVITY = { min: 0.25, max: 3 };
 /** 'phone' is offered on phones only, see `PHONE_CHOICES` in core/reload.js. */
@@ -65,6 +74,11 @@ export function createSettings(save) {
   values.touch = readTouch(stored?.touch);
   for (const key of VOLUMES) if (Number.isFinite(stored?.[key])) values[key] = Math.min(1, Math.max(0, stored[key]));
   if (typeof stored?.padVibrate === 'boolean') values.padVibrate = stored.padVibrate;
+  if (SPRINT_CHOICES.includes(stored?.sprint)) values.sprint = stored.sprint;
+  if (MOTION_CHOICES.includes(stored?.motion)) values.motion = stored.motion;
+  for (const [key, { min, max }] of [['textSize', TEXT_SIZE], ['hudSize', HUD_SIZE]]) if (Number.isFinite(stored?.[key])) values[key] = Math.min(max, Math.max(min, stored[key]));
+  values.keys = ownOf('key', bindingsOf('key', stored?.keys));
+  values.pad = ownOf('pad', bindingsOf('pad', stored?.pad));
   if (typeof stored?.muted === 'boolean') values.muted = stored.muted;
   // Only what this tab changes from here on is written over what another tab has stored.
   save.knows?.('settings', values);

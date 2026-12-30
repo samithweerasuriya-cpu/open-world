@@ -4,6 +4,7 @@ import { cornersOf, WALL_ENDS } from './footprint.js';
 
 const SHOPS = ['grocery', 'laundry', 'diner', 'hardware', 'electronics', 'bakery', 'bar', 'shutter', 'taggedShutter', 'boarded'];
 export const OPEN_SHOPS = new Set(['grocery', 'laundry', 'diner', 'hardware', 'electronics', 'bakery', 'bar']);
+const QUAY_SHOPS = ['grocery', 'diner', 'bakery', 'bar', 'grocery'];
 export const isShop = (unit) => SHOPS.includes(unit);
 export const SIGN_COUNT = 32; // matches SHOP_NAMES
 
@@ -36,6 +37,7 @@ export function groundUnits(b, t, side, count) {
   const residential = t.wall === 'brick' && b.zone !== 'sheds';
   for (let i = 0; i < count; i++) {
     if (!front) units.push(rng.pick(['service', 'barred', 'barred', 'boarded', 'service']));
+    else if (b.zone === 'quay') units.push(rng.pick(QUAY_SHOPS));
     else if (b.zone === 'sheds') units.push(rng.pick(['dock', 'dock', 'garage', 'service', 'barred']));
     else if (residential) units.push(i === count >> 1 ? 'stoop' : rng.chance(0.18) ? rng.pick(SHOPS) : 'barred');
     else if (b.zone === 'downtown') units.push(i === count >> 1 ? 'lobby' : rng.pick(['lobby', 'grocery', 'diner', 'electronics', 'bakery', 'bar', 'shutter', 'hardware']));

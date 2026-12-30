@@ -2,6 +2,7 @@ import { MAP } from '../config.js';
 import { LOCATION_TYPES, streetName } from '../names.js';
 import { pointAlong } from '../roads/polyline.js';
 import { drawDot, drawPlayer, iconOf, MAP_COLORS, paintCity, strokeRoute } from './map-art.js';
+import { createMarkerSpread } from './map-markers.js';
 import { headingOf, raceProgress } from './minimap.js';
 
 const ICON = 24;
@@ -18,7 +19,18 @@ export function createCityMap(ctx, city) {
   const pointer = { down: false, x: 0, y: 0, moved: 0 };
   let width = 0;
   let height = 0;
+  let [middleX, middleY] = [0, 0]; // of what the panel leaves free
+  const panel = root.querySelector('aside');
+  const fold = document.getElementById('map-fold');
+  const setFolded = (folded) => {
+    panel.dataset.folded = folded;
+    fold.setAttribute('aria-expanded', String(!folded));
+    fold.textContent = folded ? 'Legend' : 'Hide legend';
+  };
+  let picked = null; // open or folded, once the player has chosen
   const { network } = ctx.plan;
+  const markers = createMarkerSpread();
+  const shownAt = () => markers.at(ctx.locations, ICON / view.zoom);
 
   for (const type of new Set(ctx.locations.map((l) => l.type))) {
     const item = document.createElement('li');
@@ -29,10 +41,10 @@ export function createCityMap(ctx, city) {
     legend.append(item);
   }
 
-  const screenX = (x) => width / 2 + (x - view.x) * view.zoom;
-  const screenY = (z) => height / 2 + (z - view.z) * view.zoom;
-  const worldX = (px) => view.x + (px - width / 2) / view.zoom;
-  const worldZ = (py) => view.z + (py - height / 2) / view.zoom;
+  const screenX = (x) => middleX + (x - view.x) * view.zoom;
+  const screenY = (z) => middleY + (z - view.z) * view.zoom;
+  const worldX = (px) => view.x + (px - middleX) / view.zoom;
+  const worldZ = (py) => view.z + (py - middleY) / view.zoom;
 
   const clampView = () => {
     view.zoom = Math.min(MAP.maxZoom, Math.max(MAP.minZoom, view.zoom));
@@ -43,6 +55,7 @@ export function createCityMap(ctx, city) {
   /** Labels that would cover an earlier one are left out; zooming in brings them back. */
   const taken = [];
   const claim = (x0, y0, x1, y1) => {
+    if (x0 < 0 || y0 < 0 || x1 > width || y1 > height) return false; // half a name says nothing
     if (taken.some((r) => x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1])) return false;
     taken.push([x0, y0, x1, y1]);
     return true;
@@ -95,13 +108,17 @@ export function createCityMap(ctx, city) {
     const ratio = Math.min(2, window.devicePixelRatio);
     width = root.clientWidth;
     height = root.clientHeight;
+    const box = panel.getBoundingClientRect();
+    const beside = box.width < width * 0.7;
+    middleX = beside ? box.left / 2 : width / 2;
+    middleY = beside ? height / 2 : box.top / 2;
     canvas.width = width * ratio;
     canvas.height = height * ratio;
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = '#23292c';
     g.fillRect(0, 0, width, height);
     g.save();
-    g.translate(width / 2, height / 2);
+    g.translate(middleX, middleY);
     g.scale(view.zoom, view.zoom);
     g.translate(-view.x, -view.z);
     paintCity(g, city);
@@ -111,25 +128,48 @@ export function createCityMap(ctx, city) {
 
     taken.length = 0;
     lastLabel.clear();
-    for (const l of locations) {
-      const x = screenX(l.x);
-      const y = screenY(l.z);
+    taken.push([box.left - 6, box.top - 6, box.right + 6, box.bottom + 6]); // nothing to read under the panel
+    const dot = (p, r) => taken.push([screenX(p.x) - r, screenY(p.z) - r, screenX(p.x) + r, screenY(p.z) + r]);
+    if (race.active) race.course.checkpoints.forEach((c, i) => i >= race.index && dot(c, i === race.index ? 10 : 5));
+    if (navigation.waypoint) dot(navigation.waypoint, 9);
+    const shown = shownAt();
+    g.strokeStyle = 'rgba(240, 238, 230, 0.75)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    locations.forEach((l, i) => {
+      // Moved aside for another one: a line leads to the place itself.
+      if (Math.hypot(l.x - shown[i].x, l.z - shown[i].z) * view.zoom < ICON / 2) return;
+      g.moveTo(screenX(shown[i].x), screenY(shown[i].z));
+      g.lineTo(screenX(l.x), screenY(l.z));
+    });
+    g.stroke();
+    locations.forEach((l, i) => {
+      const x = screenX(shown[i].x);
+      const y = screenY(shown[i].z);
       g.drawImage(iconOf(l.type, ICON), x - ICON / 2, y - ICON / 2, ICON, ICON);
-      claim(x - ICON / 2, y - ICON / 2, x + ICON / 2, y + ICON / 2);
-    }
+      taken.push([x - ICON / 2, y - ICON / 2, x + ICON / 2, y + ICON / 2]);
+    });
     g.font = `600 14px ${FONT}`;
     g.textAlign = 'left';
     g.textBaseline = 'middle';
     g.fillStyle = '#fff';
     g.strokeStyle = 'rgba(16, 18, 20, 0.9)';
     g.lineWidth = 4;
-    for (const l of locations) {
+    for (let i = 0; i < locations.length; i++) {
+      const l = locations[i];
       const w = g.measureText(l.name).width + 6;
-      const y = screenY(l.z);
-      const right = screenX(l.x) + ICON / 2 + 4;
-      const left = screenX(l.x) - ICON / 2 - 4 - w;
+      const y = screenY(shown[i].z);
+      const right = screenX(shown[i].x) + ICON / 2 + 4;
+      const left = screenX(shown[i].x) - ICON / 2 - 4 - w;
       if (claim(right, y - 9, right + w, y + 9)) text(l.name, right, y);
       else if (claim(left, y - 9, left + w, y + 9)) text(l.name, left, y);
+      else for (const way of [1, -1]) {
+        const at = y + way * (ICON / 2 + 10);
+        const from = screenX(shown[i].x) - w / 2;
+        if (!claim(from, at - 9, from + w, at + 9)) continue;
+        text(l.name, from, at);
+        break;
+      }
     }
     drawStreetNames();
 
@@ -139,6 +179,10 @@ export function createCityMap(ctx, city) {
       });
     }
     if (navigation.waypoint) drawDot(g, screenX(navigation.waypoint.x), screenY(navigation.waypoint.z), MAP_COLORS.route, 8);
+    const { target } = ctx.runs;
+    if (target) drawDot(g, screenX(target.x), screenY(target.z), MAP_COLORS.race, 9);
+    const car = ctx.leftCar.position;
+    if (car) g.drawImage(iconOf('ownCar', ICON + 6), screenX(car.x) - ICON / 2 - 3, screenY(car.z) - ICON / 2 - 3, ICON + 6, ICON + 6);
     const { x, z } = focus.position;
     drawPlayer(g, screenX(x), screenY(z), -headingOf(ctx, entities, player.state.vehicleId), 12);
   };
@@ -148,8 +192,8 @@ export function createCityMap(ctx, city) {
     const [x, z] = [worldX(px), worldZ(py)];
     view.zoom *= factor;
     clampView();
-    view.x = x - (px - width / 2) / view.zoom;
-    view.z = z - (py - height / 2) / view.zoom;
+    view.x = x - (px - middleX) / view.zoom;
+    view.z = z - (py - middleY) / view.zoom;
     clampView();
     draw();
   };
@@ -205,7 +249,8 @@ export function createCityMap(ctx, city) {
     // Clicking the marker removes it; clicking an icon goes to exactly that place.
     if (waypoint && Math.hypot(screenX(waypoint.x) - px, screenY(waypoint.z) - py) < 14) navigation.clear();
     else {
-      const icon = ctx.locations.find((l) => Math.hypot(screenX(l.x) - px, screenY(l.z) - py) < ICON / 2);
+      const shown = shownAt();
+      const icon = ctx.locations.find((_, i) => Math.hypot(screenX(shown[i].x) - px, screenY(shown[i].z) - py) < ICON / 2);
       navigation.set(icon?.x ?? worldX(px), icon?.z ?? worldZ(py));
     }
     draw();
@@ -218,6 +263,11 @@ export function createCityMap(ctx, city) {
     ctx.navigation.clear();
     draw();
   });
+  fold.addEventListener('click', () => {
+    picked = panel.dataset.folded !== 'true';
+    setFolded(picked);
+    draw();
+  });
   document.getElementById('map-close').addEventListener('click', () => ctx.closeMap());
   window.addEventListener('resize', draw);
 
@@ -228,6 +278,7 @@ export function createCityMap(ctx, city) {
     },
     show() {
       root.hidden = false;
+      setFolded(picked ?? (window.innerHeight < MAP.roomFor.height || window.innerWidth < MAP.roomFor.width));
       view.x = ctx.focus.position.x;
       view.z = ctx.focus.position.z;
       view.zoom = 1.5;

@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.3.0 is released. Build only what the current round lists.
+v0.3.5 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -69,6 +69,8 @@ After changing driving, streaming or cameras, also run `measure()`, `safety()` a
 `tests/drive-check.js` (instructions at the top of that file). `race()` in
 `tests/race-check.js` drives the whole race and leaves the player's records alone.
 
+`.github/workflows/check.yml` runs both and the tests in Chrome and Firefox after a push; `tools/browser_tests.py` is its part (it needs Playwright, which is not needed here).
+
 `python tools/bench.py` times every level and checks the limits below: plugged in, nothing else running,
 its window in front (about 17 minutes; `--levels` and `--runs` choose less; the run `night` is 22:00 in a storm).
 
@@ -117,7 +119,9 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `horn_sounded` | `{ vehicleId, reason, seconds, position }` | v0.3, a horn starts; reason is `player`, `blocked` or `close` |
 | `chunk_loaded`, `chunk_unloaded` | `{ cx, cz }` | v0.1 |
 | `run_started`, `run_step`, `run_finished` | state of a small activity | v0.2 |
-| `race_started`, `race_checkpoint_passed`, `race_finished` | race state | v0.1 |
+| `trap_passed` | `{ kind, speed, record, position }` | v0.3.5, the player passes a speed trap; speed in km/h |
+| `thing_found` | `{ id, count, of, position }` | v0.3.5, a hidden thing is picked up or a photo task done |
+| `race_started`, `race_checkpoint_passed`, `race_finished` | race state, with `course` | v0.1 |
 | `game_paused`, `game_resumed` | `{}` | v0.1 |
 | `player_damaged` | `{ playerId, amount, cause, health }` | v0.1, cause is `crash`, `fall` or `car` |
 | `player_knocked_out` | `{ playerId, cause, position }` | v0.1, health reached zero |
@@ -137,7 +141,7 @@ shaders and instancing to geometry.
 
 **Streets.** They bend: never assume that a street runs north or east. Use `roads/polyline.js`, `nearestRoad` and `blockAt`.
 To change streets on purpose, raise `LAYOUT_VERSION`; a changed race course or handling raises `HANDLING_VERSION`,
-changed buildings, props or places raise `CONTENT_VERSION`.
+changed buildings, props or places raise `CONTENT_VERSION`. The tin boats are known by their places.
 
 **Fingerprints.** `tests/world.test.js` and `tests/roads.test.js` hold fingerprints of the colliders and roads; they must
 not change by accident. Renew them only when `tests/layout.test.js` passes on its ten seeds. Street furniture has its own random streams and no colliders.
@@ -168,7 +172,7 @@ Traffic drives on the right.
 
 **Maps.** `ctx.locations` is plain data. They are markers only until v0.7.
 
-**Race.** One loop per seed, checkpoints in order. R costs time only.
+**Race.** Three courses per seed, checkpoints in order; the first is as old as the game. R costs time only.
 
 **Screens.** The menu, the city map, photo mode and play exclude each other. `ctx.pause`, `ctx.resume`, `ctx.openMap`, `ctx.closeMap`,
 `ctx.openPhoto` and `ctx.closePhoto` are the only ways between them. Every page of the menu must work with the arrow keys.
@@ -192,13 +196,13 @@ never drives it. Ambience: what never stops is in `audio/beds.js`, what comes no
 must hold no swell, or it is recognised. Hear every sound at `tests/sounds/` on the local server.
 
 **Save.** One localStorage key, `open-world:save`, holding `{ version, ... }`. Handle missing,
-corrupt and blocked storage without crashing. Anything new in the save must also be added to
+corrupt and blocked storage without crashing. A new activity is an entry in `RUN_KINDS`. Anything else new in the save must also be added to
 `readSaveFile` in `save/save-file.js`, or loading a save file drops it. Tabs share the save: `save.set` stores only what changed here,
 the better result always wins, and a check that drives by itself calls `save.hold()` first.
 
 **Start.** `src/start.js` runs before the game and must stay a classic script in old syntax. Unsupported
 browsers must get their message before anything large is downloaded. It also decides whether this is a phone (`ctx.phone`): phones
-get the level `phone` and never high or ultra. Every new control needs a touch version (`input/touch.js`).
+get the level `phone` and never high or ultra. Every new control needs a line in `input/bindings.js` and a touch version (`input/touch.js`).
 
 ## Conventions
 
@@ -265,9 +269,9 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.1.5** day, night and weather, menus and fonts, streets, challenge links, gamepad, phones and tablets
 - **v0.1.6** photographed surfaces, people with recorded movement, damage, two small activities, the same city in every browser
 - **v0.3.0** traffic and people that react and flee, the tow truck, a calmer view, new cars
-- **More driving** what is left of v0.2: gears, weight transfer, damage that slows the car, the first music
+- **v0.3.5** more to do in the city: races, time trials, taxi rides, hidden things; the first music, own keys, finer streets
+- **More driving** what is left of v0.2: gears, weight transfer, damage that slows the car
 - **Look rounds** finer view, light, cars, buildings, trees and water
-- **v0.3.5** more to do in the city: races, time trials, taxi rides, hidden things
 - **v0.4** wanted level and police
 - **v0.5** a bigger map with more regions, and wildlife
 - **v0.6** combat, stylised with no gore

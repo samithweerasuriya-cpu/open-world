@@ -19,6 +19,11 @@ export function createSignals(ctx, signal) {
     ctx.events.on('race_started', () => signal('race-go')),
     ctx.events.on('race_checkpoint_passed', () => signal('race-checkpoint')),
     ctx.events.on('race_finished', () => signal('race-finish')),
+    ctx.events.on('run_started', () => signal('race-go')),
+    ctx.events.on('run_step', ({ kind }) => kind !== 'smash' && signal('race-checkpoint')), // breaking things is loud enough
+    ctx.events.on('run_finished', () => signal('race-finish')),
+    ctx.events.on('thing_found', () => signal('race-checkpoint')),
+    ctx.events.on('trap_passed', ({ record }) => record && signal('race-checkpoint')),
   ];
   return {
     /** Once per frame of play. The countdown has no event of its own. */

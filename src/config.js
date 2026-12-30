@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.3.0';
+export const GAME_VERSION = '0.3.5';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -48,6 +48,8 @@ export const BODY = {
   fidget: [7, 16], // seconds between small movements of somebody who waits
   step: 0.28, // metres a foot may be moved to stand on a kerb
   plant: 14, // metres from the camera within which feet look for the ground
+  hold: { ball: 0.13, heel: 0.05, near: 0.03, most: 0.17, swing: 0.55, letGo: 9 }, // a planted foot stays put: its two ends from the ankle, how near the ground counts, metres it may be held back, share of the walker's speed from which it swings, and how fast it gives way
+  ease: { arm: 0.07, elbow: 0.13, shift: 0.018, tilt: 0.03, turn: 0.05 }, // somebody who waits: arms closer, weight on one leg
   bend: { back: 1.05, sink: 0.2 }, // radians and metres of somebody who reaches for something low
 };
 
@@ -90,10 +92,10 @@ export const STAMINA = {
 /** Speeds in m/s: no damage up to `safe`, a full bar at `fatal`. */
 export const HEALTH = {
   max: 100,
-  healDelay: 8, // seconds without damage
-  healRate: 4, // per second
-  healsTo: 0.5, // share of the full bar
-  crash: { safe: 35 / 3.6, fatal: 135 / 3.6, steps: 6 }, // speed lost within that many physics steps
+  healDelay: 6, // seconds without damage
+  healRate: 5, // per second
+  healsTo: 1, // share of the full bar
+  crash: { safe: 45 / 3.6, fatal: 245 / 3.6, steps: 6 }, // speed lost within that many physics steps; no car is fast enough to knock its driver out in one crash
   fall: { safe: 11, fatal: 22 }, // drops of about 3.4 and 13 m
 };
 
@@ -108,6 +110,10 @@ export const RACE = {
   corners: 4, // places the loop is pulled toward
   drafts: 12, // loops to choose from
   length: [1500, 2500], // metres a good loop has
+  short: [650, 1050],
+  harbour: [2500, 3600],
+  startsApart: 110, // metres between two starts
+  clearOf: 30, // metres from the start of a small activity
   minGap: 60, // metres between checkpoints
   maxGap: 170,
   countdown: 3,
@@ -132,7 +138,13 @@ export const GAMEPAD = { deadZone: 0.16, full: 0.95, look: 1250, repeat: 0.22 };
 export const GHOST = { color: 0xb9dbe6, opacity: 0.42, least: 0.12, clear: 7, night: 0.3 };
 
 /** Minimap and city map. */
+/** Seconds somebody may stay away from the car of a race or a round; deep: metres of water that take it; ring: metres from which a ring stands round it. */
+export const LEFT_CAR = { seconds: 60, deep: 1.2, ring: 14 };
+/** The first goal: metres from the start that count as there, seconds the last message stays. */
+export const GOAL = { near: 22, shown: 7 };
+
 export const MAP = {
+  roomFor: { width: 900, height: 700 }, // in smaller windows the legend begins folded away
   extent: 520, // metres from the centre to the edge of the drawing
   pixelsPerMetre: 2,
   footScale: 1.05, // minimap pixels per metre
@@ -387,6 +399,12 @@ export const RUNS = {
   startReach: 7, shown: 12, tidyEvery: 0.5,
   delivery: { stops: 4, apart: 110, radius: 8, slow: 3 },
   smash: { seconds: 60 },
+  // slip in degrees, pace in m/s; worth: points for a degree at 1 m/s in a second. keep: seconds a slide may rest and go on.
+  drift: { seconds: 60, least: 8, most: 80, pace: 5, worth: 1, keep: 0.8, small: 60, crash: 3000 },
+  // far: metres from the yard to the car. free: metres without another parked car at one end of it, for the truck.
+  tow: { far: [150, 420], free: 11, choices: 3, radius: 9, slow: 1.5, ring: 3.4, deep: 1.2 },
+  taxi: { rides: 3, apart: 130, slow: 1, kerb: 1.3, stays: 4 },
+  clear: 32, // metres between two starts
 };
 
 /**
@@ -394,6 +412,27 @@ export const RUNS = {
  * picture's height a point may smear. jump: metres and radians in one frame from which it was a cut and not a movement.
  */
 export const MOTION_BLUR = { samples: 7, shutter: { off: 0, soft: 0.45, strong: 1 }, most: 0.045, jump: { metres: 2.5, turn: 0.35 } };
+
+/**
+ * Tin boats to find, see activities/finds.js. behind: the props they are hidden behind, beside: metres from their middle.
+ * parts: how many in each part of the city. take: metres from which somebody on foot picks one up.
+ */
+export const FINDS = {
+  behind: ['tree', 'dumpster', 'bin', 'barrel', 'scrap', 'crate', 'cableDrum', 'rubble', 'bush', 'bench', 'scrub', 'pallet'],
+  parts: { north: 3, south: 3, water: 2, waste: 2 },
+  beside: 1.35, clear: 0.7, offRoad: 1.4, apart: 85, reach: 460, take: 1.3, seen: 70,
+};
+/** Things to photograph. type: of the location. height, near and far in metres; slack: how far its own walls may stand in front. */
+export const PHOTO_TASKS = {
+  clock: { type: 'clock', height: 7, near: 8, far: 90, slack: 6 },
+  tower: { type: 'tower', height: 45, near: 40, far: 420, slack: 45 },
+  docks: { type: 'docks', height: 6, near: 15, far: 260, slack: 40 },
+  factory: { type: 'factory', height: 7, near: 15, far: 160, slack: 25 },
+  gull: { near: 0.5, far: 9 },
+};
+
+/** Speed traps, see activities/speed-traps.js. Metres; straight: how much a street may bend. least: km/h that are worth a word. */
+export const TRAPS = { apart: 190, street: 90, straight: 0.05, across: 1.5, kerb: 0.7, least: 40, flash: 0.25, seen: 160 };
 
 /** Leaves, paper and mist, see world/drift.js. wind in m/s, toward: its direction. every: seconds between two, away: metres. */
 export const DRIFT = {
@@ -506,6 +545,6 @@ export const REACT = {
   dodge: { seconds: 0.7, speed: 4.2 },
   // room: metres round a car that count as touching; speed: m/s somebody is pushed aside at; apart: seconds until it can touch the same person again.
   touch: { room: 0.18, speed: 2.2, apart: 1 },
-  fall: { most: 4, least: 2.4, push: 7, lies: [2, 5], sits: [2, 6], hurt: 60 },
+  fall: { most: 4, seconds: 0.7, least: 2.4, push: 7, lies: [2, 5], sits: [2, 6], hurt: 60 },
   player: { least: 2.5, each: 6 },
 };

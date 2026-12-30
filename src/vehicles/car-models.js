@@ -8,28 +8,31 @@ export { buildWheelGeometry } from './car-parts.js';
 /**
  * Body dimensions in metres. The origin is the middle of the lower hull; -z is forward.
  * cabin: front and back of the base (z0, z1) and of the roof (t0, t1), and its height.
+ * solid: the box the physics has for the cabin, where that is not the shape drawn. It decides how a car rolls: leave it alone.
  */
 export const BODIES = {
   saloon: {
     width: 1.82, length: 4.6, hull: 0.62, clearance: 0.24,
-    cabin: { z0: -0.85, z1: 1.5, t0: -0.2, t1: 0.95, height: 0.6, width: 1.62, topWidth: 1.3 },
+    cabin: { z0: -0.85, z1: 1.74, t0: -0.22, t1: 1.2, height: 0.6, width: 1.68, topWidth: 1.44 },
+    solid: { t0: -0.2, t1: 0.95, height: 0.6, topWidth: 1.3 },
     wheel: { radius: 0.34, width: 0.24, front: -1.42, back: 1.4, track: 0.8 },
     eye: [-0.36, 0.68, 0.12],
-    colors: [0xb4b5b1, 0x7f8c9b, 0x38485c, 0x5e2527, 0x2f3336, 0x8b826e, 0x4d5c55, 0xa9a79e, 0x565b66, 0x93a2b0],
+    colors: [0xb4b5b1, 0x74849a, 0x2b3a4c, 0x451a1e, 0x202325, 0x877e6b, 0x263a30, 0xa19f95, 0x565b61, 0x8595a6],
   },
   coupe: {
     width: 1.88, length: 4.25, hull: 0.52, clearance: 0.17,
-    cabin: { z0: -0.55, z1: 1.55, t0: 0.12, t1: 0.75, height: 0.5, width: 1.6, topWidth: 1.18 },
+    cabin: { z0: -0.55, z1: 1.5, t0: 0.1, t1: 1.02, height: 0.5, width: 1.64, topWidth: 1.28 },
+    solid: { t0: 0.12, t1: 0.75, height: 0.5, topWidth: 1.18 },
     wheel: { radius: 0.35, width: 0.3, front: -1.35, back: 1.28, track: 0.82 },
     eye: [-0.36, 0.56, 0.42],
-    colors: [0x6e2325, 0x2b3a52, 0x9c8240, 0xa5aaad, 0x26282a, 0x3c5661, 0x6b2f26, 0xb9b8b2],
+    colors: [0x521a1d, 0x26344a, 0x7d7460, 0x8f979d, 0x1f2123, 0x2f4550, 0x24382e, 0xb4b3ad],
   },
   offroader: {
     width: 2.02, length: 4.75, hull: 0.8, clearance: 0.42,
     cabin: { z0: -0.75, z1: 2.2, t0: -0.35, t1: 2.05, height: 0.72, width: 1.84, topWidth: 1.66 },
     wheel: { radius: 0.45, width: 0.32, front: -1.45, back: 1.45, track: 0.86 },
     eye: [-0.42, 0.86, 0.18],
-    colors: [0xa3a29b, 0x74695a, 0x2f4236, 0x2e3337, 0x5a2f2b, 0x7c878b, 0x35465a, 0x857552],
+    colors: [0xa3a29b, 0x746b5c, 0x25382d, 0x25292c, 0x471f1e, 0x6d787f, 0x2b3b4d, 0x7f745c],
   },
   /** Short cab, open deck, and a boom. boom: where its tip is, above the middle of the hull and from the middle of the truck. */
   towtruck: {
@@ -83,7 +86,7 @@ export function buildCarGeometry(id) {
   ], 0x2a3134, { top: null });
 
   addInterior(trim, { c, belt, W, boxy: boxy(id), cards: [wheel.back - skin.arch - 0.02, skin.hub + skin.arch + 0.03], between: W - 0.94 }, body.eye);
-  const lamps = addEnds(trim, skin, id);
+  const lamps = addEnds(paint, trim, skin, id);
   const handle = doorPoint(new THREE.Vector3(), id, 1, 0, 'handle').toArray();
   addSides(paint, trim, skin, id, handle);
   addTop(paint, trim, skin, id);
@@ -206,15 +209,17 @@ function buildFar(id, detail) {
   const cuts = detail ? 3 : 1;
   const dark = 0x33383a;
   if (boxy(id)) {
-    skin.patch(g, 'front', 0.5, 0.93, nose - 0.075 - style.lamp, nose - 0.075, 0.02, 0xc9cbc4, cuts);
+    skin.patch(g, 'front', id === 'offroader' ? 0.72 : 0.56, 0.96, nose - 0.075 - style.lamp, nose - 0.075, 0.02, 0xc9cbc4, cuts);
     skin.patch(g, 'back', id === 'offroader' ? 0.74 : 0.8, 0.98, tail - 0.38, tail - 0.08, 0.02, 0xbd2d23, cuts);
-    skin.patch(g, 'front', 0, 0.46, nose - 0.075 - style.lamp, nose - 0.075, 0.015, BLACK, cuts);
+    skin.patch(g, 'front', 0, id === 'offroader' ? 0.66 : 0.5, nose - 0.075 - style.lamp, nose - 0.075, 0.015, BLACK, cuts);
+    if (id === 'offroader') skin.patch(g, 'front', 0, 0.68, nose - 0.075 - style.lamp * 0.62, nose - 0.075 - style.lamp * 0.38, 0.03, WHITE, cuts);
     skin.patch(g, 'front', 0, 1.02, sill - 0.02, sill + 0.2, 0.05, dark, cuts + 1);
     skin.patch(g, 'back', 0, W / 2 + 0.04, sill - 0.02, sill + 0.2, 0.05, dark, cuts + 1);
   } else {
-    skin.patch(g, 'front', 0.44, 1.04, nose - 0.07 - style.lamp, nose - 0.07, 0.02, 0xb9bcb8, cuts + 1);
-    skin.patch(g, 'back', 0.46, 1.04, tail - 0.21, tail - 0.075, 0.02, 0xbd2920, cuts + 1);
-    skin.patch(g, 'front', 0, 0.33, nose - 0.02 - style.lamp, nose - 0.09, 0.012, BLACK, cuts);
+    const drop = id === 'coupe' ? 0.12 : 0.07;
+    skin.patch(g, 'front', id === 'coupe' ? 0.34 : 0.44, 1.04, nose - drop - style.lamp, nose - drop, 0.02, 0xa9adab, cuts + 1);
+    skin.patch(g, 'back', id === 'coupe' ? 0.3 : 0.46, 1.04, tail - (id === 'coupe' ? 0.16 : 0.21), tail - 0.075, 0.02, 0xbd2920, cuts + 1);
+    skin.patch(g, 'front', 0, 0.33, nose - drop - style.lamp + (id === 'coupe' ? 0.012 : 0.05), nose - drop - 0.012, 0.012, BLACK, cuts);
     skin.patch(g, 'front', 0, 0.44, sill + 0.045, sill + 0.13, 0.012, BLACK, cuts);
   }
   if (detail) {
@@ -238,8 +243,8 @@ function buildFar(id, detail) {
     for (const side of [-1, 1]) {
       const round = new GeoBuilder();
       const sides = detail ? 14 : 8;
-      round.prism(0, -0.13, 0, wheel.radius, wheel.radius, 0.26, sides, 0x191b1d);
-      round.prism(0, 0.13, 0, wheel.radius * 0.64, wheel.radius * 0.6, 0.012, sides, 0x7f8587);
+      round.prism(0, -0.13, 0, skin.tyre, skin.tyre, 0.26, sides, 0x191b1d);
+      round.prism(0, 0.13, 0, skin.tyre * 0.64, skin.tyre * 0.6, 0.012, sides, 0x7f8587);
       round.transform(new THREE.Matrix4().makeRotationZ((-side * Math.PI) / 2).setPosition(side * (W / 2 - 0.16), hub - 0.02, z));
       g.merge(round);
     }

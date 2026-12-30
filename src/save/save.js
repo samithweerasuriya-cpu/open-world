@@ -10,7 +10,7 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 const copyOf = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 /** Best results, by rules, city and car or kind: of two, the better one stays, whoever writes last. */
-const BETTER = { races: (a, b) => a < b, runs: (a, b, kind) => RUN_KINDS[kind]?.better(a, b) ?? true };
+const BETTER = { races: (a, b) => a < b, runs: (a, b, kind) => RUN_KINDS[kind]?.better(a, b) ?? true, found: () => false };
 function bestOf(one, other, better, depth = 3) {
   if (!isObject(one)) return isObject(other) ? other : {};
   if (!isObject(other)) return one;
@@ -111,6 +111,8 @@ export function createSave(storage = safeStorage()) {
       return stale;
     },
     get: (key, fallback) => data[key] ?? fallback,
+    /** Nothing was stored here before this visit: somebody who has never played, or blocked storage. */
+    fresh: parsed === null,
     /** The browser holds a save from a newer version of the game, which is never touched. */
     get newer() {
       return isNewer();

@@ -1,4 +1,4 @@
-import { AUDIO, CABIN, LIMITER, LOOPING, STRENGTH } from './spec.js';
+import { AUDIO, CABIN, LIMITER, LOOPING, MUSIC, STRENGTH } from './spec.js';
 
 const SILENT = 1e-5; // a level that is only fading towards nothing
 
@@ -26,8 +26,8 @@ function ceilingCurve() {
 }
 
 /**
- * Plays sounds: effects and ambience, the cabin of a car around the listener, a limiter, a gate that is closed while the
- * game is paused, and the player's volume. Clicks and signals go straight to the volume. Knows nothing about the game, so tests and the listening page use it too.
+ * Plays sounds: effects and ambience, the cabin of a car around the listener, a gate that is closed while the
+ * game is paused, a limiter, and the player's volume. Music comes in at the limiter. Clicks and signals go straight to the volume. Knows nothing about the game, so tests and the listening page use it too.
  * @param {BaseAudioContext} context
  * @param {Record<string, { bus?: string, level: number, gap?: number, near?: number, far?: number, exact?: boolean }>} sounds
  *   near, far: as in AUDIO, for what carries further or less. exact: always the same pitch and level
@@ -41,9 +41,8 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
     return node;
   };
   const volume = gain(1, context.destination);
-  const gate = gain(0, volume);
   const ceiling = new WaveShaperNode(context, { curve: ceilingCurve() });
-  ceiling.connect(gate);
+  ceiling.connect(volume);
   const trim = gain(LIMITER.trim / 2, ceiling);
   const { threshold, knee, ratio, attack, release } = LIMITER;
   const limiter = new DynamicsCompressorNode(context, { threshold, knee, ratio, attack, release });
@@ -51,7 +50,9 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
   // Moved by its detune, in steps of pitch, so the change sounds even all the way.
   const opened = 1200 * Math.log2(CABIN.outside / CABIN.inside);
   const cabin = new BiquadFilterNode(context, { type: 'lowpass', frequency: CABIN.inside, detune: opened, Q: 0 });
-  cabin.connect(limiter);
+  const gate = gain(0, limiter);
+  cabin.connect(gate);
+  const tune = gain(1, limiter); // music: no cabin dulls it, and the start menu has it too
   const buses = Object.fromEntries(BUSES.map((name) => [name, gain(1, name === 'interface' ? volume : cabin)]));
 
   const voices = Array.from({ length: AUDIO.voices }, () => {
@@ -105,6 +106,57 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
   };
 
   return {
+    /**
+     * Music: one long recording, outside the voices. It can be held and goes on later from where it was.
+     * @param {AudioBuffer} buffer @param {number} fadeIn seconds @param {number} share of its full level
+     */
+    playMusic(buffer, fadeIn, share = 1) {
+      const fade = gain(0, tune);
+      const level = gain(MUSIC.level * share, fade);
+      let source = null;
+      let from = 0; // where in the piece the source began, and when
+      let since = 0;
+      let last = share;
+      const player = {
+        held: true,
+        ended: false,
+        go(seconds) {
+          if (!player.held || player.ended) return;
+          player.held = false;
+          const now = context.currentTime;
+          const mine = (source = new AudioBufferSourceNode(context, { buffer }));
+          mine.connect(level);
+          mine.onended = () => {
+            mine.disconnect();
+            if (source === mine && !player.held) player.ended = true;
+          };
+          since = now;
+          mine.start(now, from);
+          glide(fade.gain, 1, now, seconds);
+        },
+        /** Fades out and remembers the place, unless it is about to end. */
+        hold(seconds) {
+          if (player.held || player.ended) return;
+          player.held = true;
+          const now = context.currentTime;
+          from += now - since;
+          player.ended = from >= buffer.duration - 1;
+          glide(fade.gain, 0, now, seconds);
+          source.stop(now + seconds);
+        },
+        level(value, seconds) {
+          if (Math.abs(value - last) < 0.02) return;
+          last = value;
+          level.gain.setTargetAtTime(MUSIC.level * value, context.currentTime, seconds / 3);
+        },
+        stop(seconds) {
+          player.hold(seconds);
+          player.ended = true;
+        },
+      };
+      player.go(fadeIn);
+      return player;
+    },
     /**
      * Sounds without an end that belong together, such as the parts of one engine. They stay outside the
      * voices for single sounds, start at the same moment and keep step as long as their speeds stay in proportion.
@@ -215,14 +267,15 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
       open = on;
       glide(gate.gain, on ? 1 : 0, context.currentTime, AUDIO.fade);
     },
-    /** @param {{ master: number, effects: number, ambience: number, muted: boolean }} levels 0 to 1, as on a slider */
-    setVolumes({ master, effects, ambience, muted }) {
+    /** @param {{ master: number, effects: number, ambience: number, music?: number, muted: boolean }} levels 0 to 1, as on a slider */
+    setVolumes({ master, effects, ambience, music = 1, muted }) {
       const now = context.currentTime;
       // Squared: the ear hears the middle of the slider as about half as loud.
       glide(volume.gain, muted ? 0 : master ** 2, now, 0.05);
       glide(buses.effects.gain, effects ** 2, now, 0.05);
       glide(buses.interface.gain, effects ** 2, now, 0.05);
       glide(buses.ambience.gain, ambience ** 2, now, 0.05);
+      glide(tune.gain, music ** 2, now, 0.05);
     },
     get inside() {
       return inside;

@@ -1,34 +1,7 @@
-/** Key codes to named actions. Gameplay code only sees the action names. */
-const BINDINGS = {
-  KeyW: 'forward', ArrowUp: 'forward',
-  KeyS: 'back', ArrowDown: 'back',
-  KeyA: 'left', ArrowLeft: 'left',
-  KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'sprint', ShiftRight: 'sprint',
-  Space: 'jump', // also the handbrake
-  KeyE: 'interact',
-  KeyR: 'reset',
-  KeyV: 'toggle_camera',
-  KeyF: 'start_race',
-  KeyT: 'restart_race',
-  KeyH: 'horn',
-  KeyG: 'hook', // of the tow truck
-  KeyC: 'winch_in',
-  KeyX: 'winch_out',
-  KeyM: 'toggle_map',
-  KeyP: 'photo', // opens photo mode, and takes the picture there
-  KeyQ: 'lower', // the camera in photo mode
-  F2: 'cycle_quality',
-  F3: 'toggle_stats',
-  F4: 'toggle_crowd_view', // with ?debug=1
-};
+import { bindingsOf, buttonList, buttonName, keyMap, keyName } from './bindings.js';
 
-/** What the prompts call an action, by what the player uses now. */
-const LABELS = {
-  keys: { interact: 'E', start_race: 'F', restart_race: 'T', reset: 'R', pause: 'Esc', hook: 'G', winch_in: 'C', winch_out: 'X' },
-  touch: { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', pause: 'Pause', hook: 'Hook', winch_in: 'Wind in', winch_out: 'Wind out' },
-  pad: { interact: 'Y', start_race: 'B', restart_race: 'D-pad down', reset: 'X', pause: 'Menu', hook: 'Left shoulder', winch_in: 'D-pad up', winch_out: 'D-pad left' },
-};
+/** What the prompts call an action on a screen that is touched. Keys and buttons have their own names. */
+const TOUCH_LABELS = { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', pause: 'Pause', hook: 'Hook', winch_in: 'Wind in', winch_out: 'Wind out' };
 
 /** @param {HTMLElement} canvas */
 export function createInput(canvas) {
@@ -40,17 +13,20 @@ export function createInput(canvas) {
   const strengths = { pad: {}, touch: {} }; // of each action, 0 to 1
   const strengthOf = (action) => Math.max(Number(held.has(action)), strengths.pad[action] ?? 0, strengths.touch[action] ?? 0);
   const sourceListeners = [];
+  let keys = keyMap();
+  let names = {};
+  const latched = { on: false }; // a sprint that goes on until the next press
 
   const refresh = () => {
     held.clear();
-    for (const code of codesDown) held.add(BINDINGS[code]);
+    for (const code of codesDown) if (keys[code]) held.add(keys[code]);
   };
 
   window.addEventListener('keydown', (event) => {
-    const action = BINDINGS[event.code];
+    const action = keys[event.code];
     if (!action || event.ctrlKey || event.metaKey || event.altKey) return;
     // Menus keep the keys that move sliders and press buttons.
-    if (!input.enabled && /^(Arrow|Space)/.test(event.code)) return;
+    if (!input.enabled && /^(Arrow|Space|Enter|Tab|Page|Home|End)/.test(event.code)) return;
     event.preventDefault();
     input.use('keys');
     if (event.repeat) return;
@@ -75,13 +51,32 @@ export function createInput(canvas) {
     freeLook: false,
     /** What the player uses now: 'keys' (with the mouse), 'pad' or 'touch'. */
     source: 'keys',
+    /** @param {{ keys?: object, pad?: object }} own what the player changed, see bindings.js */
+    bind({ keys: ownKeys, pad } = {}) {
+      input.clear();
+      keys = keyMap(ownKeys);
+      input.buttons = buttonList(pad);
+      const [byKey, byPad] = [bindingsOf('key', ownKeys), bindingsOf('pad', pad)];
+      names = {
+        keys: Object.fromEntries(Object.entries(byKey).map(([action, code]) => [action, keyName(code)])),
+        pad: Object.fromEntries(Object.entries(byPad).map(([action, index]) => [action, buttonName(index)])),
+      };
+    },
+    /** Gamepad buttons and their actions. */
+    buttons: buttonList(),
+    /** Takes the next gamepad button in place of the game, while the player picks one. */
+    capture: null,
+    /** One press starts a sprint and the next one ends it. */
+    sprintToggles: false,
+    /** Ends a sprint that goes on by itself. */
+    rest: () => (latched.on = false),
     use(source) {
       if (input.source === source) return;
       input.source = source;
       for (const handler of sourceListeners) handler(source);
     },
     onSource: (handler) => sourceListeners.push(handler),
-    label: (action) => LABELS[input.source]?.[action] ?? LABELS.keys[action],
+    label: (action) => (action === 'pause' ? { keys: 'Esc', pad: 'Menu', touch: 'Pause' }[input.source] : (input.source === 'touch' ? TOUCH_LABELS : names[input.source])[action] ?? names.keys[action]),
     /** Hold an action down partly, for sticks and triggers. */
     push(source, action, strength) {
       strengths[source][action] = strength;
@@ -91,14 +86,16 @@ export function createInput(canvas) {
       look.x += x;
       look.y += y;
     },
-    isHeld: (action) => input.enabled && strengthOf(action) > 0.5,
+    isHeld: (action) => input.enabled && (action === 'sprint' && input.sprintToggles ? latched.on || (strengths.pad.sprint ?? 0) > 0.5 || (strengths.touch.sprint ?? 0) > 0.5 : strengthOf(action) > 0.5),
     /** True during the first fixed step after the key went down. */
     wasPressed: (action) => pressed.has(action),
     /** -1 to 1. */
     axis: (negative, positive) => (input.enabled ? strengthOf(positive) - strengthOf(negative) : 0),
     press(action) {
       listeners.get(action)?.forEach((handler) => handler());
-      if (input.enabled) pressed.add(action);
+      if (!input.enabled) return;
+      pressed.add(action);
+      if (action === 'sprint') latched.on = !latched.on;
     },
     /** For interface actions that must also work while paused. */
     onPress(action, handler) {
@@ -128,10 +125,12 @@ export function createInput(canvas) {
       codesDown.clear();
       held.clear();
       pressed.clear();
+      latched.on = false;
       for (const source in strengths) for (const action in strengths[source]) strengths[source][action] = 0;
       look.x = 0;
       look.y = 0;
     },
   };
+  input.bind();
   return input;
 }

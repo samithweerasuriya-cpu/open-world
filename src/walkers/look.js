@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CROWD } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createCharacter } from '../player/character/character.js';
+import { tipOf } from '../player/character/pose.js';
 import { createLimbs, grip } from '../player/character/limbs.js';
 import { GeoBuilder } from '../world/geo-builder.js';
 import { createBlobGeometry } from '../world/props.js';
@@ -181,7 +182,7 @@ export function createWalkerLooks(ctx, walkers) {
         root.position.copy(person.position);
         root.rotation.y = before.yaw + turned * alpha;
         // Over the heels or over the toes, until the body lies flat.
-        const flat = person.falls * person.falls * (3 - 2 * person.falls);
+        const flat = tipOf(person.falls);
         root.rotation.x = (person.fallsTo ?? 1) * flat * 1.5;
         root.position.y += flat * 0.13;
         const moved = Math.hypot(person.x - before.x, person.z - before.z) * 60;
@@ -190,6 +191,8 @@ export function createWalkerLooks(ctx, walkers) {
         state.atTable = person.place?.type === 'table' ? 1 : 0;
         state.seat = person.act === 'down' ? 0.03 : (person.place?.type === 'table' ? 0.46 : 0.45) / person.scale;
         state.bend = person.act === 'stall' ? 0.12 : 0;
+        state.falls = person.falls ?? 0;
+        state.fallsTo = person.fallsTo ?? 1;
         gestures(person, entry, dt);
         character.update(dt, state, far);
         if (far < 45 && person.seated < 0.5) {

@@ -3,7 +3,7 @@ import { BODY } from '../../config.js';
 import { damp } from '../../core/transform.js';
 import { buildCharacterGeometry } from './body.js';
 import { createCharacterMaterial } from './material.js';
-import { airPose, applyPose, blend, crouchPose, drivePose, ease, gaitPose, idlePose, POSE_SIZE, sitPose, strideLength } from './pose.js';
+import { airPose, applyPose, blend, crouchPose, drivePose, ease, fallPose, gaitPose, idlePose, POSE_SIZE, sitPose, strideLength } from './pose.js';
 import { holdLimbs } from './limbs.js';
 import { applyFrame, createFrame } from './motion.js';
 import { reach, turnTo } from './reach.js';
@@ -16,6 +16,7 @@ const THIRD_RATE = 40;
 const FEET = [['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']].map((leg) => leg.map((name) => BONES[name]));
 const ahead = new THREE.Vector3();
 const spot = new THREE.Vector3();
+const bottom = [new THREE.Vector3(), new THREE.Vector3()];
 const targets = [new THREE.Vector3(), new THREE.Vector3()];
 const flat = [new THREE.Quaternion(), new THREE.Quaternion()];
 const angles = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -89,6 +90,8 @@ export function createCharacter(look = DEFAULT_LOOK) {
   let fidgetAt = 0;
   let nextFidget = time + BODY.fidget[0];
   const lifted = [0, 0];
+  // Each foot: what holds it back, and where its heel and ball were by the clip alone a frame ago.
+  const held = [0, 1].map(() => ({ x: 0, z: 0, ends: [new THREE.Vector3(), new THREE.Vector3()], known: false }));
   let sunk = 0;
 
   const waitingFrame = (dt) => {
@@ -112,21 +115,75 @@ export function createCharacter(look = DEFAULT_LOOK) {
     nextFidget = time + BODY.fidget[0] + ((tick * 7.3 + time * 3.1) % (BODY.fidget[1] - BODY.fidget[0]));
   };
 
-  /** Feet stand on what is under them: a kerb, a step, a slope. */
-  const plant = (dt, groundAt, weight) => {
+  /** The hips go over one leg and drop on the other side; the feet stay where they are. */
+  const shiftWeight = (side, shift, tilt, twist) => {
     const { bones } = skeleton;
     root.updateMatrixWorld(true);
     ahead.set(0, 0, -1).transformDirection(root.matrixWorld);
     for (const k of [0, 1]) {
+      targets[k].setFromMatrixPosition(bones[FEET[k][2]].matrixWorld);
+      bones[FEET[k][2]].getWorldQuaternion(flat[k]);
+    }
+    bones[0].position.x += side * shift;
+    bones[0].position.y -= Math.abs(side) * 0.012;
+    add(bones[0], 0, side * twist, side * tilt);
+    add(bones[BONES.spine], 0, -side * twist * 0.5, -side * tilt * 1.3);
+    bones[0].updateMatrixWorld(true);
+    for (const k of [0, 1]) {
+      const [thigh, shin, foot] = FEET[k];
+      reach(bones[thigh], bones[shin], bones[foot], targets[k], ahead);
+      turnTo(bones[foot], flat[k]);
+    }
+  };
+
+  /** Feet stand on what is under them: a kerb, a step, a slope. */
+  const plant = (dt, groundAt, weight) => {
+    const { bones } = skeleton;
+    const { hold } = BODY;
+    root.updateMatrixWorld(true);
+    ahead.set(0, 0, -1).transformDirection(root.matrixWorld);
+    const ankle = body.joints[BONES.footL][1] * root.scale.y;
+    for (const k of [0, 1]) {
       const foot = bones[FEET[k][2]];
       spot.setFromMatrixPosition(foot.matrixWorld);
-      const ground = weight > 0 ? groundAt(spot.x, root.position.y, spot.z) : null;
+      const ground = weight > 0 && groundAt ? groundAt(spot.x, root.position.y, spot.z) : null;
       const by = ground === null ? 0 : Math.max(-BODY.step, Math.min(BODY.step, ground - root.position.y));
       lifted[k] += (by * weight - lifted[k]) * damp(18, dt);
+
+      // The lower end of the foot carries: whatever that end would slide is taken back.
+      const own = held[k];
+      let end = 0;
+      let low = Infinity;
+      for (const i of [0, 1]) {
+        bottom[i].set(0, -ankle / root.scale.y, i ? -hold.ball : hold.heel).applyMatrix4(foot.matrixWorld);
+        if (bottom[i].y < low) [low, end] = [bottom[i].y, i];
+      }
+      const [slidX, slidZ] = [own.ends[end].x - bottom[end].x, own.ends[end].z - bottom[end].z];
+      if (own.known && weight > 0.9 && pace > 0.15 && low < root.position.y + hold.near && Math.hypot(slidX, slidZ) < (hold.swing * pace + 0.2) * dt) {
+        own.x += slidX;
+        own.z += slidZ;
+        const far = Math.hypot(own.x, own.z);
+        if (far > hold.most) {
+          own.x *= hold.most / far;
+          own.z *= hold.most / far;
+        }
+      } else {
+        const keep = 1 - damp(hold.letGo, dt);
+        own.x *= keep;
+        own.z *= keep;
+      }
+      own.known = true;
+      for (const i of [0, 1]) own.ends[i].copy(bottom[i]);
     }
     sunk += (Math.min(0, lifted[0], lifted[1]) - sunk) * damp(18, dt);
-    if (Math.abs(lifted[0]) + Math.abs(lifted[1]) < 0.004) return;
-    for (const k of [0, 1]) targets[k].setFromMatrixPosition(bones[FEET[k][2]].matrixWorld).y += lifted[k];
+    const drag = held.reduce((most, own) => Math.max(most, Math.abs(own.x) + Math.abs(own.z)), 0);
+    if (Math.abs(lifted[0]) + Math.abs(lifted[1]) + drag < 0.004) return;
+    for (const k of [0, 1]) {
+      targets[k].setFromMatrixPosition(bones[FEET[k][2]].matrixWorld);
+      targets[k].x += held[k].x;
+      targets[k].z += held[k].z;
+      targets[k].y += lifted[k];
+    }
     for (const k of [0, 1]) bones[FEET[k][2]].getWorldQuaternion(flat[k]);
     bones[0].position.y += sunk;
     bones[0].updateMatrixWorld(true);
@@ -162,10 +219,11 @@ export function createCharacter(look = DEFAULT_LOOK) {
      *   groundAt?: (x: number, y: number, z: number) => number | null }} state
      *   seated and crouch are blend weights 0..1; rise is vertical speed; turn is how far the body still has to turn, tired is 0..1, bend how far the back is bent to reach something low,
      *   groundAt gives the height under a foot, limbs holds hands and feet somewhere, see limbs.js
+     *   falls is 0 upright to 1 on the ground, fallsTo 1 on the back or -1 on the front
      *   seat is the height of a bench or chair, 0 in a car; atTable 1 puts the hands on a table
      * @param {number} distance metres to the camera
      */
-    update(dt, { speed = 0, grounded = true, rise = 0, seated = 0, crouch = 0, steer = 0, turn = 0, tired = 0, bend = 0, groundAt = null, limbs = null, seat = 0, atTable = 0 }, distance = 0) {
+    update(dt, { speed = 0, grounded = true, rise = 0, seated = 0, crouch = 0, steer = 0, turn = 0, tired = 0, bend = 0, groundAt = null, limbs = null, seat = 0, atTable = 0, falls = 0, fallsTo = 1 }, distance = 0) {
       mesh.geometry = body.geometries[distance > BODY.meshes[1] ? 2 : distance > (body.motion ? BODY.meshes[0] : FAR_LOD) ? 1 : 0];
       mesh.castShadow = distance < SHADOW_REACH;
       owed += dt;
@@ -184,7 +242,7 @@ export function createCharacter(look = DEFAULT_LOOK) {
       tiredness += (tired - tiredness) * damp(1.5, dt);
       const moving = ease(pace / 0.9);
       const bent = Math.max(ease(crouch), landing * 0.5);
-      const recorded = body.motion ? (1 - Math.min(1, air)) * (1 - bent) * (1 - ease(seated)) : 0;
+      const recorded = body.motion ? (1 - Math.min(1, air)) * (1 - bent) * (1 - ease(seated)) * (1 - ease(falls * 7)) : 0;
 
       if (recorded < 0.999) {
         idlePose(pose, time);
@@ -199,6 +257,10 @@ export function createCharacter(look = DEFAULT_LOOK) {
         if (landing > 0.02 || crouch > 0) {
           crouchPose(other);
           blend(pose, other, bent);
+        }
+        if (falls > 0) {
+          fallPose(other, falls, fallsTo);
+          blend(pose, other, ease(falls * 7));
         }
         if (seated > 0) {
           if (seat) sitPose(other, seat, atTable, time);
@@ -227,7 +289,20 @@ export function createCharacter(look = DEFAULT_LOOK) {
         add(skeleton.bones[BONES.chest], tiredness * Math.sin(time * 5.2) * 0.025 * recorded, gaze * 0.25 * recorded, 0);
         add(skeleton.bones[BONES.neck], 0, gaze * 0.3 * recorded, 0);
         add(skeleton.bones[BONES.head], 0, gaze * 0.45 * recorded, -bank * 0.7 * recorded);
-        if (groundAt && distance < BODY.plant) plant(dt, groundAt, recorded);
+        if (moving < 0.999) {
+          // Waiting at ease: arms near the body, a soft elbow, the weight on one leg and now and then on the other.
+          const calm = (1 - moving) * recorded * (1 - tiredness);
+          const { arm, elbow, shift, tilt, turn: twist } = BODY.ease;
+          const side = Math.max(-1, Math.min(1, Math.sin(time * 0.21 + 1) * 3)) * calm;
+          const { bones } = skeleton;
+          add(bones[BONES.upperArmL], 0.03 * calm, 0, arm * calm);
+          add(bones[BONES.upperArmR], -0.02 * calm, 0, -arm * calm);
+          add(bones[BONES.foreArmL], elbow * calm, 0, 0);
+          add(bones[BONES.foreArmR], elbow * 0.7 * calm, 0, 0);
+          if (distance < BODY.plant) shiftWeight(side, shift, tilt, twist);
+        }
+        if (distance < BODY.plant) plant(dt, groundAt, recorded);
+        else held[0].known = held[1].known = false;
       }
       if (bend > 0) {
         const { bones } = skeleton;

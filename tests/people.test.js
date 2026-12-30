@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARDING, PEOPLE, QUALITY } from '../src/config.js';
+import { BOARDING, BODY, PEOPLE, QUALITY } from '../src/config.js';
 import { WORLD } from '../src/worlds/world.js';
 import { assetAddress } from '../src/core/assets.js';
 import { readPacked, writePacked } from '../src/core/packed.js';
@@ -7,6 +7,7 @@ import { createBoarding } from '../src/player/boarding.js';
 import { createCharacter } from '../src/player/character/character.js';
 import { grip, PALM } from '../src/player/character/limbs.js';
 import { applyFrame, COUNT, createFrame, createMotion } from '../src/player/character/motion.js';
+import { tipOf } from '../src/player/character/pose.js';
 import { BONES, createSkeleton } from '../src/player/character/rig.js';
 import { BODIES, cabinFloor, DOOR, doorPoint, wheelPoint } from '../src/vehicles/car-models.js';
 import { assert } from './run.js';
@@ -98,6 +99,71 @@ export default async function (test) {
         assert(planted.length > 5, `${id} at ${speed}: no foot on the ground`);
         assert(slid < 0.12, `${id} at ${speed}: the foot slides ${slid.toFixed(3)} m`);
       }
+    }
+  });
+
+  /** How fast the end of a foot that carries moves over the ground: the 90th of a hundred moments, in m/s. */
+  const slideAt = (id, speed, distance) => {
+    const character = createCharacter();
+    character.wear(figure(id));
+    const { joints } = character.body;
+    const { hold } = BODY;
+    const state = { speed, grounded: true, groundAt: () => 0 };
+    const ends = [0, 1].flatMap((k) => [hold.heel, -hold.ball].map((z) => ({ k, point: new THREE.Vector3(0, -joints[BONES.footL][1], z), was: new THREE.Vector3(), now: new THREE.Vector3() })));
+    const speeds = [];
+    for (let i = 0; i < 420; i++) {
+      character.root.position.z -= speed / 60;
+      character.update(1 / 60, state, distance);
+      character.root.updateMatrixWorld(true);
+      for (const end of ends) {
+        end.was.copy(end.now);
+        end.now.copy(end.point).applyMatrix4(character.skeleton.bones[BONES[end.k ? 'footR' : 'footL']].matrixWorld);
+      }
+      if (i < 90) continue;
+      for (const k of [0, 1]) {
+        const [a, b] = ends.filter((end) => end.k === k);
+        const low = a.now.y < b.now.y ? a : b;
+        const moves = Math.hypot(low.now.x - low.was.x, low.now.z - low.was.z) * 60;
+        if (low.now.y < 0.02 && low.was.y < 0.02 && moves < speed * 0.6) speeds.push(moves); // faster is a foot that swings
+      }
+    }
+    character.dispose();
+    speeds.sort((a, b) => a - b);
+    return { most: speeds[Math.floor(speeds.length * 0.9)], count: speeds.length };
+  };
+
+  await test('near the camera a foot on the ground slides less than 0.1 m/s, and 0.25 when hurrying', () => {
+    const wrong = [];
+    for (const id of [PEOPLE.player, 'blazer']) {
+      for (const speed of [0.9, 1.3, 1.8, 2.4, 3.2, 5]) {
+        const { most, count } = slideAt(id, speed, 3);
+        assert(count > 20, `${id} at ${speed}: ${count} moments on the ground`);
+        if (most > (speed > 3 ? 0.25 : 0.1)) wrong.push(`${id} at ${speed}: ${most.toFixed(2)} (without ${slideAt(id, speed, 13.9 + 1).most.toFixed(2)})`);
+      }
+    }
+    assert(!wrong.length, wrong.join(', '));
+  });
+
+  await test('who falls bends the knees first and lies above the ground, on the back and on the front', () => {
+    for (const way of [1, -1]) {
+      const character = createCharacter();
+      character.wear(figure(PEOPLE.player));
+      const state = { speed: 0, grounded: true, falls: 0, fallsTo: way };
+      let bent = 0;
+      for (let i = 0; i <= 60; i++) {
+        state.falls = Math.min(1, i / 42);
+        character.root.rotation.x = way * tipOf(state.falls) * 1.5;
+        character.root.position.y = tipOf(state.falls) * 0.13;
+        character.update(1 / 60, state, 3);
+        character.root.updateMatrixWorld(true);
+        const [hip, knee, ankle] = ['thighL', 'shinL', 'footL'].map((name) => at(character, name));
+        const angle = knee.clone().sub(hip).angleTo(ankle.clone().sub(knee));
+        if (state.falls < 0.6) bent = Math.max(bent, angle);
+        for (const name in BONES) assert(at(character, name).y > -0.03, `${way}: ${name} is ${at(character, name).y.toFixed(2)} m high at ${state.falls.toFixed(2)}`);
+      }
+      assert(bent > 1, `${way}: the knees bend ${bent.toFixed(2)}`);
+      assert(at(character, 'head').y < 0.45 && at(character, 'hips').y < 0.35, `${way}: does not lie down`);
+      character.dispose();
     }
   });
 

@@ -73,10 +73,17 @@ export function planStreets(seed, { segments }, add) {
       const { x, z, dirX, dirZ } = pointAlong(segment, s, side * (segment.half + inset));
       add.prop(type, x, PAVEMENT_HEIGHT, z, yaw ?? yawFacing(dirZ * side, -dirX * side), scale);
     };
+    /** An iron grate in the slabs, round the foot of a tree. */
+    const grate = (s, side) => {
+      if (s > end - 2) return;
+      const { x, z, dirX, dirZ } = pointAlong(segment, s, side * (segment.half + 1.1));
+      add.decal('drain', x, PAVEMENT_HEIGHT + 0.012, z, 1.25, 1.25, { yaw: yawAlong(dirX, dirZ) });
+    };
     for (let s = start + 8; s < end - 6; s += 24) {
       for (const side of [-1, 1]) {
         furnish('lamp', s + (side > 0 ? 12 : 0), side, 0.7);
         if (wear.chance(segment.kind === 'avenue' ? 0.85 : 0.5)) {
+          grate(s + (side > 0 ? 0 : 12), side);
           furnish(wear.chance(0.65) ? 'tree' : 'treeRust', s + (side > 0 ? 0 : 12), side, 1.1, wear.range(0, 6.28), wear.range(0.8, 1.15));
         }
         if (wear.chance(0.5)) furnish('bin', s + wear.range(3, 9), side, 0.75, wear.range(0, 6.28));

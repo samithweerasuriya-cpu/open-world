@@ -55,6 +55,8 @@ export const PROP_BEHAVIOUR = {
     ],
   },
   signalLamps: { kind: 'attached', to: 'signal' },
+  fence: { kind: 'breaks', cost: 0.5, shapes: [{ box: [1.45, 0.95, 0.04], at: [0, 0.95, 0], mass: 13 }] },
+  fenceWire: { kind: 'attached', to: 'fence' },
   busPole: { kind: 'breaks', pole: true, cost: 0.6, shapes: [{ cylinder: [1.47, 0.05], at: [0, 1.47, 0], mass: 14 }] },
   hydrant: { kind: 'breaks', cost: 2.2, shapes: [{ cylinder: [0.38, 0.17], at: [0, 0.38, 0], mass: 55 }] },
 

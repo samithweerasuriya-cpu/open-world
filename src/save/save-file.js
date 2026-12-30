@@ -1,11 +1,16 @@
 /** Saves as a file: what is written, and the checks before a file may replace anything. */
+import { isFind } from '../activities/finds.js';
+import { isRecordKey } from '../activities/race.js';
 import { isResult, RUN_KINDS } from '../activities/side-runs.js';
 import { DAY_MINUTES } from '../core/clock.js';
 import { WEATHER_KINDS } from '../core/weather.js';
-import { isGhost, MOST_GHOSTS } from './ghosts.js';
+import { isGhost, MOST_GHOST_BYTES, MOST_GHOSTS } from './ghosts.js';
 
 const FORMAT = 'open-world-save';
-export const MAX_FILE_BYTES = 1_500_000; // room for six ghosts of a quarter of an hour, the longest that is kept
+/** All ghosts, and more than a browser keeps for everything else. */
+export const MAX_FILE_BYTES = MOST_GHOST_BYTES + 6_000_000;
+/** The size of a file with this text, measured the same way when it is written and when it is read. */
+export const bytesOf = (text) => new TextEncoder().encode(text).length;
 
 export const SAVE_VERSION = 2;
 /** Streets and handling of v0.1 to v0.1.3, whose best times carried no version. */
@@ -28,7 +33,9 @@ export function upgradeSave(data) {
 
 /** @param {{ version: number }} data the whole save, and `ghosts` */
 export function writeSaveFile(data) {
-  return `${JSON.stringify({ format: FORMAT, ...data }, null, 2)}\n`;
+  const text = `${JSON.stringify({ format: FORMAT, ...data }, null, 2)}\n`;
+  // Nothing is written that could not be read again: without the ghosts, all results still fit.
+  return bytesOf(text) > MAX_FILE_BYTES && data.ghosts?.length ? writeSaveFile({ ...data, ghosts: data.ghosts.slice(1) }) : text;
 }
 
 /**
@@ -38,7 +45,7 @@ export function writeSaveFile(data) {
  * @returns {{ data: object, times: number } | { error: string }} `times` is the number of best times
  */
 export function readSaveFile(text) {
-  if (text.length > MAX_FILE_BYTES) return { error: 'That file is too large to be a saved game.' };
+  if (bytesOf(text) > MAX_FILE_BYTES) return { error: 'That file is too large to be a saved game.' };
   let file;
   try {
     file = JSON.parse(text);
@@ -55,8 +62,8 @@ export function readSaveFile(text) {
   const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate } = file.settings;
-    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, muted, touch, dayLength, hours24, weather, padVibrate };
+    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize } = file.settings;
+    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize };
   }
   if (file.world !== undefined) {
     if (!isObject(file.world)) return damaged;
@@ -76,7 +83,7 @@ export function readSaveFile(text) {
         if (!/^-?\d{1,16}$/.test(seed) || !isObject(cars)) return damaged;
         data.races[rules][seed] = {};
         for (const [car, time] of Object.entries(cars)) {
-          if (!/^[a-z]{1,30}$/.test(car) || !Number.isFinite(time) || time <= 0) return damaged;
+          if (!isRecordKey(car) || !Number.isFinite(time) || time <= 0) return damaged;
           data.races[rules][seed][car] = time;
           times += 1;
         }
@@ -101,9 +108,21 @@ export function readSaveFile(text) {
       }
     }
   }
+  if (file.found !== undefined) {
+    if (!isObject(file.found)) return damaged;
+    data.found = {};
+    for (const [rules, cities] of Object.entries(file.found)) {
+      if (!/^\d{1,4}\.\d{1,4}$/.test(rules) || !isObject(cities)) return damaged;
+      data.found[rules] = {};
+      for (const [seed, things] of Object.entries(cities)) {
+        if (!/^-?\d{1,16}$/.test(seed) || !isObject(things)) return damaged;
+        data.found[rules][seed] = Object.fromEntries(Object.entries(things).filter(([id, value]) => isFind(id) && value === 1));
+      }
+    }
+  }
   if (file.ghosts !== undefined) {
-    if (!Array.isArray(file.ghosts) || file.ghosts.length > MOST_GHOSTS || !file.ghosts.every(isGhost)) return damaged;
-    data.ghosts = file.ghosts;
+    if (!Array.isArray(file.ghosts)) return damaged;
+    data.ghosts = file.ghosts.filter(isGhost).slice(-MOST_GHOSTS); // a bad one is left out, the rest is still good
   }
   return { data, times };
 }

@@ -1,7 +1,7 @@
 import { createRng } from '../core/rng.js';
-import { planRuns } from '../activities/side-runs.js';
+import { planRuns, RUN_KINDS } from '../activities/side-runs.js';
 import * as exact from '../core/exact-math.js';
-import { PLACE_NAMES, SHOP_NAMES } from '../names.js';
+import { COURSE_NAMES, PLACE_NAMES, SHOP_NAMES } from '../names.js';
 import { centreOf } from './polygon.js';
 import { OPEN_SHOPS, shopSigns, wallPlane } from './shop-fronts.js';
 
@@ -60,3 +60,12 @@ export function planLocations(plan, course) {
   add('smash', smash.start);
   return places;
 }
+
+/** The places the small activities are planned from: those that were there before them. */
+export const placesForRuns = (locations) => locations.slice(0, locations.findIndex((l) => l.type === 'delivery'));
+/** The places where the small activities begin. */
+export const runStarts = (locations) => locations.filter((l) => l.type in RUN_KINDS);
+
+/** The starts of the courses that are not among the locations yet. */
+export const courseStarts = (courses) => Object.entries(courses).filter(([id]) => id !== 'loop')
+  .map(([id, { start }]) => ({ id: `race-${id}`, type: 'race', name: COURSE_NAMES[id], x: start.x, z: start.z }));

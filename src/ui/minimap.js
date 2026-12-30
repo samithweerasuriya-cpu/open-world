@@ -1,6 +1,7 @@
 import { MAP } from '../config.js';
 import { damp } from '../core/transform.js';
 import { drawDot, drawPlayer, iconOf, MAP_COLORS, paintCity, strokeRoute } from './map-art.js';
+import { createMarkerSpread } from './map-markers.js';
 
 const ICON = 18;
 
@@ -8,13 +9,19 @@ const ICON = 18;
 export function createMinimap(ctx, city) {
   const canvas = document.getElementById('minimap');
   const g = canvas.getContext('2d');
-  const size = canvas.clientWidth || 208;
-  const ratio = Math.min(2, window.devicePixelRatio);
-  canvas.width = canvas.height = size * ratio;
-  const half = size / 2;
-  const rim = half - 11;
+  let [size, half, rim, ratio] = [0, 0, 0, 1];
+  const measure = () => {
+    const now = canvas.clientWidth || 208; // smaller in a small window, see styles.css
+    ratio = Math.min(2, window.devicePixelRatio);
+    if (now === size && canvas.width === Math.round(size * ratio)) return;
+    [size, half, rim] = [now, now / 2, now / 2 - 11];
+    canvas.width = canvas.height = Math.round(size * ratio);
+  };
+  measure();
+  window.addEventListener('resize', measure);
   let scale = MAP.footScale;
   const spot = { x: 0, y: 0, pinned: false };
+  const markers = createMarkerSpread();
 
   /** Map metres to minimap pixels; far places are pinned to the rim when asked. */
   const place = (at, centre, yaw, pin) => {
@@ -60,9 +67,11 @@ export function createMinimap(ctx, city) {
       if (navigation.waypoint) strokeRoute(g, navigation.route, navigation.progress, MAP_COLORS.route, scale, 3.5);
       g.restore();
 
-      for (const location of locations) {
+      const shown = markers.at(locations, ICON / (vehicleId === null ? MAP.footScale : MAP.carScale));
+      for (let i = 0; i < locations.length; i++) {
+        const location = locations[i];
         const isRace = location.type === 'race';
-        if ((isRace && race.active) || !place(location, centre, yaw, isRace)) continue;
+        if ((isRace && race.active) || !place(shown[i], centre, yaw, isRace)) continue;
         g.globalAlpha = spot.pinned ? 0.85 : 1;
         g.drawImage(iconOf(location.type, ICON), spot.x - ICON / 2, spot.y - ICON / 2, ICON, ICON);
         g.globalAlpha = 1;
@@ -70,6 +79,8 @@ export function createMinimap(ctx, city) {
       if (navigation.waypoint && place(navigation.waypoint, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.route);
       const drop = ctx.runs.target;
       if (drop && place(drop, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.race, 7);
+      const car = ctx.leftCar.position;
+      if (car && place(car, centre, yaw, true)) g.drawImage(iconOf('ownCar', ICON + 4), spot.x - ICON / 2 - 2, spot.y - ICON / 2 - 2, ICON + 4, ICON + 4);
       if (race.target && place(race.target, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.race, 7);
 
       drawPlayer(g, half, half, yaw - headingOf(ctx, entities, vehicleId), 8);

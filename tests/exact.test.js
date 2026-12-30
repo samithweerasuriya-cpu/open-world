@@ -1,11 +1,13 @@
-import { planCourse } from '../src/activities/race-course.js';
+import { planFinds } from '../src/activities/finds.js';
+import { planMoreRuns, planTraps } from '../src/activities/more-runs.js';
+import { planCourse, planCourses } from '../src/activities/race-course.js';
 import * as exact from '../src/core/exact-math.js';
 import { createRng } from '../src/core/rng.js';
 import { createRoutes } from '../src/traffic/routes.js';
 import { createPavements } from '../src/walkers/pavements.js';
 import { createPlaces } from '../src/walkers/places.js';
 import { createCityPlan } from '../src/world/city-plan.js';
-import { planLocations } from '../src/world/locations.js';
+import { courseStarts, planLocations, runStarts } from '../src/world/locations.js';
 import { planRuns } from '../src/activities/side-runs.js';
 import { assert } from './run.js';
 
@@ -39,6 +41,8 @@ function cityOf(seed) {
   const plan = createCityPlan(seed);
   const course = planCourse(plan);
   const places = planLocations(plan, course);
+  const courses = planCourses(plan, course, runStarts(places));
+  const newer = [courses, planMoreRuns(plan, [...places, ...courseStarts(courses)]), planTraps(plan), planFinds(plan)];
   const { graph, blocks, segments, junctions } = plan.network;
   const chunks = [...plan.chunks.values()];
   const ground = [];
@@ -58,7 +62,7 @@ function cityOf(seed) {
     drives, strolls, kerbs: routes.kerbPlaces(plan.parking).map(({ lane, ...spot }) => [lane.id, spot]),
     pavements: [pavements.walks.map((walk) => [walk.points, walk.length]), pavements.crossings.map((c) => c.line)], things: things.map(({ type, x, z, dirX, dirZ, s }) => [type, x, z, dirX, dirZ, s]),
     buildings: chunks.map((c) => [c.buildings, c.structures, c.markings, c.decals]), props: chunks.map((c) => c.props),
-    parking: [plan.parking, plan.spawn], places, activities: planRuns(plan, places), course, lanes: graph, streets: [blocks, segments, junctions], ground,
+    parking: [plan.parking, plan.spawn], places, activities: planRuns(plan, places), newer, course, lanes: graph, streets: [blocks, segments, junctions], ground,
   };
 }
 
@@ -94,8 +98,8 @@ export default async function (test) {
   });
 
   await test('code that decides the city uses no maths a browser may round its own way', async () => {
-    const files = await sources(['../src/world/city-plan.js', '../src/world/locations.js', '../src/activities/race-course.js', '../src/activities/side-runs.js', '../src/roads/nearest-road.js', '../src/roads/junction-rules.js', '../src/traffic/routes.js', '../src/walkers/pavements.js', '../src/walkers/places.js']);
-    for (const name of ['city-plan', 'plan-blocks', 'plan-places', 'polygon', 'terrain', 'road-network', 'street-plan', 'lane-graph', 'polyline', 'race-course', 'side-runs', 'locations', 'routes', 'pavements', 'places']) assert([...files.keys()].some((url) => url.endsWith(`/${name}.js`)), `${name} was not looked at`);
+    const files = await sources(['../src/world/city-plan.js', '../src/world/locations.js', '../src/activities/race-course.js', '../src/activities/side-runs.js', '../src/activities/more-runs.js', '../src/activities/finds.js', '../src/roads/nearest-road.js', '../src/roads/junction-rules.js', '../src/traffic/routes.js', '../src/walkers/pavements.js', '../src/walkers/places.js']);
+    for (const name of ['city-plan', 'plan-blocks', 'plan-places', 'polygon', 'terrain', 'road-network', 'street-plan', 'lane-graph', 'polyline', 'race-course', 'route-graph', 'side-runs', 'more-runs', 'finds', 'locations', 'routes', 'pavements', 'places']) assert([...files.keys()].some((url) => url.endsWith(`/${name}.js`)), `${name} was not looked at`);
     const wrong = new RegExp(`Math\\.(${LOOSE.join('|')}|random)\\b|\\*\\*`);
     for (const [url, text] of files) {
       const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*$/gm, '');

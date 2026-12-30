@@ -26,7 +26,7 @@ export function createCarBody(physics, id) {
   const { RAPIER, world } = physics;
   const body = BODIES[id];
   const h = HANDLING[id];
-  const { width: W, length: L, hull: H, cabin } = body;
+  const { width: W, length: L, hull: H, solid: cabin = body.cabin } = body;
   const inertia = {
     x: (h.mass / 12) * (H * H + L * L) * 1.1,
     y: (h.mass / 12) * (W * W + L * L),

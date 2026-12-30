@@ -1,5 +1,6 @@
 import { DECK_HEIGHT, SEA_LEVEL } from '../config.js';
 import { createRng } from '../core/rng.js';
+import { planCrane } from './plan-harbour.js';
 
 const BOARDWALK_WIDTH = 13;
 const PIERS = [
@@ -11,6 +12,12 @@ const PIERS = [
 const STEEL = 0x5d6468;
 const TIMBER = 0x5b5148;
 export const CONTAINER_COLORS = [0x7a4a3c, 0x4e5f6b, 0x6b6d5a, 0x8a7a5c, 0x5c4a4e, 0x7f8482];
+
+/** The stretch north of the middle, up to the first cargo dock, where the water reaches the boardwalk: z from, z to. Row of shops along it. */
+export function quayOf(cityRect) {
+  const span = cityRect.z1 - cityRect.z0;
+  return { z0: cityRect.z0 + PIERS[1].at * span + PIERS[1].width / 2, z1: cityRect.z0 + span / 2 };
+}
 
 /** Boardwalk first, then the docks reaching out from it. */
 export function planDecks(cityRect) {
@@ -25,13 +32,16 @@ export function planDecks(cityRect) {
   ];
 }
 
-export function planWaterfront(rng, { cityRect }, [boardwalk, ...piers], add) {
+export function planWaterfront(rng, seed, network, [boardwalk, ...piers], add) {
   const y = DECK_HEIGHT;
   const edge = boardwalk.x0;
 
+  const quay = quayOf(network.cityRect);
+  planQuay(createRng(seed, 'quay'), network, quay, edge, y, add);
   // Railing in runs with gaps, so the shore stays reachable; docks stay open.
   for (let z = boardwalk.z0 + 4; z < boardwalk.z1 - 12; z += 16) {
     const run = 11;
+    if (z + run > quay.z0 && z < quay.z1 - 5) continue;
     if (piers.some((p) => z < p.z1 + 1 && z + run > p.z0 - 1)) continue;
     const x = edge + 0.25;
     const middle = z + run / 2;
@@ -62,6 +72,42 @@ export function planWaterfront(rng, { cityRect }, [boardwalk, ...piers], add) {
   }
 }
 
+const SHOP_BRICK = [0xa86a58, 0x9e7566, 0xb0775f, 0x94685c, 0xa57a64];
+const ROW = { deep: 6.2, least: 46 };
+
+/** An unbroken railing over open water, and one row of small brick shops on the land side. */
+function planQuay(rng, network, quay, edge, y, add) {
+  const x = edge + 0.25;
+  const [from, to] = [quay.z0 + 0.4, quay.z1 - 5];
+  const middle = (from + to) / 2;
+  add.box(x, y, middle, 0.14, 1.1, to - from, 0, { hidden: true });
+  for (const [height, thick] of [[0.3, 0.05], [0.62, 0.05], [1, 0.085]]) add.box(x, y + height, middle, thick, thick, to - from, STEEL, { solid: false, bottom: true });
+  const posts = Math.round((to - from) / 2.4);
+  for (let k = 0; k <= posts; k++) add.box(x, y, from + (k * (to - from)) / posts, 0.11, 1.12, 0.11, STEEL, { solid: false });
+  // Piles and a dark timber wall down into the water.
+  add.box(edge + 0.12, -5, middle, 0.2, 5 + y - 0.25, to - from, 0x3a342e, { solid: false });
+  for (let z = from + 1; z < to; z += 4.8) add.box(edge - 0.1, -5, z, 0.42, 5 + y - 0.1, 0.42, 0x4b433b, { solid: false });
+
+  // The shops stand in front of one whole block, never where a street comes out.
+  const fronts = network.blocks.filter((b) => b.kind !== 'island' && b.x0 < network.cityRect.x0 + 14)
+    .map((b) => ({ z0: Math.max(b.z0 + 7, quay.z0 + 5), z1: Math.min(b.z1 - 7, quay.z1 - 5) })).filter((b) => b.z1 - b.z0 > ROW.least);
+  if (!fronts.length) return;
+  const front = fronts.reduce((best, b) => (b.z1 - b.z0 > best.z1 - best.z0 + 1 ? b : best));
+  const land = network.cityRect.x0;
+  let z = Math.max(front.z0, (front.z0 + front.z1) / 2 - 27);
+  const end = Math.min(front.z1, z + 54);
+  while (z < end - 8) {
+    const wide = Math.min(end - z, rng.pick([8, 8, 11.8]));
+    const low = rng.chance(0.4);
+    add.building({
+      x: land - ROW.deep / 2 - 0.1, z: z + wide / 2, zone: 'quay', face: 3, fronts: [3], roof: 0x55544f, trim: rng.pick([0x9a9284, 0x6e6a62, 0x8d8676]), cornice: true, fireEscape: false, tank: false, mast: 0, doors: true, clutter: null,
+      tiers: [{ y, h: low ? 4.6 : 7.3, sx: ROW.deep, sz: wide - 0.06, ox: 0, oz: 0, taper: 1, wall: 'brick', tint: rng.pick(SHOP_BRICK) }],
+    });
+    add.prop('planter', land - ROW.deep - 0.65, y, z + 0.9, Math.PI / 2);
+    z += wide;
+  }
+}
+
 function planCargo(rng, pier, middle, y, add) {
   // Shed near the shore, containers along one side, a crane at the end, a barge alongside.
   const shedX = pier.x1 - 22;
@@ -79,14 +125,7 @@ function planCargo(rng, pier, middle, y, add) {
   }
 
   const craneX = pier.x0 + 12;
-  const paint = 0x8a6f3a;
-  for (const dx of [-4, 4]) for (const dz of [-7, 7]) add.box(craneX + dx, y, middle + dz, 0.8, 15, 0.8, paint);
-  for (const dz of [-7, 7]) add.box(craneX, y + 9, middle + dz, 8, 0.6, 0.6, paint, { solid: false });
-  add.box(craneX, y + 15, middle, 9.4, 1.4, 15.4, paint, { solid: false, bottom: true });
-  add.box(craneX, y + 16.4, middle + 6, 1.4, 1.2, 40, paint, { solid: false, bottom: true });
-  add.box(craneX, y + 16.4, middle - 4, 3, 3, 4, 0x5f5a50, { solid: false });
-  add.box(craneX, y + 17.6, middle + 2, 0.8, 7, 0.8, paint, { solid: false });
-  add.box(craneX, y + 7.5, middle + 20, 0.08, 9, 0.08, 0x2c2e30, { solid: false });
+  planCrane(add, craneX, y, middle, 'z');
 
   const bargeZ = pier.z1 + 7;
   const bargeX = pier.x0 + 26;

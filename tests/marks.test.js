@@ -50,7 +50,7 @@ export default async function (test) {
   const road = { x: (straight.points[0].x + straight.points[straight.points.length - 1].x) / 2, z: (straight.points[0].z + straight.points[straight.points.length - 1].z) / 2 };
 
   await test('rolling leaves nothing on a road and two tracks in sand; sliding leaves rubber', () => {
-    assert(groundAt(plan, road.x, road.z, 0) === 'asphalt' && groundAt(plan, beach, 0, 0) === 'sand', 'the places are not what this test needs');
+    assert(groundAt(plan, road.x, road.z, 0) === 'asphalt' && groundAt(plan, beach, 60, 0) === 'sand', 'the places are not what this test needs');
     const rolling = setup(plan);
     rolling.drive(road.x, road.z, 15);
     assert(rolling.pieces().length === 0, 'a mark without a slide');
@@ -59,7 +59,7 @@ export default async function (test) {
     const rubber = rolling.pieces();
     assert(rubber.length > 80 && rubber.every(([kind]) => kind === 0), `${rubber.length} pieces of rubber`);
     const sand = setup(plan);
-    sand.drive(beach, 0, 15);
+    sand.drive(beach, 60, 15);
     const tracks = sand.pieces();
     assert(tracks.length > 40 && tracks.length < 70 && tracks.every(([kind]) => kind === 1), `${tracks.length} pieces of track`);
   });
@@ -86,9 +86,9 @@ export default async function (test) {
       }
     };
     walk(road.x, road.z, true);
-    walk(beach, 0, false);
+    walk(beach, 60, false);
     assert(s.pieces().length === 0, 'prints where there should be none');
-    walk(beach, 0, true);
+    walk(beach, 60, true);
     const prints = s.pieces();
     assert(prints.length >= 18 && prints.length <= 20 && prints.every(([kind, length]) => kind === 2 && Math.abs(length - MARKS.shoe.length) < 0.01), `${prints.length} prints in ten strides`);
   });

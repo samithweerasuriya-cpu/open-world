@@ -77,6 +77,11 @@ export default async function (test) {
     for (const { buildings } of plan.chunks.values()) {
       for (const b of buildings) {
         if (b.x > cityRect.x1) continue; // works in the outskirts
+        if (b.zone === 'quay') {
+          const [deck] = plan.decks;
+          assert(b.x - b.tiers[0].sx / 2 > deck.x0 + 5 && b.x + b.tiers[0].sx / 2 < deck.x1, `${seed}: a shop on the quay leaves no way past it`);
+          continue;
+        }
         count += 1;
         const block = blocks.find((k) => insidePolygon(k.points, b.x, b.z));
         assert(block?.kind === 'block' && !(block.place && insidePolygon(block.place.points, b.x, b.z)), `${seed}: a building outside the blocks`);

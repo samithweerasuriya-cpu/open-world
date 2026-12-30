@@ -2,10 +2,8 @@ import { GAMEPAD } from '../config.js';
 import { moveFocus } from '../ui/menu.js';
 import { createRumble } from './rumble.js';
 
-/** Buttons of the standard layout to named actions, in play. */
-const BUTTONS = { 0: 'jump', 1: 'start_race', 2: 'reset', 3: 'interact', 4: 'hook', 5: 'toggle_camera', 8: 'toggle_map', 10: 'sprint', 11: 'toggle_camera', 13: 'restart_race' };
-const HELD = { 0: 'jump', 10: 'sprint' };
-const HORN = 10; // the left stick pressed, which sprints on foot
+/** Actions that last as long as their button is down, and where. The others happen once. */
+const HELD = { jump: 'both', sprint: 'foot', horn: 'car', winch_in: 'car', winch_out: 'car' };
 const [CONFIRM, BACK, LEFT_TRIGGER, RIGHT_TRIGGER, VIEW, MENU] = [0, 1, 6, 7, 8, 9];
 const [UP, DOWN, LEFT, RIGHT] = [12, 13, 14, 15];
 
@@ -90,14 +88,20 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
     const left = pad.buttons[LEFT_TRIGGER]?.value ?? 0;
     const ahead = driving ? right - left : -y;
     pushStick(x, ahead);
-    for (const index in HELD) input.push('pad', HELD[index], Number(pad.buttons[index]?.pressed ?? false));
-    input.push('pad', 'horn', driving ? Number(pad.buttons[HORN]?.pressed ?? false) : 0);
-    input.push('pad', 'winch_in', driving ? Number(pad.buttons[UP]?.pressed ?? false) : 0);
-    input.push('pad', 'winch_out', driving ? Number(pad.buttons[LEFT]?.pressed ?? false) : 0);
+    for (const [index, action] of input.buttons) {
+      const where = HELD[action];
+      if (!where) continue;
+      const counts = where === 'both' || (where === 'car') === driving;
+      const goesOn = action === 'sprint' && input.sprintToggles; // the press alone counts
+      input.push('pad', action, counts && !goesOn ? Number(pad.buttons[index]?.pressed ?? false) : 0);
+    }
     if (!driving && right > 0.5) input.push('pad', 'sprint', 1);
     lookAround(pad, dt);
     if (hit(MENU)) return ctx.stopPlay();
-    for (const index in BUTTONS) if (hit(index)) input.press(BUTTONS[index]);
+    for (const [index, action] of input.buttons) {
+      const where = HELD[action] ?? 'both';
+      if (hit(index) && (where === 'both' || (where === 'car') === driving)) input.press(action);
+    }
     return undefined;
   };
 
@@ -129,7 +133,9 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
         repeatIn = GAMEPAD.repeat;
       }
       const hit = (index) => Boolean(pad.buttons[index]?.pressed) && !down[index];
-      if (ctx.cityMap.open) {
+      if (input.capture) {
+        for (let i = 0; i < down.length && input.capture; i++) if (hit(i)) input.capture(i);
+      } else if (ctx.cityMap.open) {
         if (hit(BACK) || hit(VIEW)) ctx.closeMap();
       } else if (ctx.photo?.open) inPhoto(pad, hit, dt);
       else if (input.enabled) inPlay(pad, hit, dt);

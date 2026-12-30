@@ -50,13 +50,29 @@ export const PLACE_NAMES = {
   race: 'Harborline Loop',
   delivery: 'Parcel Round',
   smash: 'Smash Minute',
+  drift: 'Sideways Minute',
+  tow: 'Haul Job',
+  taxi: 'Three Fares',
+  trapa: 'Trap One',
+  trapb: 'Trap Two',
+  trapc: 'Trap Three',
+  trapd: 'Trap Four',
 };
+
+/** Small things hidden in the city, and what there is to photograph. */
+export const FIND_NAME = { one: 'Tin boat', many: 'Tin boats' };
+export const PHOTO_NAMES = {
+  clock: PLACE_NAMES.clock, tower: PLACE_NAMES.tower, docks: PLACE_NAMES.docks, factory: PLACE_NAMES.factory, gull: 'A gull from close by',
+};
+
+/** The race courses. The first one is as old as the race itself. */
+export const COURSE_NAMES = { loop: PLACE_NAMES.race, short: 'Cinder Sprint', harbour: 'Saltway Run' };
 
 /** What each kind of place is called in the map legend. */
 export const LOCATION_TYPES = {
   diner: 'Diner', bar: 'Bar', pharmacy: 'Pharmacy', garage: 'Auto parts', pawn: 'Pawn shop',
   grocery: 'Grocery', clothes: 'Clothes', coffee: 'Coffee and bakery', docks: 'Docks',
-  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', clock: 'Clock tower', park: 'Park', square: 'Market square', carPark: 'Car park', race: 'Race start', delivery: 'Timed deliveries', smash: 'Break things',
+  boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', clock: 'Clock tower', park: 'Park', square: 'Market square', carPark: 'Car park', race: 'Race start', delivery: 'Timed deliveries', smash: 'Break things', drift: 'Slides', tow: 'Tow job', taxi: 'Taxi rides', trap: 'Speed trap',
 };
 
 export const GRAFFITI_WORDS = ['KRUNE', 'OLLO', 'DRIFT9', 'TIDEWRK', 'SOOT'];

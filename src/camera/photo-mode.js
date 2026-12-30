@@ -47,19 +47,19 @@ export function createPhotoMode(ctx) {
   });
 
   const HELP = {
-    keys: 'Drag to look. W A S D, Space and Q to move. P saves the picture, Esc goes back.',
-    pad: 'Sticks and triggers move the camera. A saves the picture, B goes back.',
-    touch: 'Left thumb moves, right thumb looks.',
+    keys: () => `Drag to look. ${['forward', 'left', 'back', 'right'].map(input.label).join(' ')}, ${input.label('jump')} and ${input.label('lower')} to move. ${input.label('photo')} saves the picture, Esc goes back.`,
+    pad: () => 'Sticks and triggers move the camera. A saves the picture, B goes back.',
+    touch: () => 'Left thumb moves, right thumb looks.',
   };
   const help = document.getElementById('photo-help');
-  input.onSource((source) => (help.textContent = HELP[source]));
+  input.onSource((source) => (help.textContent = HELP[source]()));
 
   const photo = {
     open: false,
     show() {
       photo.open = true;
       bar.hidden = false;
-      help.textContent = HELP[input.source];
+      help.textContent = HELP[input.source]();
       const { vehicleId } = player.state;
       body = vehicleId === null ? null : vehicles.bodyOf(vehicleId);
       middle.copy(ctx.focus.renderPosition);
@@ -111,6 +111,8 @@ export function createPhotoMode(ctx) {
     },
     /** Without the bar: that is not part of the canvas. */
     save() {
+      const task = ctx.finds.photographed();
+      const lost = task ? ctx.finds.found.warning() : '';
       ctx.draw(); // read in the same moment, or the browser has already cleared it
       ctx.canvas.toBlob((blob) => {
         if (!blob) return ctx.hud.toast('The picture could not be saved.');
@@ -119,7 +121,7 @@ export function createPhotoMode(ctx) {
         link.download = pictureName(new Date());
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-        return ctx.hud.toast('Picture saved to your downloads');
+        return ctx.hud.toast(task ? `Picture saved. A photo task is done: ${task}${lost && `. ${lost}`}` : 'Picture saved to your downloads', lost ? 6 : task ? 4 : undefined);
       }, 'image/png');
     },
   };

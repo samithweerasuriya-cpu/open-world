@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { challengeLink, readChallenge } from '../src/activities/challenge.js';
 import { createPath, placeAt, readPath } from '../src/activities/ghost-path.js';
-import { RACE_RULES } from '../src/activities/race.js';
+import { RACE_RULES, roundTime } from '../src/activities/race.js';
 import { createPhysics } from '../src/core/physics.js';
 import { createCarBody, driveCar } from '../src/vehicles/car-physics.js';
-import { createGhostStore, MOST_GHOSTS } from '../src/save/ghosts.js';
-import { ghostColor } from '../src/activities/ghost.js';
+import { createGhostStore, isGhost, MOST_GHOSTS } from '../src/save/ghosts.js';
+import { createGhostSystem, ghostColor } from '../src/activities/ghost.js';
+import { RUN_RULES } from '../src/activities/side-runs.js';
+import { createEventBus } from '../src/core/events.js';
+import { bytesOf, MAX_FILE_BYTES, readSaveFile, writeSaveFile } from '../src/save/save-file.js';
 import { createSave } from '../src/save/save.js';
 import { assert } from './run.js';
 
@@ -94,7 +97,7 @@ export default async function challengeTests(test) {
     assert(createGhostStore(storageOf(10)).put(ghost(1)) === false && createGhostStore(null).put(ghost(1)) === false, 'claims to be stored');
   });
 
-  await test('a save file carries the ghosts, and a damaged one is refused', () => {
+  await test('a save file carries the ghosts, and only a damaged one is left out', () => {
     const from = createSave(storageOf());
     from.ghosts.put(ghost(5));
     const text = from.toFile();
@@ -103,7 +106,58 @@ export default async function challengeTests(test) {
     assert(!error && to.replace(data), error);
     assert(to.ghosts.get(RACE_RULES, 5, 'coupe')?.path === ghost(5).path, 'ghost lost');
     assert(to.get('ghosts', null) === null, 'the ghosts are in the save itself too');
-    assert(to.checkFile(text.replace('"time": 21.35', '"time": 25')).error, 'accepted a damaged ghost');
+    from.ghosts.put(ghost(6, 30));
+    const part = to.checkFile(from.toFile().replace('"time": 21.35', '"time": 25'));
+    assert(!part.error && part.data.ghosts.length === 1 && part.data.ghosts[0].seed === 6, `${part.error}, ${part.data?.ghosts.length} ghosts`);
+  });
+
+  await test('a very long race ends with a ghost that can be read back, or without one', () => {
+    for (const [seconds, kept] of [[899.9, true], [900, true], [900.017, false], [900.1, false], [900.183, false], [900.2, false], [901, false]]) {
+      const events = createEventBus();
+      const at = { position: new THREE.Vector3(1, 1, 1), rotation: new THREE.Quaternion() };
+      const race = { runs: 1, phase: 'countdown', time: 0, best: null, vehicleId: 5, courseId: 'loop', car: 'coupe', records: { stored: true } };
+      const said = [];
+      const save = createSave(storageOf());
+      const system = createGhostSystem({ race, events, entities: { get: () => ({ current: at, render: at }) }, plan: { seed: 1 }, scene: new THREE.Scene(), save, hud: { toast: (text) => said.push(text) } });
+      system.fixedUpdate();
+      race.phase = 'running';
+      events.emit('race_started', {});
+      const steps = Math.round(seconds * 60);
+      for (let i = 1; i < steps; i++) {
+        race.time = i / 60;
+        system.fixedUpdate();
+      }
+      const time = roundTime(seconds);
+      race.phase = 'finished';
+      events.emit('race_finished', { course: 'loop', car: 'coupe', time, record: true });
+      const all = save.ghosts.all();
+      assert(all.length === (kept ? 1 : 0) && all.every(isGhost), `${seconds} s: ${all.length} ghosts`);
+      assert(said.length === (kept ? 0 : 1), `${seconds} s: ${said.join()}`);
+      assert(!readSaveFile(save.toFile()).error, `${seconds} s: the file is refused`);
+    }
+    assert(!createSave(storageOf()).ghosts.put({ ...ghost(1), time: 25 }), 'stored what cannot be read');
+  });
+
+  await test('the largest save goes out into a file and comes back whole', () => {
+    const from = createSave(storageOf());
+    const cities = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [i + 1, { coupe: 60.123, saloon: 70.456, 'harbour-offroader': 80.789 }]));
+    from.set('races', { [RACE_RULES]: cities });
+    from.set('settings', { volume: 0.4, textSize: 1.2 });
+    from.set('runs', { [RUN_RULES]: { 1: { smash: 12, trapa: 120 } } });
+    from.set('found', { '2.3': { 1: { 'boat-0000000a': 1 } }, '2.0': { 1: { 'photo-clock': 1 } } });
+    const longest = ghost(1, 900);
+    for (let seed = 1; seed <= MOST_GHOSTS; seed++) assert(from.ghosts.put({ ...longest, seed }), 'not stored');
+    const text = from.toFile();
+    assert(bytesOf(text) > 1_900_000 && bytesOf(text) < MAX_FILE_BYTES && bytesOf(text) === new Blob([text]).size, `${bytesOf(text)} bytes`);
+    const { data, error } = readSaveFile(text);
+    assert(!error, error);
+    const to = createSave(storageOf());
+    assert(to.replace(data).missing === 0 && to.ghosts.all().length === MOST_GHOSTS, 'ghosts lost');
+    for (const part of ['races', 'runs', 'found']) assert(JSON.stringify(to.get(part)) === JSON.stringify(from.get(part)), `${part} differ`);
+    assert(to.get('settings').volume === 0.4 && to.get('settings').textSize === 1.2, 'settings');
+    // Six million characters: more than fits, so ghosts give way and the results stay.
+    const huge = writeSaveFile({ version: 2, note: 'x'.repeat(6_000_000), ghosts: Array(MOST_GHOSTS).fill(longest) });
+    assert(bytesOf(huge) <= MAX_FILE_BYTES && !readSaveFile(huge).error, `${bytesOf(huge)} bytes`);
   });
 
   await test('a car can be driven in the same step it gets its body', async () => {

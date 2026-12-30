@@ -152,6 +152,7 @@ export function createPlayerSystem(ctx) {
       }
       if (player.vehicleId !== null) {
         stamina.update(false, dt);
+        input.rest();
         return;
       }
 
@@ -160,6 +161,7 @@ export function createPlayerSystem(ctx) {
       const side = input.axis('left', 'right');
       wish.set(side, 0, -ahead);
       const moving = wish.lengthSq() > 0;
+      if (!moving) input.rest();
       const share = Math.min(1, wish.length()); // a stick can be pushed halfway
       const sprinting = moving && input.isHeld('sprint');
       const sprintSpeed = stamina.update(sprinting, dt);
