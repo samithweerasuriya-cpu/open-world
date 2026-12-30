@@ -26,7 +26,8 @@ jobs:
           - { name: WebKit fingerprints, browser: webkit, playwright: '1.53.0', only: 'exact,roads,world' }
           - { name: Chromium 138 fingerprints, browser: chromium, playwright: '1.53.0', only: 'exact,roads,world', version: '138' }
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    # Not "latest": Playwright 1.53 installs its browsers on 24.04 and older only.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
