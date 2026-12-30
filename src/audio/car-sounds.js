@@ -1,8 +1,8 @@
-import { HANDLING } from '../vehicles/handling.js';
-import { createEngine } from './engine.js';
+import { GEARBOX, HANDLING } from '../vehicles/handling.js';
+import { createEngine } from '../vehicles/engine.js';
 import { cycleSeconds } from './loop-synth.js';
 import { engineLoops, ENGINES } from './loops.js';
-import { ENGINE, GEARBOX, REVERSE, TYRES, WIND } from './spec.js';
+import { ENGINE, REVERSE, TYRES, WIND } from './spec.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const OPEN = 15000; // Hz, a low-pass that takes nothing
@@ -132,9 +132,10 @@ export function createCarSounds(mixer) {
     /**
      * Every frame.
      * @param {number} dt
-     * @param {{ type: string, speed: number, throttle: number, grounded: number, pace: number, slip: number, locked: boolean, surface: string } | null} car
+     * @param {{ type: string, speed: number, throttle: number, grounded: number, pace: number, slip: number, locked: boolean, surface: string, engine?: { rpm: number, pull: number, gear: number } } | null} car
      *   null while no one sits at the wheel; without a type only tyres and wind. speed in m/s, below 0 in reverse; pace the same in any direction;
-     *   throttle -1 to 1; grounded: wheels on the ground; slip in degrees; locked: handbrake; surface as in underfoot.js
+     *   throttle -1 to 1; grounded: wheels on the ground; slip in degrees; locked: handbrake; surface as in underfoot.js;
+     *   engine: what turns in the car, or it is worked out from the speed here
      */
     update(dt, car) {
       const wanted = car?.type ? engines[car.type] : null;
@@ -154,7 +155,13 @@ export function createCarSounds(mixer) {
           current.loops.start();
         }
       } else if (current) {
-        current.engine.update(dt, car.speed, car.throttle, car.grounded > 0);
+        const { engine } = current;
+        if (car.engine) {
+          // The game's own engine, which drives the car.
+          engine.rpm = car.engine.rpm;
+          engine.pull = car.engine.pull;
+          engine.gear = car.engine.gear;
+        } else engine.update(dt, car.speed, car.throttle, car.grounded > 0);
         current.set(car.speed);
       }
       road.update(dt, car);

@@ -19,7 +19,7 @@ import { createCityPlan } from '../src/world/city-plan.js';
 import { PROP_BEHAVIOUR } from '../src/world/prop-behaviour.js';
 import { SURFACES } from '../src/world/underfoot.js';
 import { LAPTOP, loudness } from './loudness.js';
-import { assert } from './run.js';
+import { assert, during } from './run.js';
 
 const RATE = 48000;
 const cityPlan = createCityPlan(1);
@@ -43,9 +43,8 @@ const record = (seconds, sounds, buffers, at) => {
   const mixer = createMixer(context, sounds, buffers, () => 0.5);
   for (const [time, act] of Object.entries(at)) {
     if (Number(time) === 0) act(mixer);
-    else context.suspend(Number(time)).then(() => {
+    else during(context, Number(time), () => {
       act(mixer);
-      context.resume();
     });
   }
   return context.startRendering();

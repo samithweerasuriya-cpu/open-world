@@ -33,7 +33,7 @@ export function createWorldSystem(ctx) {
   const steam = createSteam(scene, plan.vents);
   const visuals = new Map(); // chunk key -> { far, mid, near } groups
   const solids = new Map();
-  const layerReach = { far: 380, mid: 120, near: 45 };
+  const layerReach = { far: 380, mid: 160, near: 160 };
   const partReach = { mid: 120, near: 45, fine: 40 };
   const atmosphere = createAtmosphere(scene, plan);
   const neon = createNeon(scene, planNeon(plan));
@@ -99,11 +99,20 @@ export function createWorldSystem(ctx) {
     shownLayers += 1;
   };
   const wanted = [];
+  const ahead = { x: 0, z: 0 }; // where the way leads
+  /** Metres to a chunk from here or from where the player will soon be, whichever is less. */
+  const distanceSoon = (chunk, x, z) => Math.min(distanceTo(chunk, x, z), distanceTo(chunk, ahead.x, ahead.z));
+  const lookAhead = (x, z) => {
+    const { velocity } = ctx.focus;
+    ahead.x = x + velocity.x * STREAMING.visualLookahead;
+    ahead.z = z + velocity.z * STREAMING.visualLookahead;
+  };
   /** Missing layers, nearest first; a chunk's far layer always comes before its details. */
   const collectWanted = (x, z) => {
     wanted.length = 0;
-    each(x, z, layerReach.far, (chunk, key) => {
-      const distance = distanceTo(chunk, x, z);
+    lookAhead(x, z);
+    each((x + ahead.x) / 2, (z + ahead.z) / 2, layerReach.far + Math.hypot(ahead.x - x, ahead.z - z) / 2, (chunk, key) => {
+      const distance = distanceSoon(chunk, x, z);
       const layers = visuals.get(key);
       for (const name in layerReach) {
         if (distance < layerReach[name] && !layers?.[name]) wanted.push({ chunk, key, name, order: distance + (name === 'far' ? 0 : 60) });
@@ -251,8 +260,9 @@ export function createWorldSystem(ctx) {
       }
       profiler.mark('build', start);
       const unloading = performance.now();
+      lookAhead(x, z);
       for (const [key, layers] of visuals) {
-        const distance = distanceTo(plan.chunks.get(key), x, z);
+        const distance = distanceSoon(plan.chunks.get(key), x, z);
         for (const name in layers) {
           if (distance < layerReach[name] + (name === 'far' ? 60 : 25)) continue;
           scene.remove(layers[name]);
@@ -285,9 +295,8 @@ export function createWorldSystem(ctx) {
 
     setQuality(quality) {
       layerReach.far = quality.viewDistance;
-      layerReach.mid = partReach.mid = quality.mid;
-      layerReach.near = partReach.near = quality.near;
-      partReach.fine = quality.fine;
+      layerReach.mid = layerReach.near = quality.mid + STREAMING.detailMargin;
+      for (const name in partReach) partReach[name] = materials.ranges[name].value = quality[name];
       materials.setDetail(quality.shaderDetail, quality.lastPass, quality.photos);
       photos.setQuality(quality.photos);
       props.setReach(quality.props, quality.viewDistance, quality.shadow?.trees, quality.life);

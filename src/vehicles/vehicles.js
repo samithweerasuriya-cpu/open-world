@@ -7,6 +7,7 @@ import { CAR_NAMES } from '../names.js';
 import { nearestLanePoint } from '../roads/lane-graph.js';
 import { pointAlong } from '../roads/polyline.js';
 import { BODIES } from './car-models.js';
+import { createEngine } from './engine.js';
 import { createCarBody, driveCar, rideHeight, settledLength } from './car-physics.js';
 import { createCarVisuals } from './car-visuals.js';
 import { distanceToEdge } from '../world/polygon.js';
@@ -91,6 +92,7 @@ export function createVehicleSystem(ctx) {
   }
 
   let drivenId = null;
+  const engines = Object.fromEntries(TYPES.map((id) => [id, createEngine(id)])); // only the player's car needs one
   let hideGlass = false;
   let time = 0;
   let lastReset = -10;
@@ -152,6 +154,11 @@ export function createVehicleSystem(ctx) {
     carOf: (id) => cars.get(id)?.car ?? null,
     bodyOf: (id) => cars.get(id)?.car?.rigid ?? null,
 
+    /** Engine and gearbox of the car the player drives, see engine.js. */
+    get engine() {
+      return drivenId === null ? null : engines[cars.get(drivenId).type];
+    },
+
     /** Closest car whose body is within reach of a point. */
     nearest(point) {
       let best = null;
@@ -177,6 +184,7 @@ export function createVehicleSystem(ctx) {
       const vehicle = cars.get(id);
       drivenId = id;
       vehicle.car.rigid.wakeUp();
+      engines[vehicle.type].begin();
       const { x, y, z } = transformOf(id).current.position;
       const payload = { vehicleId: id, driverId, position: { x, y, z } };
       // Whoever sits at the wheel has to go.
@@ -381,7 +389,7 @@ export function createVehicleSystem(ctx) {
     draw: () => visuals.flush(ctx.camera),
   };
 
-  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0 };
+  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, trial: false, engine: null, harm: null };
   function controlsFor(vehicle, x, z) {
     const still = time < stillUntil;
     controls.throttle = still || time < heldUntil ? 0 : ctx.input.axis('back', 'forward');
@@ -390,6 +398,16 @@ export function createVehicleSystem(ctx) {
     controls.offRoad = !plan.terrain.isPaved(x, z);
     controls.flooded = vehicle.flooded;
     controls.wet = wetNow;
+    const engine = engines[vehicle.type];
+    const { driving } = ctx;
+    controls.engine = engine;
+    controls.trial = engine.trial = driving?.isNew(drivenId) ?? false;
+    engine.manual = driving?.byHand ?? false;
+    if (engine.manual) {
+      if (ctx.input.wasPressed('gear_up')) engine.shift(1);
+      if (ctx.input.wasPressed('gear_down')) engine.shift(-1);
+    }
+    controls.harm = driving?.canHarm(drivenId) ? vehicle.damage?.harm ?? null : null;
     return controls;
   }
   return system;

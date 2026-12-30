@@ -1,12 +1,12 @@
 import { createCarSounds } from '../src/audio/car-sounds.js';
-import { createEngine } from '../src/audio/engine.js';
 import { ENGINES, LOOPS, makeLoops } from '../src/audio/loops.js';
 import { createMixer } from '../src/audio/mixer.js';
 import { makeSounds, SOUNDS } from '../src/audio/sounds.js';
-import { ENGINE, GEARBOX, LIMITER, TYRES } from '../src/audio/spec.js';
-import { HANDLING } from '../src/vehicles/handling.js';
+import { ENGINE, LIMITER, TYRES } from '../src/audio/spec.js';
+import { createEngine } from '../src/vehicles/engine.js';
+import { GEARBOX, HANDLING } from '../src/vehicles/handling.js';
 import { LAPTOP, loudness } from './loudness.js';
-import { assert } from './run.js';
+import { assert, during } from './run.js';
 
 const RATE = 48000;
 const DT = 1 / 60;
@@ -36,10 +36,9 @@ export default async function (test) {
     mixer.setOpen(true);
     const sounds = createCarSounds(mixer);
     for (let n = 1; n < seconds * 60; n++) {
-      context.suspend(n / 60).then(() => {
+      during(context, n / 60, () => {
         sounds.update(DT, at(n / 60));
         look(sounds, n / 60, mixer);
-        context.resume();
       });
     }
     return (await context.startRendering()).getChannelData(0);

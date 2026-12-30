@@ -1,7 +1,7 @@
 import { bindingsOf, buttonList, buttonName, keyMap, keyName } from './bindings.js';
 
 /** What the prompts call an action on a screen that is touched. Keys and buttons have their own names. */
-const TOUCH_LABELS = { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', pause: 'Pause', hook: 'Hook', winch_in: 'Wind in', winch_out: 'Wind out' };
+const TOUCH_LABELS = { interact: 'Get in', start_race: 'Go', restart_race: 'Again', reset: 'Reset', gear_up: 'Gear up', gear_down: 'Gear down', pause: 'Pause', hook: 'Hook', winch_in: 'Wind in', winch_out: 'Wind out' };
 
 /** @param {HTMLElement} canvas */
 export function createInput(canvas) {

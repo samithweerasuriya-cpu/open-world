@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.3.5 is released. Build only what the current round lists.
+v0.3.6 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -154,6 +154,9 @@ not change by accident. Renew them only when `tests/layout.test.js` passes on it
 **Streaming.** Meshes and colliders load separately. Cars get a pooled body only while the ground
 under them is solid.
 
+**Driving.** Classic, or the new one that can be tried out (gears, moving weight, damage that is felt). Only `vehicles/driving-mode.js` decides which counts for a car (`ctx.driving`): ask it,
+never the setting. Classic is the start value and must keep its figures; traffic, races and small activities are always classic.
+
 **Handling.** Every value is in `vehicles/handling.js`. Only the coupe has `slideLimit: null`, so
 only it can spin on the handbrake.
 
@@ -162,7 +165,7 @@ only it can spin on the handbrake.
 **Tow truck.** `WORLD.workhorse`, one in the city, not in the traffic. Its winch is in `vehicles/towing.js`; take the car off the hook
 before either body goes back to its pool.
 
-**Damage.** Changes how a car looks, never how it drives.
+**Damage.** Changes how a car looks, and with the new driving also how it drives (`harmOf`).
 
 **Health.** Hurt anyone through `health.damage(amount, cause)`. Whatever moves the player or a car by
 hand must raise its `placements` (`teleport` and `placeCar` do), or it counts as a crash.
@@ -270,9 +273,10 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.1.6** photographed surfaces, people with recorded movement, damage, two small activities, the same city in every browser
 - **v0.3.0** traffic and people that react and flee, the tow truck, a calmer view, new cars
 - **v0.3.5** more to do in the city: races, time trials, taxi rides, hidden things; the first music, own keys, finer streets
-- **More driving** what is left of v0.2: gears, weight transfer, damage that slows the car
+- **v0.3.6** the new driving as a trial (gears, weight transfer, damage that slows the car), nothing pops up, calmer traffic
 - **Look rounds** finer view, light, cars, buildings, trees and water
 - **v0.4** wanted level and police
+- **v0.4.5** earning and owning: one garage, keeping and repairing cars, respray, money from the activities, small arrest costs
 - **v0.5** a bigger map with more regions, and wildlife
 - **v0.6** combat, stylised with no gore
 - **v0.7** missions, story and economy

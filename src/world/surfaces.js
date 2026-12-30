@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PHOTO_SURFACES, SEA_LEVEL } from '../config.js';
+import { FADE_OUT, PHOTO_SURFACES, SEA_LEVEL } from '../config.js';
 import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas, LEAF_EDGE, SHOP_UNITS } from './atlases.js';
 import { PHOTO_LAYER, photoUniforms } from './photo-surfaces.js';
 import { OPEN_SHOPS } from './shop-fronts.js';
@@ -34,8 +34,17 @@ export function createMaterials(plan, smoothed = false, physical = false) {
   const decalMap = createDecalAtlas();
   const foliageMap = createFoliageTexture();
   const { shops, shopMask } = createShopAtlas();
+  const ranges = { mid: { value: 120 }, near: { value: 45 }, fine: { value: 40 } }; // metres at which details are gone
   const materials = {
     plain: extend(lambert(), PLAIN),
+    ...Object.fromEntries(Object.entries(ranges).map(([name, range]) => [name, extend(lambert(), dissolving(range))])),
+    lettering: extend(lambert({ map: decalMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), {
+      ...SIGNS,
+      key: 'lettering',
+      uniforms: { ...SIGNS.uniforms, uRange: ranges.mid },
+      fragmentHead: `${SIGNS.fragmentHead}uniform float uRange;\n`,
+      color: `${SIGNS.color} diffuseColor.a *= 1.0 - smoothstep(uRange * ${FADE_OUT.details.toFixed(2)}, uRange, distance(vWorld, cameraPosition));`,
+    }),
     walls: extend(photographed(), {
       ...WALLS,
       uniforms: { ...photoUniforms, uBrick: { value: createBrickTexture() }, uShops: { value: shops }, uShopMask: { value: shopMask } },
@@ -47,11 +56,12 @@ export function createMaterials(plan, smoothed = false, physical = false) {
     poles: extend(lambert(), POLES),
     decals: extend(lambert({ map: decalMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), SIGNS),
     wire: extend(lambert({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), WIRE),
-    foliage: extend(lambert({ map: foliageMap, alphaTest: LEAF_EDGE, side: THREE.DoubleSide, ...KEEP_ALPHA }), { ...FOLIAGE, uniforms: photoUniforms }),
+    foliage: extend(lambert({ map: foliageMap, alphaTest: LEAF_EDGE, side: THREE.DoubleSide, ...KEEP_ALPHA }), { ...FOLIAGE, uniforms: { ...photoUniforms, uTreeChange: { value: TREE_CHANGE } } }),
     signals: extend(lambert(), SIGNALS),
   };
   return {
     ...materials,
+    ranges,
     setDetail(level, mirrors = false, photos = null) {
       for (const material of Object.values(materials)) {
         material.defines = { ...material.defines, DETAIL: level, PHOTO: photos ? (photos.relief ? 2 : 1) : 0 };
@@ -67,9 +77,20 @@ export function createMaterials(plan, smoothed = false, physical = false) {
 
 const groundUniforms = (plan) => ({ ...photoUniforms, uShoreX: { value: plan.network.cityRect.x0 - 14 }, uSeaLevel: { value: SEA_LEVEL } });
 
+/** Street furniture shrinks away before props.js leaves it out. 0, as where nothing sets it, keeps a thing as it is. */
+const VANISH = {
+  vertexHead: '#ifdef USE_INSTANCING\nattribute float vanish;\n#endif\n',
+  vertexBody: `
+    #ifdef USE_INSTANCING
+      if (vanish > 0.0) transformed *= 1.0 - smoothstep(vanish * ${FADE_OUT.props.toFixed(2)}, vanish, distance(instanceMatrix[3].xz, cameraPosition.xz));
+    #endif
+  `,
+};
+
 /** Painted metal, wood and stone: faint grime so flat colours do not look plastic. */
 const PLAIN = {
   key: 'plain',
+  ...VANISH,
   color: `
     vec3 a = abs(vWorldNormal);
     vec2 q = a.y > 0.6 ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
@@ -92,8 +113,8 @@ const fadeHead = `
 `;
 const poleFade = {
   uniforms: { uFaded: { value: FADED_POLES } },
-  vertexHead: fadeHead,
-  vertexBody: `
+  vertexHead: `${VANISH.vertexHead}${fadeHead}`,
+  vertexBody: `${VANISH.vertexBody}
     #ifdef USE_INSTANCING
       vGone = goneAt(instanceMatrix[3].xz, 0.05);
     #endif
@@ -101,6 +122,14 @@ const poleFade = {
   fragmentHead: 'varying float vGone;\n',
 };
 const DITHER = 'if (vGone > 0.01 && vGone > fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))))) discard;';
+/** Details of buildings dissolve towards the distance at which world.js hides them, so that nothing pops up. */
+const dissolving = (range) => ({
+  ...PLAIN,
+  key: 'dissolving',
+  uniforms: { uRange: range },
+  fragmentHead: 'uniform float uRange;\n',
+  color: `float vGone = smoothstep(uRange * ${FADE_OUT.details.toFixed(2)}, uRange, distance(vWorld, cameraPosition)); ${DITHER} ${PLAIN.color}`,
+});
 const POLES = { ...PLAIN, ...poleFade, key: 'poles', color: `${DITHER} ${PLAIN.color}` };
 /** Decals stay plain; street signs go with the pole they hang on. */
 const SIGNS = {
@@ -446,7 +475,7 @@ const SOIL = {
             vec3 r = worn < 1.0 ? reliefAt(at, LAYER_ASPHALT) : vec3(0.0);
             if (worn > 0.0) r = mix(r, reliefAt(atWorn, LAYER_WORNASPHALT).yxz, worn);
             photoBump = vec3(r.x, 0.0, -r.y) * share * STRENGTH_GROUND;
-            photoRough = r.z;
+            photoRough = roughAt(r.z, worn > 0.5 ? LAYER_WORNASPHALT : LAYER_ASPHALT, share);
           }
         #endif
       #endif
@@ -472,7 +501,7 @@ const SOIL = {
           if (share > 0.0) {
             vec3 r = textureGrad(uRelief, vec3(at, float(LAYER_PAVEMENT)), dx, dy).rgb;
             photoBump = vec3(r.x * 2.0 - 1.0, 0.0, 1.0 - r.y * 2.0) * share * STRENGTH_GROUND;
-            photoRough = r.z;
+            photoRough = roughAt(r.z, LAYER_PAVEMENT, share);
           }
         #endif
       #endif
@@ -663,8 +692,8 @@ const MARKINGS = {
 /** Woven fence wire: every line covers its share of the pixel, so it neither flickers near nor vanishes far away. */
 const WIRE = {
   key: 'wire',
-  vertexHead: 'varying vec2 vWire;\n',
-  vertexBody: 'vWire = position.xy;',
+  vertexHead: `${VANISH.vertexHead}varying vec2 vWire;\n`,
+  vertexBody: `vWire = position.xy; ${VANISH.vertexBody}`,
   fragmentHead: `varying vec2 vWire;
     float strand(float v) {
       float w = max(fwidth(v), 1e-5);
@@ -679,19 +708,27 @@ const WIRE = {
   `,
 };
 
+/** Metres between which a fine tree turns into the coarse one that takes its place. Set by props.setReach. */
+export const TREE_CHANGE = new THREE.Vector2(30, 50);
 const FOLIAGE = {
   key: 'foliage',
   photos: true,
   fragmentHead: PHOTO_NUMBERS,
+  vertexHead: `${VANISH.vertexHead}attribute vec3 morph;\nuniform vec2 uTreeChange;\n`,
   vertexBody: `
+    #ifdef USE_INSTANCING
+      transformed += morph * smoothstep(uTreeChange.x, uTreeChange.y, distance(instanceMatrix[3].xz, cameraPosition.xz));
+    #endif
+    vec3 leaf = transformed;
+    ${VANISH.vertexBody}
     if (uv.x < 0.045 && uv.y < 0.058) vColor.rgb = vec3(0.075, 0.062, 0.05); // bark ignores the leaf tint
     #ifdef USE_INSTANCING
       vec2 root = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
       float gust = sin(uTime * 0.9 + root.x * 0.08 + root.y * 0.05) * 0.5 + sin(uTime * 2.3 + root.x * 0.3) * 0.22;
-      float bend = max(0.0, position.y - 0.1);
+      float bend = max(0.0, leaf.y - 0.1);
       transformed.x += (gust + 0.6) * bend * bend * 0.0065;
       transformed.z += gust * bend * bend * 0.003;
-      transformed.xz += 0.028 * vec2(sin(uTime * 3.1 + position.y * 4.0 + position.z * 5.0), cos(uTime * 2.7 + position.x * 5.0)) * smoothstep(1.6, 3.4, position.y);
+      transformed.xz += 0.028 * vec2(sin(uTime * 3.1 + leaf.y * 4.0 + leaf.z * 5.0), cos(uTime * 2.7 + leaf.x * 5.0)) * smoothstep(1.6, 3.4, leaf.y);
     #endif
   `,
   color: `
@@ -716,7 +753,7 @@ const FOLIAGE = {
 const SIGNALS = {
   key: 'signals',
   uniforms: poleFade.uniforms,
-  vertexHead: `${fadeHead}varying float vAxis;\n`,
+  vertexHead: `${poleFade.vertexHead}varying float vAxis;\n`,
   vertexBody: `${poleFade.vertexBody}
     #ifdef USE_INSTANCING
       vAxis = step(0.999, length(instanceMatrix[0].xyz));

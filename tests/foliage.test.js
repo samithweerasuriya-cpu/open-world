@@ -1,4 +1,5 @@
 import { createFoliageTexture, LEAF_EDGE } from '../src/world/atlases.js';
+import { tree } from '../src/world/props.js';
 import { assert } from './run.js';
 
 export default async function (test) {
@@ -20,5 +21,27 @@ export default async function (test) {
       }
     }
     texture.dispose();
+  });
+
+  await test('a fine tree turns into exactly the coarse one, so nobody sees them change places', () => {
+    const points = (values) => {
+      const corners = new Map();
+      for (let i = 0; i < values.length; i += 18) {
+        const quad = Array.from(values.slice(i, i + 18));
+        const wide = Math.max(...[0, 1, 2].map((k) => Math.abs(quad[k] - quad[k + 6])));
+        if (wide > 1e-4) corners.set(quad.map((v) => v.toFixed(3).replace('-0.000', '0.000')).join(), true); // the others shrank to nothing
+      }
+      return [...corners.keys()].sort();
+    };
+    for (const shape of [0, 1, 2]) {
+      const fine = tree(shape, false);
+      const coarse = tree(shape, true);
+      const from = fine.position.view();
+      assert(fine.morphs.length === from.length && !coarse.morphs, `tree ${shape}: ${fine.morphs.length} of ${from.length}`);
+      const turned = points(from.map((v, i) => v + fine.morphs[i]));
+      const wanted = points(coarse.position.view());
+      assert(coarse.position.length < from.length / 2, `tree ${shape} saves too little`);
+      assert(turned.length === wanted.length && turned.every((quad, i) => quad === wanted[i]), `tree ${shape}: ${turned.length} parts, ${wanted.length} wanted`);
+    }
   });
 }

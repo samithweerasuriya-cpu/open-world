@@ -5,7 +5,7 @@ import { createViewCone } from '../core/view-cone.js';
 import { DECALS } from './atlases.js';
 import { GeoBuilder } from './geo-builder.js';
 import { STREET_LIFE } from './street-life.js';
-import { FADED_POLES } from './surfaces.js';
+import { FADED_POLES, TREE_CHANGE } from './surfaces.js';
 
 const STEEL = 0x4d5255;
 const DARK = 0x33373a;
@@ -44,8 +44,14 @@ const CROWNS = [
   { trunk: 2.2, lumps: [[0.1, 4.2, 0, 1.4, 0.8], [1.15, 3.9, 0.4, 1, 0.8], [-1.1, 3.95, -0.4, 1.05, 0.8], [-0.4, 4, 0.95, 0.95, 0.8], [0.35, 4.05, -1, 0.95, 0.8]] },
 ];
 
-/** Leaf cards scattered through overlapping lumps. Instance colour gives the leaf hue. */
-export function tree(shape, cards, size) {
+const LEAVES = { cards: 170, size: 0.5, keep: 5, grow: 1.9, inward: 0.2 }; // of keep cards the coarse tree has one, larger and further in
+
+/**
+ * Leaf cards scattered through overlapping lumps. Instance colour gives the leaf hue. The coarse tree has a few of the
+ * cards of the fine one. The fine one carries in `morphs` how each corner gets there, so that the change is not seen.
+ */
+export function tree(shape, coarse) {
+  const { cards, size, keep, grow, inward } = LEAVES;
   const g = new GeoBuilder();
   const rng = createRng('tree', shape);
   const { trunk, lumps } = CROWNS[shape];
@@ -58,6 +64,7 @@ export function tree(shape, cards, size) {
     limb(g, [0.05, trunk - 0.12, 0.03], bend, 0.08, 0.05, BARK);
     limb(g, bend, [x * 0.85, y + 0.1, z * 0.85], 0.05, 0.02, BARK);
   }
+  const morphs = new Array(g.position.length).fill(0); // the wood stays
   const volume = lumps.reduce((sum, l) => sum + l[3] ** 2, 0);
   for (const [x, y, z, r, squash] of lumps) {
     const count = Math.max(2, Math.round((cards * r * r) / volume));
@@ -75,9 +82,20 @@ export function tree(shape, cards, size) {
       const s = size * rng.range(0.8, 1.2);
       // Darker inside and underneath.
       const light = Math.round(130 + 95 * Math.max(0, Math.min(1, (depth / r - 0.4) * 0.9 + h * 0.4)));
-      card(g, centre, right.map((v) => v * s), up.map((v) => v * s), unit([out[0], out[1] + 0.45, out[2]]), (light << 16) | (light << 8) | light, LEAF_UV);
+      const kept = i % keep === keep >> 1;
+      const goal = centre.map((v, k) => v - (kept ? out[k] * inward * (k === 1 ? squash : 1) : 0));
+      const factor = kept ? grow : 0;
+      if (coarse && !kept) continue;
+      const wide = s * (coarse ? grow : 1);
+      const from = g.position.length;
+      card(g, coarse ? goal : centre, right.map((v) => v * wide), up.map((v) => v * wide), unit([out[0], out[1] + 0.45, out[2]]), (light << 16) | (light << 8) | light, LEAF_UV);
+      for (let k = from; k < g.position.length; k++) {
+        const c = k % 3;
+        morphs.push(goal[c] + (g.position.data[k] - centre[c]) * factor - g.position.data[k]);
+      }
     }
   }
+  if (!coarse) g.morphs = morphs;
   return g;
 }
 
@@ -329,7 +347,7 @@ const PROP_TYPES = {
 };
 for (let i = 0; i < CROWNS.length; i++) {
   PROP_TYPES[`tree${i}`] = {
-    near: () => tree(i, 170, 0.5), far: () => tree(i, 34, 0.95), split: 62, range: 999, material: 'foliage', shadow: true, blob: 1.1,
+    near: () => tree(i, false), far: () => tree(i, true), split: 62, range: 999, material: 'foliage', shadow: true, blob: 1.1,
   };
 }
 export const PROP_NAMES = Object.keys(PROP_TYPES);
@@ -354,9 +372,15 @@ export function createBlobGeometry() {
 
 /** One InstancedMesh per prop shape and distance level, refilled as the camera moves. */
 export function createProps(scene, materials) {
+  const buildShape = (shape, leafy) => {
+    const geometry = shape.build({ uv: leafy });
+    if (shape.morphs) geometry.setAttribute('morph', new THREE.Float32BufferAttribute(shape.morphs, 3));
+    return geometry;
+  };
   const makeMesh = (geometry, material, capacity, { shadow = false, color = false } = {}) => {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
     if (color) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    geometry.setAttribute('vanish', new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1)); // metres at which each is gone, see surfaces.js
     mesh.count = 0;
     mesh.frustumCulled = false; // instances surround the camera
     mesh.castShadow = shadow;
@@ -373,12 +397,13 @@ export function createProps(scene, materials) {
     const options = { shadow: type.shadow, color: leafy || Boolean(type.hues) };
     types[name] = {
       ...type,
-      near: makeMesh(type.near().build({ uv: leafy }), material, nearCount, options),
-      far: type.far ? makeMesh(type.far().build({ uv: leafy }), material, farCount, { color: options.color }) : null,
+      near: makeMesh(buildShape(type.near(), leafy), material, nearCount, options),
+      far: type.far ? makeMesh(buildShape(type.far(), leafy), material, farCount, { color: options.color }) : null,
     };
     types[name].near.receiveShadow = !leafy;
   }
   const blobs = makeMesh(createBlobGeometry(), materials.decals, BLOB_CAPACITY);
+  const nearReach = ({ life: street, split }) => (street ? Math.max(PROPS_NEAR, split * reach) : split * reach);
 
   const loaded = new Map(); // chunk key -> { x, z, distance, lists: { type: { matrices, colors } } }
   const inView = [];
@@ -409,12 +434,13 @@ export function createProps(scene, materials) {
     return false;
   };
 
-  const put = (mesh, list, i) => {
+  const put = (mesh, list, i, vanish) => {
     const n = mesh.count;
     if (n >= mesh.instanceMatrix.count) return;
     const to = mesh.instanceMatrix.array;
     for (let k = 0; k < 16; k++) to[n * 16 + k] = list.matrices[i * 16 + k];
     if (mesh.instanceColor) for (let k = 0; k < 3; k++) mesh.instanceColor.array[n * 3 + k] = list.colors[i * 3 + k];
+    mesh.geometry.attributes.vanish.array[n] = vanish;
     const record = list.moved?.[i];
     if (record) {
       record.mesh = mesh;
@@ -425,7 +451,7 @@ export function createProps(scene, materials) {
   const upload = (mesh) => {
     mesh.visible = mesh.count > 0;
     if (!mesh.visible) return;
-    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.vanish]) {
       if (!attribute) continue;
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
@@ -543,6 +569,8 @@ export function createProps(scene, materials) {
       reach = factor;
       life = share;
       limit = viewDistance;
+      const swap = PROP_TYPES.tree0.split * reach - REFRESH_STEP;
+      TREE_CHANGE.set(swap * 0.6, swap);
       for (const { far, shadow } of Object.values(types)) if (far) far.castShadow = farShadows && shadow === true; // stalls cast theirs close by, like trees
       dirty = true;
     },
@@ -563,10 +591,15 @@ export function createProps(scene, materials) {
         inView.push(chunk);
       }
       for (const name in types) {
-        const { near, far, split, range, blob } = types[name];
+        const { near, far, range, blob } = types[name];
         const share = types[name].life ? life : 1;
-        const nearSq = (types[name].life ? Math.max(PROPS_NEAR, split * reach) : split * reach) ** 2;
-        const farSq = far ? Math.min(range * reach, limit) ** 2 : 0;
+        const nearest = nearReach(types[name]);
+        // Lists are only sorted every REFRESH_STEP, so they reach that much further than anything shows.
+        const nearSq = (nearest + (far ? 0 : REFRESH_STEP)) ** 2;
+        const farSq = far ? (Math.min(range * reach, limit) + REFRESH_STEP) ** 2 : 0;
+        // What is seen as far as the haze simply stays; an outline further out would only seem to shrink.
+        const gone = far ? (range * reach < limit ? range * reach : 0) : nearest;
+        const thinnedSq = (PROPS_NEAR + REFRESH_STEP) ** 2;
         const blobSq = (55 * reach) ** 2;
         const farthest = Math.max(nearSq, farSq, blob ? blobSq : 0);
         near.count = 0;
@@ -580,9 +613,10 @@ export function createProps(scene, materials) {
             const dx = m[o + 12] - x;
             const dz = m[o + 14] - z;
             const d = dx * dx + dz * dz;
-            if (d > farthest || (share < 1 && d > PROPS_NEAR ** 2 && list.ranks[i] > share) || !cone.sees(m[o + 12], m[o + 14], PROP_WIDTH, KEEP_AROUND)) continue;
-            if (d < nearSq) put(near, list, i);
-            else if (d < farSq) put(far, list, i);
+            const thinned = share < 1 && list.ranks[i] > share;
+            if (d > farthest || (thinned && d > thinnedSq) || !cone.sees(m[o + 12], m[o + 14], PROP_WIDTH, KEEP_AROUND)) continue;
+            if (d < nearSq) put(near, list, i, thinned ? Math.min(gone, PROPS_NEAR) : gone);
+            else if (d < farSq) put(far, list, i, gone);
             if (blob && d < blobSq && !list.moved?.[i] && blobs.count < BLOB_CAPACITY) {
               matrix.makeScale(blob, 1, blob).setPosition(m[o + 12], m[o + 13] + 0.014, m[o + 14]);
               matrix.toArray(blobs.instanceMatrix.array, blobs.count * 16);

@@ -90,7 +90,7 @@ function quarters(chunk) {
 }
 
 /**
- * Meshes for one chunk, in three layers that load and unload on their own distances:
+ * Meshes for one chunk, in three layers. `mid` and `near` load together, well before anything of them shows:
  * `far` is always there, `mid` adds rooftop and wall relief, `near` adds street level.
  * Generators: each yields between buildings and between meshes so the work can be spread over
  * frames, and returns the finished group. A part's `reach` names the distance past which world.js hides it.
@@ -131,8 +131,8 @@ export const CHUNK_LAYERS = {
     for (const s of chunk.structures) if (s.skin === 'container') addContainerEnds(s, relief.at(s));
     // Bars and rungs are thinner than a shadow texel, and than a pixel past `fine`.
     return yield* groupOf([
-      ...relief.builders.map((builder) => ({ builder, material: materials.plain, cast: true, reach: 'mid' })),
-      ...fine.builders.map((builder) => ({ builder, material: materials.plain, reach: 'fine' })),
+      ...relief.builders.map((builder) => ({ builder, material: materials.mid, cast: true, reach: 'mid' })),
+      ...fine.builders.map((builder) => ({ builder, material: materials.fine, reach: 'fine' })),
     ]);
   },
   *near(chunk, plan, materials) {
@@ -146,8 +146,8 @@ export const CHUNK_LAYERS = {
     addKerbShade(chunkRect(chunk), plan, decals);
     for (const d of chunk.decals) addDecal(d, decals);
     return yield* groupOf([
-      ...near.builders.map((builder) => ({ builder, material: materials.plain, reach: 'near' })),
-      { builder: decals, material: materials.decals, uv: true },
+      ...near.builders.map((builder) => ({ builder, material: materials.near, reach: 'near' })),
+      { builder: decals, material: materials.lettering, uv: true, reach: 'mid' },
     ]);
   },
 };

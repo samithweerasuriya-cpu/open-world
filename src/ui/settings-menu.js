@@ -1,7 +1,7 @@
 import { CAMERA, SINGLE_COST } from '../config.js';
 import { needsReload, PHONE_CHOICES } from '../core/reload.js';
 import { PHONE_CROWDS, SINGLES, singleOfLevel } from '../core/single-settings.js';
-import { DAY_LENGTHS, FIELD_OF_VIEW, FRAME_LIMITS, HUD_SIZE, MOTION_CHOICES, QUALITY_CHOICES, SENSITIVITY, SPRINT_CHOICES, TEXT_SIZE, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
+import { DAY_LENGTHS, DRIVING_CHOICES, FIELD_OF_VIEW, FRAME_LIMITS, GEAR_CHOICES, HUD_SIZE, MOTION_CHOICES, QUALITY_CHOICES, SENSITIVITY, SPRINT_CHOICES, TEXT_SIZE, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
 import { createKeysMenu } from './keys-menu.js';
 
 const element = (id) => document.getElementById(id);
@@ -135,6 +135,9 @@ export function createSettingsMenu(ctx) {
     ctx.applyBindings();
     menu.refresh();
   });
+  addChoices(element('driving-choices'), DRIVING_CHOICES, (kind) => (kind === 'classic' ? 'Classic' : 'New (trial)'), (kind) => setClock('driving', kind));
+  addChoices(element('gears-choices'), GEAR_CHOICES, (kind) => (kind === 'auto' ? 'Automatic' : 'By hand'), (kind) => setClock('gears', kind));
+  element('damage-drives').addEventListener('change', (event) => settings.set('damageDrives', event.target.checked));
   addChoices(element('hours-choices'), [true, false], (hours24) => (hours24 ? '24 hours' : '12 hours'), (hours24) => setClock('hours24', hours24));
   const setTouch = (key, value) => {
     settings.set('touch', { ...settings.values.touch, [key]: value });
@@ -192,6 +195,11 @@ export function createSettingsMenu(ctx) {
       for (const key of TOUCH_SWITCHES) element(`touch-${key}`).checked = touch[key];
       showChoice(element('day-choices'), settings.values.dayLength);
       showChoice(element('weather-choices'), settings.values.weather);
+      const { driving, gears, damageDrives } = settings.values;
+      showChoice(element('driving-choices'), driving);
+      showChoice(element('gears-choices'), gears);
+      element('damage-drives').checked = damageDrives;
+      element('gears-row').hidden = element('damage-drives-row').hidden = driving !== 'new';
       showChoice(element('hours-choices'), settings.values.hours24);
       showChoice(element('motion-choices'), settings.values.motion);
       showChoice(element('sprint-choices'), settings.values.sprint);

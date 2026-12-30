@@ -60,7 +60,8 @@ src/
                     draws them; rig.js, body.js and pose.js are the person made by code, reach.js and limbs.js put hands
                     and feet where they belong
     boarding.js     getting in and out of cars, visual only
-  vehicles/         handling.js holds every handling value; physics, models, visuals
+  vehicles/         handling.js holds every handling value; physics, models, visuals;
+                    driving-mode.js decides which driving counts, engine.js is engine and gears
   camera/           first- and third-person rigs, collision
   input/            keyboard and mouse to named actions
   ui/               HUD, start and pause menu, settings, speedometer, street sign, race HUD; map-art.js draws the
@@ -75,7 +76,7 @@ src/
                     loops.js and loop-synth.js the same for sounds without an end,
                     music.js, music-pieces.js and music-synth.js the music,
                     spec.js holds the tuning; audio.js ties them to the game, footsteps.js and
-                    impacts.js, doors.js, breath.js, signals.js, car-sounds.js (with engine.js),
+                    impacts.js, doors.js, breath.js, signals.js, car-sounds.js (with vehicles/engine.js),
                     and beds.js and around.js (with places.js) decide what is heard
   traffic/          cars that drive by themselves: routes, ways, drivers, looks
   walkers/          people in the street: pavements and places, what they do, how they look
@@ -104,6 +105,13 @@ mentions a version. A changed file gets a new address; the others stay cached.
 control: past `slideLimit` the rear grips again and yaw is damped, so the car recovers.
 Only the coupe has `slideLimit: null`, so only it can spin on the handbrake.
 
+**Two drivings.** Classic is the start value. The new one can be tried out (Settings, Game): `engine.js` then drives the car through
+its gears, grip follows the weight on each wheel (`LOAD`), springs hold firmly near their end (`SPRINGS`), a car in the air turns level
+(`AIR`) and hard hits are felt (`HARM`, `harmOf`). `driving-mode.js` alone decides which counts: only the car of the player, and not
+during races and small activities. `driveCar` gets the answer as `controls.trial` and can change over in any step; going back it sets
+the springs as they were, and a burst tyre comes up slowly, so nothing hops. With classic driving the engine runs along for the
+display and the sound, without a force of its own. Speed traps count after ten seconds of classic driving (`TRAPS.classic`).
+
 **World.** `city-plan.js` plans the whole city as plain data, with a random stream per block and
 road segment, so load order never changes the result. Chunks build their meshes and colliders
 from that plan and free both on unload.
@@ -114,6 +122,10 @@ each reaches, and the `DETAIL` shader define. Prefer textures, shaders and insta
 geometry. Layers build in slices, so a generator must yield between buildings and
 between meshes. A finished layer joins the scene one mesh per frame, as each uploads its geometry
 when first drawn.
+Nothing small may be switched on at once. Details dissolve in the shader before the distance at which they are
+hidden (`ranges` in surfaces.js, `FADE_OUT`), and are built `STREAMING.detailMargin` further out and ahead along
+the way. Each piece of street furniture carries the distance at which it has shrunk to nothing (`vanish`). A fine
+tree turns into the coarse one before they change places (`morph`); the coarse one is made of its cards.
 `mid` and `near` meshes are split into quarters of a chunk, each hidden past its own distance;
 `fine` holds bars and rungs too thin to cast a shadow or to see from further away.
 
@@ -472,7 +484,7 @@ Sounds without an end are loops: `loop-synth.js` makes them so that the end lead
 `mixer.createLoops` plays a group of them outside the 32 voices. Every frame `set` gives level, speed and
 brightness, and the audio clock follows smoothly. An engine is three engine speeds, each pulling and
 coasting; all six hold the same number of cycles and start together, so they stay in step and blend
-without beating. `engine.js` invents engine speed and gears from the car's speed and throttle, only for
+without beating. With classic driving `engine.js` invents engine speed and gears from the car's speed and throttle, only for
 the ear; it keeps a gear for a while before going back on a change, so a speed held by touching the key
 does not make it hunt. `car-sounds.js` plays engine, tyres and wind for the car the player sits in and for no other.
 It reads `throttle`, `slip`, `pace`, `locked`, `loose` and `grounded` from the car body, which `driveCar`

@@ -9,7 +9,7 @@ import { WEATHER } from '../src/config.js';
 import { createRng } from '../src/core/rng.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { LAPTOP, loudness } from './loudness.js';
-import { assert } from './run.js';
+import { assert, during } from './run.js';
 
 const RATE = 48000;
 const FULL = { master: 1, effects: 1, ambience: 1, muted: false };
@@ -35,10 +35,9 @@ export default async function (test) {
     mixer.setOpen(true);
     const beds = createBeds(mixer, createRng('beds').next);
     for (let time = TICK; time < seconds - 0.01; time += TICK) {
-      context.suspend(time).then(() => {
+      during(context, time, () => {
         beds.update(TICK, around(time));
         look(time, mixer, beds);
-        context.resume();
       });
     }
     return (await context.startRendering()).getChannelData(0);
@@ -221,9 +220,8 @@ export default async function (test) {
       const mixer = createMixer(context, SOUNDS, made, () => 0.5);
       mixer.setVolumes(FULL);
       mixer.setOpen(true);
-      context.suspend(0.3).then(() => {
+      during(context, 0.3, () => {
         assert(mixer.play(id, strength, away ? { x: 0, y: 0, z: -away } : null, variant), id);
-        context.resume();
       });
       const heard = heardIn((await context.startRendering()).getChannelData(0), 3); // the pan takes 3 dB from each side
       heard.forEach((v, i) => (loudest[i] = Math.max(loudest[i], v)));

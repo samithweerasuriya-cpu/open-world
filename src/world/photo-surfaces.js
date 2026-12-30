@@ -30,7 +30,8 @@ const scale = (metres) => (1 / metres).toFixed(4);
  */
 export const PHOTO_GLSL = /* glsl */ `
 vec3 photoBump = vec3(0.0);
-float photoRough = 0.9;
+#define ROUGH 0.9
+float photoRough = ROUGH;
 #if PHOTO > 0
   uniform mediump sampler2DArray uPhoto, uRelief;
   uniform float uPhotos;
@@ -64,6 +65,18 @@ float photoRough = 0.9;
     vec3 reliefAt(vec2 at, int layer) {
       vec3 r = texture(uRelief, vec3(at, float(layer))).rgb;
       return vec3(r.xy * 2.0 - 1.0, r.z);
+    }
+    /**
+     * How rough the ground is where its relief shows: as the picture says, but on average the same as further away,
+     * and fading out with the relief. Otherwise a line runs over the road ahead of the player, where the shine changes.
+     */
+    float roughAt(float rough, int layer, float share) {
+      #ifdef STANDARD
+        float usual = textureLod(uRelief, vec3(0.5, 0.5, float(layer)), 16.0).b; // the smallest copy is the average
+        return clamp(ROUGH + (rough - usual) * share, 0.05, 1.0);
+      #else
+        return ROUGH; // nothing shines by it there
+      #endif
     }
     /** Lamplight comes from everywhere at once here, so at night relief shows little and is left out, except on ultra. */
     float reliefShare(float dist) {

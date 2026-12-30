@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.3.5';
+export const GAME_VERSION = '0.3.6';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -32,6 +32,8 @@ export const STREAMING = {
   lookaheadSeconds: 4, // queued, one per step
   unloadMargin: 90,
   visualBuildMs: 3, // time budget per frame
+  detailMargin: 40, // metres further out than it shows that a layer of details is built
+  visualLookahead: 2, // seconds along the way for which meshes are built too
 };
 
 /** Who the player is, by the ids in tools/make-people.py. Who walks the streets is in worlds/port-calder.js. */
@@ -230,7 +232,12 @@ export const CAMERA = {
 export const SHADOWS = { faint: [0.055, 0.1], soft: 0.15, spread: 1.8, bias: 0.2632, normalBias: 0.1 };
 
 /** Metres within which every prop that can be touched is drawn. */
-export const PROPS_NEAR = 30;
+export const PROPS_NEAR = 40;
+/**
+ * Nothing small is switched on at once. details: share of its distance at which a detail of a building begins to dissolve.
+ * props: the same for street furniture, which shrinks into the ground.
+ */
+export const FADE_OUT = { details: 0.8, props: 0.8 };
 
 const SHADOW_AREA = { reach: 56, ahead: 34, cars: 115, trees: false };
 
@@ -270,13 +277,13 @@ const PHOTOS = {
 
 export const QUALITY = {
   // Phones and tablets only: no live shadows, a short view, and about 1280 x 600 pixels.
-  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 20, mid: 55, fine: 15, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, crowd: { cars: 5, people: 6 }, people: { color: 256, relief: 0 } },
-  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 25, mid: 70, fine: 20, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, crowd: { cars: 14, people: 16 }, people: { color: 256, relief: 0 } },
-  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 45, mid: 120, fine: 40, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, crowd: { cars: 22, people: 28 }, people: { color: 512, relief: 0 } },
-  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
+  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 22, mid: 60, fine: 16, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, crowd: { cars: 5, people: 6 }, people: { color: 256, relief: 0 } },
+  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 30, mid: 80, fine: 22, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, crowd: { cars: 14, people: 16 }, people: { color: 256, relief: 0 } },
+  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 60, mid: 140, fine: 45, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, crowd: { cars: 22, people: 28 }, people: { color: 512, relief: 0 } },
+  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 70, mid: 150, fine: 55, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
   // Only when picked in the menu or the address, never by auto or F2; changing to or from it needs a reload.
   // Draws through render/last-pass.js, which smooths edges itself.
-  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 60, mid: 140, fine: 50, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
+  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 120, mid: 220, fine: 80, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
 };
 
 /**
@@ -432,7 +439,7 @@ export const PHOTO_TASKS = {
 };
 
 /** Speed traps, see activities/speed-traps.js. Metres; straight: how much a street may bend. least: km/h that are worth a word. */
-export const TRAPS = { apart: 190, street: 90, straight: 0.05, across: 1.5, kerb: 0.7, least: 40, flash: 0.25, seen: 160 };
+export const TRAPS = { apart: 190, street: 90, straight: 0.05, across: 1.5, kerb: 0.7, least: 40, flash: 0.25, seen: 160, classic: 10 };
 
 /** Leaves, paper and mist, see world/drift.js. wind in m/s, toward: its direction. every: seconds between two, away: metres. */
 export const DRIFT = {

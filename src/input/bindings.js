@@ -1,6 +1,6 @@
 /** Which key and which gamepad button does what, and what they are called. Gameplay code only sees the names of the actions. */
 
-/** One key for each action that the player can change. `with` says where it counts: on foot, in a car, or in photo mode. */
+/** One key for each action that the player can change. `with` says where it counts: on foot, in a car, or in a car with gears changed by hand, where it goes before the others. */
 export const ACTIONS = {
   forward: { key: 'KeyW', name: 'Forward, or accelerate' },
   back: { key: 'KeyS', name: 'Back, or brake' },
@@ -18,12 +18,17 @@ export const ACTIONS = {
   hook: { key: 'KeyG', pad: 4, with: ['car'], name: 'Tow truck: hook, unhook' },
   winch_in: { key: 'KeyC', pad: 12, with: ['car'], name: 'Tow truck: winch in' },
   winch_out: { key: 'KeyX', pad: 14, with: ['car'], name: 'Tow truck: winch out' },
+  gear_up: { key: 'Digit2', pad: 5, with: ['gears'], name: 'Gear up, if you change them' },
+  gear_down: { key: 'Digit1', pad: 4, with: ['gears'], name: 'Gear down, if you change them' },
   photo: { key: 'KeyP', name: 'Photo mode, and the picture' },
   lower: { key: 'KeyQ', name: 'Photo mode: down' },
 };
 /** Work as well, as long as the player has not given them to something else. */
 const MORE_KEYS = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sprint' };
-const MORE_BUTTONS = { 11: 'toggle_camera' };
+const MORE_BUTTONS = { 11: 'toggle_camera', 15: 'hook' };
+/** Came later: whoever had given their keys to something else keeps that, and these take the first free one. */
+const LATER = ['gear_up', 'gear_down'];
+const SPARE = [4, 3, 6, 5, 8, 7, 0, 9].map((n) => `Digit${n}`).concat(['KeyZ', 'KeyB', 'KeyN', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO', 'KeyY']);
 /** Never to be changed. F4 only does something with ?debug=1. */
 const FIXED = { F2: 'cycle_quality', F3: 'toggle_stats', F4: 'toggle_crowd_view' };
 
@@ -60,6 +65,10 @@ export const actionsOf = (kind) => Object.keys(ACTIONS).filter((action) => ACTIO
 export function bindingsOf(kind, own) {
   const all = Object.fromEntries(actionsOf(kind).map((action) => [action, ACTIONS[action][kind]]));
   for (const action in all) if (usable[kind](own?.[action])) all[action] = own[action];
+  if (kind === 'key') {
+    const used = (key, but) => Object.keys(all).some((other) => other !== but && all[other] === key);
+    for (const action of LATER) if (own?.[action] === undefined && used(all[action], action)) all[action] = SPARE.find((key) => !used(key, action)) ?? all[action];
+  }
   // A damaged save could give one key to two actions: then none of the changes counts.
   const list = Object.keys(all);
   const twice = list.some((a, i) => list.some((b, j) => j > i && all[a] === all[b] && clash[kind](a, b)));

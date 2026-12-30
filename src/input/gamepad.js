@@ -88,19 +88,22 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
     const left = pad.buttons[LEFT_TRIGGER]?.value ?? 0;
     const ahead = driving ? right - left : -y;
     pushStick(x, ahead);
+    // Gears changed by hand have their buttons for themselves.
+    const gears = driving && ctx.driving?.byHand;
+    const taken = (index, action) => (action.startsWith('gear_') ? !gears : gears && input.buttons.some(([other, name]) => other === index && name.startsWith('gear_')));
     for (const [index, action] of input.buttons) {
       const where = HELD[action];
       if (!where) continue;
       const counts = where === 'both' || (where === 'car') === driving;
       const goesOn = action === 'sprint' && input.sprintToggles; // the press alone counts
-      input.push('pad', action, counts && !goesOn ? Number(pad.buttons[index]?.pressed ?? false) : 0);
+      input.push('pad', action, counts && !goesOn && !taken(index, action) ? Number(pad.buttons[index]?.pressed ?? false) : 0);
     }
     if (!driving && right > 0.5) input.push('pad', 'sprint', 1);
     lookAround(pad, dt);
     if (hit(MENU)) return ctx.stopPlay();
     for (const [index, action] of input.buttons) {
       const where = HELD[action] ?? 'both';
-      if (hit(index) && (where === 'both' || (where === 'car') === driving)) input.press(action);
+      if (hit(index) && !taken(index, action) && (where === 'both' || (where === 'car') === driving)) input.press(action);
     }
     return undefined;
   };

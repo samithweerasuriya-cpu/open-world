@@ -114,13 +114,14 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   const impacts = createImpacts(ctx, play);
   const doors = createDoors(ctx, play);
   const bell = createTowerBell(ctx.plan?.clockTower, play);
-  const driven = { type: '', speed: 0, throttle: 0, grounded: 0, pace: 0, slip: 0, locked: false, surface: 'asphalt' };
+  const driven = { type: '', speed: 0, throttle: 0, grounded: 0, pace: 0, slip: 0, locked: false, surface: 'asphalt', engine: null };
   /** The car the player sits in, or null. */
   const drivenCar = () => {
     const { state, seated } = ctx.player;
     if (!seated) return null;
     const { type, speed, car } = ctx.entities.get(state.vehicleId, 'vehicle');
     driven.type = type;
+    driven.engine = ctx.driving?.isNew(state.vehicleId) ? ctx.vehicles.engine : null;
     driven.speed = speed;
     driven.throttle = car?.throttle ?? 0;
     driven.grounded = car?.grounded ?? 0;

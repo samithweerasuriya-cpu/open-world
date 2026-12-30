@@ -6,7 +6,7 @@ import { makeSounds, SOUNDS } from '../src/audio/sounds.js';
 import { MUSIC } from '../src/audio/spec.js';
 import { createSettings } from '../src/save/settings.js';
 import { loudness } from './loudness.js';
-import { assert } from './run.js';
+import { assert, during } from './run.js';
 
 const RATE = 48000;
 const FULL = { master: 1, effects: 1, ambience: 1, music: 1, muted: false };
@@ -20,9 +20,8 @@ const record = (seconds, buffers, at) => {
   const mixer = createMixer(context, SOUNDS, buffers, () => 0.5);
   for (const [time, act] of Object.entries(at)) {
     if (Number(time) === 0) act(mixer);
-    else context.suspend(Number(time)).then(() => {
+    else during(context, Number(time), () => {
       act(mixer);
-      context.resume();
     });
   }
   return context.startRendering();

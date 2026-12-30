@@ -12,10 +12,52 @@
  *   softer ride          lower suspension.stiffness (raise restLength and travel to match)
  *   slower weight shift  lower suspension.compression and relaxation
  *   more lean            raise bodyRoll
+ *   the new driving      `trial` replaces values of the same name, and LOAD.loss says how much moving weight counts
  */
 
 /** Raise when a value below or the race course changes, so that older best times are no longer compared. */
 export const HANDLING_VERSION = 1;
+// From here to HANDLING: only for the new driving that can be tried out (Settings, Game), see driving-mode.js. The sound uses GEARBOX too.
+
+/**
+ * How every gearbox works. In the automatic, kick: held down for `after` seconds, an engine below the share `weak` of its redline
+ * takes a lower gear, if that one turns below the share `below`.
+ * force: what an engine gives at these shares of its redline, against the car's `acceleration`; limit: beyond this one it cuts out.
+ * early, late: share of the redline at which it changes up, gently driven and at full throttle. down: it changes down
+ * when the lower gear would turn slower than this share of that. pause: seconds between two changes.
+ * keep: seconds before it goes back on a change, unless the throttle is pressed beyond `firm` for `insist` seconds, or the
+ * engine would turn faster than `late` or slower than `low` times idle, or it brakes. stand: km/h below which it is back in first. shift: seconds of one, during which
+ * the engine pulls with only `slack` of its force. answer: seconds until it pulls. launch: share of the redline at which the clutch slips when
+ * it moves off, until `launchUntil` km/h. flare: times idle, just after starting. settle: share of its effort that is
+ * gone at top speed. hush: share of the level that is gone there, pulling and coasting, since
+ * top speed is held for a long time. calm: seconds until the gearbox believes that the driver has eased off, so it does not change
+ * with every touch of the key. crank: seconds of the starter. off: seconds to stand still.
+ */
+export const GEARBOX = {
+  early: 0.42, late: 0.93, down: 0.45, kick: { after: 1.6, weak: 0.3, below: 0.68 }, slack: 0.25, pause: 0.55, keep: 10, firm: 0.9, insist: 3, low: 1.1, stand: 4, shift: 0.16, answer: 0.07, calm: 2,
+  force: [[0, 0.3], [0.2, 0.62], [0.35, 0.92], [0.5, 1.03], [0.7, 1.09], [0.93, 1.0], [1, 0.9]], limit: 1.01,
+  launch: 0.42, launchUntil: 22, flare: 1.9, settle: 0.5, hush: { pull: 0.12, coast: 0.4 }, crank: 0.42, off: 0.4,
+};
+
+/**
+ * Weight that moves about: braking puts it on the front wheels, a bend on the outer ones. answer: share of the way in one step.
+ * grip: with even load, which makes up for what bends lose. loss: grip a wheel loses, against its load, for every doubling of it. most: loads beyond this count as this.
+ */
+export const LOAD = { grip: 1.07, answer: 0.25, loss: 0.14, most: 2.5 };
+
+/** Springs near the end of their travel. from: share of it. catch, hold: how much more they are damped there, going in and coming back. */
+export const SPRINGS = { from: 0.45, catch: 0.9, hold: 1.6 };
+
+/** In the air a car turns itself level, so that it lands on its wheels. level: per s², calm: per second. within: only while its own up still points this far up; steeper, it falls as it falls. */
+export const AIR = { level: 9, calm: 2.2, within: 0.75 };
+
+/**
+ * What hard hits do to the car the player drives. from: m/s lost in one hit, below which nothing happens. power: share of the engine that one full
+ * hit on the front takes, never leaving less than `least`. pull: degrees at the wheels for a full hit on one side, at most `pullMost`, fully from `pullFrom` m/s.
+ * burst: m/s lost at which the tyre next to the hit loses its air. flatGrip: what is left of its grip, flatDrag: m/s² it slows, sinks: metres.
+ */
+export const HARM = { from: 7, power: 0.2, least: 0.65, pull: 0.09, pullMost: 0.16, pullFrom: 14, burst: 14, flatGrip: 0.8, flatDrag: 0.5, sinks: 0.07 };
+
 export const HANDLING = {
   saloon: {
     mass: 1450, // kg
@@ -27,6 +69,8 @@ export const HANDLING = {
     engineBraking: 1.3, // m/s² slowdown with no throttle
     hillAssist: 0.6, // share of a slope the engine cancels
     drive: 'front', // front, rear or all
+    // idle, redline: turns a minute. gears: km/h at the redline in each. lazy: seconds until the engine follows
+    engine: { idle: 780, redline: 6000, gears: [48, 82, 118, 150, 230], lazy: 0.09 },
 
     steerLow: 32, // degrees at walking pace
     steerHigh: 5, // degrees at top speed
@@ -46,6 +90,7 @@ export const HANDLING = {
     centreOfMass: -0.18, // metres above the hull's middle; lower resists rolling over
     bodyRoll: 0.75, // 0 stays flat, 1 is the full lean the tyres would cause
     bodyPitch: 1.6, // extra dive under braking and squat under power
+    trial: { bodyRoll: 0.95, bodyPitch: 2.3 },
     suspension: { stiffness: 23, compression: 2.1, relaxation: 2.7, restLength: 0.42, travel: 0.36 },
   },
 
@@ -59,6 +104,7 @@ export const HANDLING = {
     engineBraking: 1.2,
     hillAssist: 0.5,
     drive: 'rear',
+    engine: { idle: 950, redline: 7400, gears: [62, 98, 135, 172, 202, 300], lazy: 0.05 },
 
     steerLow: 34,
     steerHigh: 4.8,
@@ -78,6 +124,7 @@ export const HANDLING = {
     centreOfMass: -0.16,
     bodyRoll: 0.95,
     bodyPitch: 1.6,
+    trial: { bodyRoll: 1.25, bodyPitch: 2.5 },
     suspension: { stiffness: 33, compression: 2.8, relaxation: 3.5, restLength: 0.32, travel: 0.25 },
   },
 
@@ -91,6 +138,7 @@ export const HANDLING = {
     engineBraking: 1.5,
     hillAssist: 1,
     drive: 'all',
+    engine: { idle: 620, redline: 4500, gears: [40, 72, 108, 133, 200], lazy: 0.14 },
 
     steerLow: 31,
     steerHigh: 5.5,
@@ -110,6 +158,7 @@ export const HANDLING = {
     centreOfMass: -0.32,
     bodyRoll: 0.7,
     bodyPitch: 1.2,
+    trial: { bodyRoll: 0.82, bodyPitch: 1.5 },
     suspension: { stiffness: 17, compression: 1.7, relaxation: 2.2, restLength: 0.6, travel: 0.5 },
   },
 
@@ -123,6 +172,7 @@ export const HANDLING = {
     engineBraking: 1.6,
     hillAssist: 1,
     drive: 'rear',
+    engine: { idle: 540, redline: 3400, gears: [32, 52, 76, 100, 168], lazy: 0.16 },
 
     steerLow: 36,
     steerHigh: 5.5,
@@ -142,6 +192,7 @@ export const HANDLING = {
     centreOfMass: -0.4,
     bodyRoll: 0.6,
     bodyPitch: 1,
+    trial: { bodyRoll: 0.75, bodyPitch: 1.4 },
     suspension: { stiffness: 24, compression: 2.3, relaxation: 3, restLength: 0.56, travel: 0.42 },
   },
 };

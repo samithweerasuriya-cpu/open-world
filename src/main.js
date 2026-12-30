@@ -64,6 +64,7 @@ import { createReactions } from './walkers/reactions.js';
 import { createSight } from './world/sight.js';
 import { shared } from './world/shader-kit.js';
 import { createWipers } from './vehicles/wipers.js';
+import { createDrivingMode } from './vehicles/driving-mode.js';
 import { createVehicleSystem } from './vehicles/vehicles.js';
 import { createCityPlan } from './world/city-plan.js';
 import { createShoreGulls } from './world/shore-gulls.js';
@@ -105,7 +106,7 @@ async function boot() {
     window.testResults = results;
     const failed = results.filter((r) => !r.ok);
     showPanel(failed.length ? `${failed.length} failed` : `All ${results.length} tests passed`,
-      results.map((r) => `${r.ok ? 'ok  ' : 'FAIL'} ${r.name}${r.ok ? '' : `\n${r.error}`}`).join('\n'));
+      results.map((r) => `${r.skipped ? 'skip' : r.ok ? 'ok  ' : 'FAIL'} ${r.name}${r.ok ? '' : `\n${r.error}`}`).join('\n'));
     return;
   }
 
@@ -251,6 +252,7 @@ async function createGame(physics, progress, sounds) {
   ctx.world.showTime();
   await progress.reach(0.2);
   ctx.course = planCourse(ctx.plan);
+  ctx.driving = createDrivingMode(ctx);
   ctx.vehicles = createVehicleSystem(ctx);
   ctx.player = createPlayerSystem(ctx);
   ctx.sight = createSight(ctx.plan);
@@ -550,6 +552,7 @@ async function createGame(physics, progress, sounds) {
 
   ctx.fixedStep = (dt) => {
     benchmark?.fixedUpdate(dt);
+    ctx.driving.fixedUpdate(dt);
     ctx.clock.fixedUpdate(dt);
     ctx.weather.fixedUpdate(dt);
     ctx.vitals.fixedUpdate(dt);

@@ -182,6 +182,90 @@ export default async function trafficTests(test) {
     assert(knots === 12);
   });
 
+  await test('a queue close behind a car that parked in the way gets past it', () => {
+    let queues = 0;
+    for (const seed of [3, 7, 42]) {
+      const { ctx, traffic, run } = createTown(seed);
+      const { routes } = traffic;
+      const streets = routes.lanes.map((side) => side[side.length - 1]).filter((lane) => lane && lane.length > 90);
+      for (const lane of [0, 1, 2, 3].map((i) => streets[i * 5]).filter(Boolean)) {
+        traffic.clear();
+        const middle = pointAlong(lane, 50);
+        ctx.focus.position.set(middle.x, 0, middle.z);
+        ctx.camera.position.set(middle.x, 9, middle.z + 12);
+        ctx.camera.lookAt(middle.x, 0, middle.z);
+        ctx.camera.updateMatrixWorld();
+        traffic.setAmount(3);
+        for (let i = 0; i < 20 && traffic.active.length < 3; i++) traffic.fill();
+        const [parked, first, second] = traffic.active;
+        let front = 60;
+        for (const [car, gap] of [[parked, 0], [first, 3.6], [second, 0.8]]) {
+          front -= gap;
+          car.way.begin(lane, front - car.length / 2);
+          Object.assign(car, { v: 0, route: [], goal: null, reverse: 0, hold: 0, stuck: 0, waited: 0, turn: null, committed: false });
+          front -= car.length;
+        }
+        run(1 / 60);
+        Object.assign(parked, { state: 'parked', wait: 1e6, v: 0 });
+        const cars = [parked, first, second];
+        let free = null;
+        for (let now = 0; now < 60 && free === null; now += 0.25) {
+          run(0.25);
+          for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) assert(!overlap(boxOf(cars[i]), boxOf(cars[j])), `seed ${seed}: one in the other after ${now} s`);
+          if ([first, second].every((car) => car.way.piece !== lane || car.way.s > 62)) free = now;
+        }
+        assert(free !== null, `seed ${seed}: still there after a minute: ${[first, second].map((c) => `${c.id} v ${c.v.toFixed(1)} gap ${c.gap.toFixed(1)} s ${c.way.s.toFixed(0)} stuck ${c.stuck.toFixed(0)} reverse ${c.reverse.toFixed(1)}`)}`);
+        queues += 1;
+      }
+    }
+    assert(queues >= 9, `${queues} queues`);
+  });
+
+  await test('whoever has given way for very long is let in, whoever has just come is not', () => {
+    const first = { long: 0, short: 0 };
+    let tries = 0;
+    for (const seed of [3, 7, 42]) {
+      const { ctx, traffic, run } = createTown(seed);
+      const { rules, routes } = traffic;
+      const pairs = [];
+      for (const a of rules.turns.values()) {
+        if (rules.lit[a.junction] || a.from.length < 45) continue;
+        const met = rules.meets(a).find(({ turn: b }) => b.from !== a.from && b.from.length > 45 && rules.yields(a, b) && !rules.yields(b, a));
+        if (met) pairs.push([a, met.turn]);
+      }
+      for (const [a, b] of [0, 1, 2].map((i) => pairs[Math.floor((i * pairs.length) / 3)]).filter(Boolean)) {
+        tries += 1;
+        for (const kind of ['long', 'short']) {
+          traffic.clear();
+          const at = pointAlong(a.edge, 0);
+          ctx.focus.position.set(at.x, 0, at.z);
+          ctx.camera.position.set(at.x, 9, at.z + 12);
+          ctx.camera.lookAt(at.x, 0, at.z);
+          ctx.camera.updateMatrixWorld();
+          traffic.setAmount(2);
+          for (let i = 0; i < 20 && traffic.active.length < 2; i++) traffic.fill();
+          const [waiting, coming] = traffic.active;
+          put(waiting, a, -waiting.length / 2 - 1.4, routes);
+          put(coming, b, -26, routes);
+          coming.v = 8;
+          run(0.2); // both have looked: the time counts from here
+          Object.assign(waiting, { waited: kind === 'long' ? 60 : 0, why: 'giving way' });
+          const goals = [waiting.way.pieces[2], coming.way.pieces[2]];
+          for (let now = 0; now < 40; now += 0.1) {
+            run(0.1);
+            assert(!overlap(boxOf(waiting), boxOf(coming)), 'they touch');
+            if (coming.way.piece === goals[1]) break;
+            if (waiting.way.piece === goals[0]) {
+              first[kind] += 1;
+              break;
+            }
+          }
+        }
+      }
+    }
+    assert(tries >= 5 && first.long > first.short && first.long >= tries * 0.7, `${tries} tries, went first: ${JSON.stringify(first)}`);
+  });
+
   await test('a car on the hook of the tow truck is never taken back, one that was let go is', () => {
     const { ctx, traffic, run } = createTown(3);
     run(10);

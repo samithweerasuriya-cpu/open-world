@@ -14,13 +14,18 @@ PORT = 8124
 MINUTES = 30
 
 
+def tell(text):
+    """A line that GitHub shows on the page of the run, where nobody has to log in to read it."""
+    print("::error::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("browser", choices=["chrome", "chromium", "firefox", "webkit"])
     parser.add_argument("--only", default="", help="names of test files, with commas")
     parser.add_argument("--version", default="", help="fail when the browser is another version")
     args = parser.parse_args()
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as Late, sync_playwright
 
     server = ThreadingHTTPServer((serve.HOST, PORT), functools.partial(serve.Handler, directory=str(serve.ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -41,14 +46,26 @@ def main():
         page.on("pageerror", lambda error: print("page:", error))
         only = f"&only={args.only}" if args.only else ""
         page.goto(f"http://{serve.HOST}:{PORT}/open-world/?test=1{only}")
-        page.wait_for_function("window.testResults", timeout=MINUTES * 60_000)
-        results = page.evaluate("window.testResults")
+        stuck = ""
+        try:
+            page.wait_for_function("window.testResults", timeout=MINUTES * 60_000)
+        except Late:
+            stuck = page.evaluate("window.testProgress?.now ?? 'the tests never began: ' + document.body.innerText.slice(0, 300)")
+        results = page.evaluate("window.testResults ?? window.testProgress?.results ?? []")
         browser.close()
     failed = [r for r in results if not r["ok"]]
     for r in failed:
         print("FAIL", r["name"], "\n", r["error"])
-    print(f"{len(results) - len(failed)} of {len(results)} tests passed")
-    return 1 if failed or not results else 0
+        tell(f"{r['name']}: {r['error'].splitlines()[0]}")
+    skipped = [r for r in results if r.get("skipped")]
+    for r in skipped:
+        print("skipped", r["name"], "-", r["skipped"])
+    for r in sorted(results, key=lambda r: -r["ms"])[:10]:
+        print(f"{r['ms'] / 1000:7.1f} s  {r['name']}")
+    if stuck:
+        tell(f"not finished after {MINUTES} minutes and {len(results)} tests, at: {stuck}")
+    print(f"{len(results) - len(failed) - len(skipped)} of {len(results)} tests passed, {len(skipped)} skipped")
+    return 1 if failed or stuck or not results else 0
 
 
 if __name__ == "__main__":

@@ -101,7 +101,9 @@ export default async function towingTests(test) {
     assert(HANDLING_VERSION === 1);
     const { saloon, coupe, offroader } = HANDLING;
     let sum = 0;
-    for (const c of JSON.stringify([saloon, coupe, offroader])) sum = (sum * 31 + c.charCodeAt(0)) >>> 0;
+    // The new driving that can be tried out adds these two; classic driving must stay as it was.
+    const classic = JSON.stringify([saloon, coupe, offroader], (key, value) => (key === 'engine' || key === 'trial' ? undefined : value));
+    for (const c of classic) sum = (sum * 31 + c.charCodeAt(0)) >>> 0;
     assert(sum === 83238583, `handling of the first three: ${sum}`);
   });
 

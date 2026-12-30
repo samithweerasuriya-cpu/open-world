@@ -1,6 +1,6 @@
 import { createMixer } from '../src/audio/mixer.js';
 import { AUDIO, CABIN, LOOPING } from '../src/audio/spec.js';
-import { assert } from './run.js';
+import { assert, during } from './run.js';
 
 const RATE = 48000;
 const FULL = { master: 1, effects: 1, ambience: 1, muted: false };
@@ -31,10 +31,9 @@ const record = async (seconds, buffers, ids, frame) => {
   mixer.setOpen(true);
   const loops = mixer.createLoops(ids);
   for (let n = 1; n < seconds * 60; n++) {
-    context.suspend(n / 60).then(() => {
+    during(context, n / 60, () => {
       frame(n / 60, loops, mixer);
       loops.update();
-      context.resume();
     });
   }
   return (await context.startRendering()).getChannelData(0);

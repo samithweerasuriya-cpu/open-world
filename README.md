@@ -29,29 +29,22 @@ the people in the street take it when you drive on the pavement.
 | ![An off-road car drives along the road to the harbour, with sheds, pylons and the pale towers of the skyline ahead](docs/media/harbour-road.jpg) | ![The city map with the names of streets and places, and the starts of races and activities](docs/media/map.jpg) |
 | **Drive out to the harbour** and the wasteland. | **Always something to do:** races, activities and speed traps on the map. |
 
-## New in 0.3.5
+## New in 0.3.6
 
-- **Three races in every city:** the old loop, a short sprint and a long run by the harbour. Each has its own best
-  times, the ghost of your best run and a link to challenge a friend.
-- **Three more activities:** slide the red coupe for points, fetch a car with the tow truck, drive three passengers.
-- **Speed traps, tin boats and photo tasks:** four yellow boxes remember how fast you passed, ten tin boats are hidden
-  for people on foot, and five things want their picture taken.
-- **A page with all results** in the menu, each with its challenge link.
-- **The first music,** in the menu and in the city from evening to early morning, with its own slider.
-- **Your own keys and gamepad buttons,** sprint by hold or toggle, larger text and display, and less camera motion.
-- **A finer city:** shop fronts, lit windows, stone doorways, sheds, cranes and containers along the harbour road, shops on the
-  boardwalk, gulls, a skyline in the haze and people who fall and stand more naturally.
-- **You take more in a crash:** health falls more slowly at speed, and heals all the way.
-- **Smaller things:** a minute to get back to your car in a race, a map legend that folds away, and a clear message when
-  the browser cannot store a result or loses the graphics.
-- **Race times stay.** Best results of Parcel Round and Smash Minute start again, because the streets hold more to break.
-- Phones, tablets and gamepads are still new:
-  please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
+- **A new driving to try out:** gears, weight you can feel in bends and when braking, and damage that slows the car or
+  pulls it to one side. Choose it under Settings, Game, "Driving: New (trial)", also in the middle of a drive. Classic stays the start
+  value and drives as before. Races and activities always use it, and speed traps count after ten seconds of it.
+- **Nothing pops up any more:** details, street furniture and trees come and go gradually.
+- **No more line over the road:** on ultra the shine of the ground changed at once 20 m ahead. Now it changes gradually.
+- **Traffic clears its own knots:** fewer long waits behind parked cars and at busy crossings.
 
-**Earlier:** 0.3.0 brought traffic and people who react, the tow truck, new car bodies and a calmer view, 0.1.6 photographed
-surfaces, visible damage, two small activities and the same city in every browser, 0.1.5 day, night and weather, streets
-with bends, challenge links and photo mode, 0.1.3 the first sounds, 0.1.2 the ultra setting and the frame limit, 0.1.1
-richer light and reflections.
+**Earlier:** 0.3.5 brought two more races, three more activities, speed traps, tin boats and photo tasks, a page with all results,
+the first music, own keys and gamepad buttons, a finer city and milder crashes, 0.3.0 traffic and people who react, the tow
+truck, new car bodies and a calmer view, 0.1.6 photographed surfaces, visible damage, two small activities and the same city in
+every browser, 0.1.5 day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds, 0.1.2 the
+ultra setting and the frame limit, 0.1.1 richer light and reflections.
+
+Phones, tablets and gamepads are still new: please [report problems](https://github.com/samithweerasuriya-cpu/open-world/issues).
 
 ## What's in it
 
@@ -76,6 +69,7 @@ richer light and reflections.
 | <kbd>V</kbd> | RB, or right stick pressed | First or third person |
 | <kbd>G</kbd> | LB | In the tow truck: hook up the car behind it, or let it go |
 | <kbd>C</kbd> <kbd>X</kbd> | D-pad up, left | In the tow truck: winch in, winch out |
+| <kbd>2</kbd> <kbd>1</kbd> | RB, LB | Gear up, gear down, with the new driving and gears by hand. The hook is then on D-pad right |
 | <kbd>M</kbd> | View | City map |
 | <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
 | <kbd>F</kbd> | B | Start the race or an activity, at its marker on the map |
@@ -90,11 +84,11 @@ button with its name. Hold the phone sideways.
 What is planned, in this order. Plans can change, and there are no dates.
 
 1. **Better looks:** finer buildings, shops, trees, harbour and water.
-2. **More driving:** gears, weight you can feel in bends, and damage that slows the car.
-3. **Police:** a wanted level, chases and ways to get away.
+2. **Police:** a wanted level, chases and ways to get away.
+3. **Earning and owning:** a garage, cars to keep, repair and respray, and money from the activities.
 4. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
 5. **Combat:** stylised, with no gore.
-6. **Missions and a story:** side jobs, money, a garage and a safehouse.
+6. **Missions and a story:** side jobs and a safehouse.
 
 ## How it is made
 

@@ -18,6 +18,7 @@ const LOOK = 2; // metres between the points of the way that are searched for ob
 const SEEN_AHEAD = 3; // seconds that drivers think ahead for somebody on foot
 const SIDE_ROOM = 0.28; // metres kept free beside the car
 const PAST = 0.03; // the same for the one that goes first out of a knot: past the other, never through it
+const LET_IN = 45; // seconds somebody has given way before the others let them go first
 const HOLD = 5; // seconds that whoever backed up out of a knot leaves the room to the others
 const STOP_SHORT = 1.2; // metres before the end of a lane, behind the stop line
 const LANE = 3.5;
@@ -139,7 +140,7 @@ export function createTraffic(ctx, { sight, signals }) {
       if (body === mine || (still && Math.abs(body.speed) > 0.5)) continue;
       const far = Math.hypot(body.x - mine.x, body.z - mine.z);
       if (far > reach + front + 6) continue;
-      const beside = body === car.ignore ? PAST : room;
+      const beside = body === car.ignore && Math.abs(body.speed) < 0.3 ? PAST : room; // past one that stands, not one that moves off as well
       if ((body.x - mine.x) * mine.dirX + (body.z - mine.z) * mine.dirZ < 0) continue; // behind its own middle
       for (let k = 0; k < count && k * LOOK < least; k++) {
         const m = marks[k];
@@ -320,6 +321,8 @@ export function createTraffic(ctx, { sight, signals }) {
         const leaves = c.turnIn + b1 + c.length / 2;
         if (leaves <= 0) continue;
         if (!c.committed) {
+          // It has given way for very long, and this car can still stop: let it in.
+          if (c.why === 'giving way' && c.waited > LET_IN && c.waited > car.waited && c.turnIn < 10 && distance > (car.v * car.v) / (2 * driver.brake) && rules.lamp(other, signals.time) !== 'red') return 'giving way';
           if (!rules.yields(turn, other) || rules.lamp(other, signals.time) === 'red' || c.turnIn > 70) continue;
           if (c.v < 0.5 && c.waited > 1) continue; // it waits itself
         }
@@ -432,7 +435,12 @@ export function createTraffic(ctx, { sight, signals }) {
     const front = way.s + car.length / 2;
     const rise = start - front + 0.8;
     if (rise < 5.5) {
-      car.reverse = Math.min(6, 7 - rise); // too close to steer round: back a little first
+      // Too close to steer round: back a little first, and the queue behind with it. Against something that will not move, not at all.
+      const behind = rearBlocked(car);
+      if (!behind || behind.car?.state === 'drive') {
+        backUp(car, Math.min(6, 7 - rise));
+        car.hold = 0;
+      }
       return false;
     }
     const kept = way.shifts.map((item) => ({ ...item }));

@@ -515,3 +515,20 @@ At a steady clock, eight views, each with the whole crowd out: 0.40, 0.48 and 0.
 (at most 0.8), and 0.27, 0.37 and 0.40 on the level low (at most 1.3, where many stand close by).
 Deciding takes 0.5 ms of the processor a frame, 95th percentile 0.6 to 0.9; the limit for that is 2. An hour in the city, sped up:
 112 MB at the end, 110 after 20 minutes, no jam.
+
+### Release check for v0.3.6
+
+With details that dissolve instead of switching on. Plugged in, 1920x1080, three runs with load, one without and one on the fast route.
+GPU p95 / CPU p95 in ms (median of three), then the worst frame of all runs. Low was timed before the last change, which only concerns
+ground with relief, and low has none.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Fast route |
+|---|---|---|---|---|
+| low | 7.02 / 3.1, 16.9 | 6.92 / 4.1, 17.4 | 7.30 / 4.3, 17.2 | 7.44 / 4.8, 16.9 |
+| medium | 9.55 / 4.1, 17.0 | 9.49 / 5.0, 17.0 | 8.70 / 4.7, 16.9 | 10.25 / 5.8, 16.9 |
+| high | 10.38 / 4.1, 16.9 | 10.28 / 5.5, 17.7 | 9.05 / 5.0, 83.4 | 10.57 / 6.0, 16.9 |
+| ultra | 15.84 / 5.3, 16.9 | 16.38 / 8.0, 17.2 | 13.31 / 5.3, 17.1 | 16.53 / 7.4, 17.1 |
+
+All limits are met but one: of nine runs on high at night, one had two slow frames close together (50.1 and 83.4 ms). The game's own work in them was
+7.3 and 8.8 ms of the processor, and the other eight runs had no frame over 17 ms. Cause unknown. Ultra is at its aim of 16 ms, so anything new there has to be
+paid for with a cut.

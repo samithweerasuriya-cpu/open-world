@@ -1,22 +1,40 @@
 import * as THREE from 'three';
 import { DAMAGE } from '../config.js';
 import { BODIES } from './car-models.js';
-import { HANDLING } from './handling.js';
+import { HANDLING, HARM } from './handling.js';
 
 export const PANES = ['front', 'back', 'left', 'right'];
 
-/** A car without a scratch. bruise: how hard each side was hit in all; panes: 0 whole, 1 cracked, 2 gone; lamps: true while they work, left and right. */
+/** A car without a scratch. bruise: how hard each side was hit in all; panes: 0 whole, 1 cracked, 2 gone; lamps: true while they work, left and right. harm: what the new driving feels, see `harmOf`. */
 export const soundCar = () => ({
   bruise: { front: 0, back: 0, left: 0, right: 0 },
   panes: { front: 0, back: 0, left: 0, right: 0 },
   lamps: { front: [true, true], back: [true, true] },
+  harm: { power: 1, pull: 0, burst: -1 },
 });
+
+/**
+ * What a hard hit does to driving. A knock changes nothing.
+ * @param {{ power: number, pull: number, burst: number }} harm changed in place. power: share of the engine that is left; pull: degrees it steers by itself, above 0 to the right; burst: the wheel without air, or -1
+ * @param {string} side of the car that was hit @param {{ x: number, z: number }} at in the car's own frame
+ * @param {number} strength of this part of the crash, 0 to 1 @param {number} lost m/s the car lost in it
+ * @returns {string} what is new, for a message: 'tyre', 'engine', or ''
+ */
+export function harmOf(harm, side, at, strength, lost) {
+  if (lost < HARM.from) return '';
+  const { power, burst } = harm;
+  if (side === 'front') harm.power = Math.max(HARM.least, harm.power - HARM.power * strength);
+  if (at.z < 0 && side !== 'back') harm.pull = Math.max(-HARM.pullMost, Math.min(HARM.pullMost, harm.pull + Math.sign(at.x) * HARM.pull * strength));
+  if (lost >= HARM.burst && burst < 0) harm.burst = (at.z < 0 ? 0 : 2) + (at.x < 0 ? 0 : 1);
+  if (harm.burst !== burst) return 'tyre';
+  return power === 1 && harm.power < 1 ? 'engine' : '';
+}
 
 /** @param {number} lost speed in m/s that the car lost in the hit @returns {number} 0 to 1 */
 export const hitStrength = (lost) => Math.min(1, Math.max(0, (lost - DAMAGE.from) / (DAMAGE.to - DAMAGE.from)));
 
 /**
- * What one hit does. It only changes how the car looks: it drives as before.
+ * What one hit does. It only changes how the car looks, see `harmOf` for the rest.
  * @param {ReturnType<typeof soundCar>} state changed in place
  * @param {string} id car type @param {{ x: number, y: number, z: number }} at in the car's own frame
  * @param {number} strength 0 to 1 @param {number} crash the strength of the whole crash so far, which decides about the lamps
@@ -76,7 +94,7 @@ export function createDamage(ctx) {
     vehicle.stale = true;
   };
 
-  const hurt = (id, at, strength, crash) => {
+  const hurt = (id, at, strength, crash, lost) => {
     const vehicle = entities.get(id, 'vehicle');
     const { position, rotation } = entities.get(id, 'transform').current;
     const { width, length, hull } = BODIES[vehicle.type];
@@ -90,6 +108,8 @@ export function createDamage(ctx) {
     local.y = Math.max(-hull * 0.35, Math.min(hull * 0.5, local.y));
     vehicle.damage ??= soundCar();
     const { side, glass } = takeHit(vehicle.damage, vehicle.type, local, strength, crash);
+    const news = ctx.driving?.canHarm(id) ? harmOf(vehicle.damage.harm, side, local, strength, lost) : '';
+    if (news) ctx.hud?.toast(`${news === 'tyre' ? 'A tyre has burst' : 'The engine is damaged'}. Press ${ctx.input.label('reset')} twice to repair`);
     if (drawn) waiting.push({ id, damage: vehicle.damage, at: local.clone(), strength });
     else dent(id, local, strength);
     if (side === 'front' && vehicle.damage.bruise.front >= DAMAGE.smoke.from && !smoking.includes(id)) smoking.push(id);
@@ -129,8 +149,8 @@ export function createDamage(ctx) {
       if (strength <= 0 || (worst.id === vehicleId && time - worst.time < DAMAGE.apart && strength <= worst.strength)) return;
       const more = worst.id === vehicleId && time - worst.time < DAMAGE.apart ? strength - worst.strength : strength;
       Object.assign(worst, { id: vehicleId, strength, time });
-      hurt(vehicleId, where, more, strength);
-      if (otherId !== null) hurt(otherId, where, more, strength);
+      hurt(vehicleId, where, more, strength, lost);
+      if (otherId !== null) hurt(otherId, where, more, strength, lost);
       for (let i = 0; i < Math.round(strength * DAMAGE.dust); i++) {
         particles.emit('dust', where.x + spread() * 0.4, where.y, where.z + spread() * 0.4, spread() * 1.5, 0.6 + Math.random(), spread() * 1.5, 0.5 * strength, 0.6, position.y - 0.5);
       }

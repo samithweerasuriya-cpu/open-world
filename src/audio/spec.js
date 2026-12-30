@@ -1,4 +1,5 @@
-/** Every number that decides how the game sounds. Distances in metres, times in seconds. */
+/** Every number that decides how the game sounds. Distances in metres, times in seconds. The gearbox is in vehicles/handling.js, as it drives the car too. */
+import { HANDLING } from '../vehicles/handling.js';
 
 /**
  * voices: sounds at once. near: closer than this a sound is at full level. far: silent from here on.
@@ -71,31 +72,14 @@ export const HITS = {
 };
 
 /**
- * Engine speeds in turns a minute. gears: km/h of each at the redline. lazy: seconds the engine takes to follow;
- * a heavy one is slow. level: pulling and coasting at the redline. low: share of it left at idle. bright: Hz of the
+ * Of each engine, on top of what vehicles/handling.js knows about it. level: pulling and coasting at the redline. low: share of it left at idle. bright: Hz of the
  * low-pass coasting at idle, and pulling at the redline. recording: plays the engine of another car, slower.
  */
 export const ENGINE = {
-  saloon: { idle: 780, redline: 6000, gears: [48, 82, 118, 150, 230], lazy: 0.09, level: { pull: 0.36, coast: 0.2 }, low: 0.4, bright: [900, 6500] },
-  coupe: { idle: 950, redline: 7400, gears: [62, 98, 135, 172, 202, 300], lazy: 0.05, level: { pull: 0.18, coast: 0.105 }, low: 0.45, bright: [1200, 9500] },
-  offroader: { idle: 620, redline: 4500, gears: [40, 72, 108, 133, 200], lazy: 0.14, level: { pull: 0.34, coast: 0.19 }, low: 0.6, bright: [700, 5000] },
-  towtruck: { recording: 'offroader', idle: 540, redline: 3400, gears: [32, 52, 76, 100, 168], lazy: 0.16, level: { pull: 0.36, coast: 0.16 }, low: 0.62, bright: [500, 4600] },
-};
-
-/**
- * early, late: share of the redline at which it changes up, gently driven and at full throttle. down: it changes down
- * when the lower gear would turn slower than this share of that. pause: seconds between two changes.
- * keep: seconds before it goes back on a change, unless the throttle is pressed beyond `firm` for `insist` seconds, or the
- * engine would turn faster than `late` or slower than `low` times idle, or it brakes. stand: km/h below which it is back in first. shift: seconds
- * without pull during one. answer: seconds until it pulls. launch: share of the redline at which the clutch slips when
- * it moves off, until `launchUntil` km/h. flare: times idle, just after starting. settle: share of its effort that is
- * gone at top speed. hush: share of the level that is gone there, pulling and coasting, since
- * top speed is held for a long time. calm: seconds until the gearbox believes that the driver has eased off, so it does not change
- * with every touch of the key. crank: seconds of the starter. off: seconds to stand still.
- */
-export const GEARBOX = {
-  early: 0.42, late: 0.93, down: 0.45, pause: 0.55, keep: 10, firm: 0.9, insist: 3, low: 1.1, stand: 4, shift: 0.16, answer: 0.07, calm: 2,
-  launch: 0.42, launchUntil: 22, flare: 1.9, settle: 0.5, hush: { pull: 0.12, coast: 0.4 }, crank: 0.42, off: 0.4,
+  saloon: { ...HANDLING.saloon.engine, level: { pull: 0.36, coast: 0.2 }, low: 0.4, bright: [900, 6500] },
+  coupe: { ...HANDLING.coupe.engine, level: { pull: 0.18, coast: 0.105 }, low: 0.45, bright: [1200, 9500] },
+  offroader: { ...HANDLING.offroader.engine, level: { pull: 0.34, coast: 0.19 }, low: 0.6, bright: [700, 5000] },
+  towtruck: { recording: 'offroader', ...HANDLING.towtruck.engine, level: { pull: 0.36, coast: 0.16 }, low: 0.62, bright: [500, 4600] },
 };
 
 /** The horn of each car: pitch against the recording, level, and Hz of the low-pass. on, off: seconds. */

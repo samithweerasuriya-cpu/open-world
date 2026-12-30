@@ -11,6 +11,7 @@ import { WEATHER_KINDS } from '../core/weather.js';
  * weather: a kind the player wants to stay, see core/weather.js.
  * fov: degrees the camera sees up and down, behind the player.
  * sprint: held down, or one press to start and one to stop. keys, pad: only what the player changed, see input/bindings.js.
+ * driving: 'classic', or 'new' to try the other one out, see vehicles/driving-mode.js. gears, damageDrives count only with that: changed by the car or by hand, and hard hits change how a car drives.
  * motion: 'auto' does what the computer is set to. textSize, hudSize: against the normal size.
  * padVibrate: a gamepad shakes in a crash.
  * volume: everything, 0 to 1, moderate at first because many people wear headphones. effects, ambience, music: shares of it.
@@ -21,6 +22,7 @@ const DEFAULTS = {
   touch: {},
   dayLength: 24, hours24: true, weather: 'auto',
   padVibrate: true, sprint: 'hold', keys: {}, pad: {},
+  driving: 'classic', gears: 'auto', damageDrives: true,
   motion: 'auto', textSize: 1, hudSize: 1,
   volume: 0.5, effects: 1, ambience: 1, music: 0.5, muted: false,
 };
@@ -45,6 +47,8 @@ export function readTouch(stored) {
 export const TEXT_SIZE = { min: 0.85, max: 1.4 };
 export const HUD_SIZE = { min: 0.8, max: 1.5 };
 export const MOTION_CHOICES = ['auto', 'full', 'less'];
+export const DRIVING_CHOICES = ['classic', 'new'];
+export const GEAR_CHOICES = ['auto', 'manual'];
 export const SPRINT_CHOICES = ['hold', 'toggle'];
 export const VOLUMES = ['volume', 'effects', 'ambience', 'music'];
 export const FIELD_OF_VIEW = { min: 40, max: 75 };
@@ -70,6 +74,9 @@ export function createSettings(save) {
   if (DAY_LENGTHS.includes(stored?.dayLength)) values.dayLength = stored.dayLength;
   if (WEATHER_CHOICES.includes(stored?.weather)) values.weather = stored.weather;
   if (typeof stored?.hours24 === 'boolean') values.hours24 = stored.hours24;
+  if (DRIVING_CHOICES.includes(stored?.driving)) values.driving = stored.driving;
+  if (GEAR_CHOICES.includes(stored?.gears)) values.gears = stored.gears;
+  if (typeof stored?.damageDrives === 'boolean') values.damageDrives = stored.damageDrives;
   values.graphics = readSingles(stored?.graphics);
   values.touch = readTouch(stored?.touch);
   for (const key of VOLUMES) if (Number.isFinite(stored?.[key])) values[key] = Math.min(1, Math.max(0, stored[key]));

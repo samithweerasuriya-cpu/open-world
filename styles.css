@@ -65,7 +65,12 @@ body[data-screen="main"] #menu-time { display: none; }
 #speed small { color: #c9ccce; }
 .track { height: 4px; margin-top: 4px; background: rgba(255, 255, 255, .18); border-radius: 2px; overflow: hidden; }
 .track div { height: 100%; background: #d8a24a; transform-origin: left; }
-#speed-bar { transform: scaleX(0); }
+#speed-bar, #rev-bar { transform: scaleX(0); }
+#speed:has(#gearbox:not([hidden])) { min-width: 176px; }
+#gearbox { position: absolute; left: 14px; bottom: 27px; width: 34px; text-align: center; color: #c9ccce; }
+#gearbox b { font: 600 1.35rem var(--strong); }
+#gearbox .track { margin-top: 0; }
+#rev-bar.high { background: #d9604a; }
 #vitals { position: fixed; left: calc(var(--map) + 30px); bottom: 22px; width: 128px; display: grid; gap: 6px; pointer-events: none; }
 #vitals > div {
   padding: 4px 10px 8px; background: rgba(24, 27, 31, .72); border-radius: 6px; font-size: .82rem;
@@ -165,7 +170,7 @@ nav button:hover, nav button:focus { background: linear-gradient(90deg, rgba(216
 #save-note { min-height: 1.4rem; margin: .6rem 0 0; }
 .back, #graphics-defaults { margin-top: 1rem; }
 #version { margin-top: .6rem; color: #a6abae; font-size: .82rem; }
-#invert-y, #pad-vibrate, #show-stats, #touch-left, #touch-gas, #touch-vibrate { width: 1.15rem; height: 1.15rem; justify-self: start; margin: 0; }
+#invert-y, #pad-vibrate, #show-stats, #damage-drives, #touch-left, #touch-gas, #touch-vibrate { width: 1.15rem; height: 1.15rem; justify-self: start; margin: 0; }
 input { accent-color: var(--amber); }
 input[type="range"] { width: 100%; }
 [data-page] dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1.4rem; margin: 0; }
@@ -219,6 +224,8 @@ body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock
 #touch-flag { inset-inline-end: calc(var(--edge) + var(--button) * 2.25 + var(--gap) * 2); bottom: calc(var(--foot) + var(--button) + var(--gap)); }
 #touch-horn { inset-inline-end: calc(var(--edge) + var(--button) * 2.25 + var(--gap) * 2); bottom: var(--foot); }
 #touch-hook { inset-inline-end: calc(var(--edge) + var(--button) * 3.25 + var(--gap) * 3); bottom: calc(var(--foot) + var(--button) + var(--gap)); }
+#touch-gear-up { inset-inline-start: var(--edge); bottom: calc(var(--foot) + var(--button) * 1.95 + var(--gap)); }
+#touch-gear-down { inset-inline-start: calc(var(--edge) + var(--button) + var(--gap)); bottom: calc(var(--foot) + var(--button) * 1.95 + var(--gap)); }
 #touch-winch-in { inset-inline-end: calc(var(--edge) + var(--button) * 1.25 + var(--gap)); bottom: calc(var(--foot) + var(--button) * 2 + var(--gap) * 2); }
 #touch-winch-out { inset-inline-end: calc(var(--edge) + var(--button) * 2.25 + var(--gap) * 2); bottom: calc(var(--foot) + var(--button) * 2 + var(--gap) * 2); }
 #touch :is(#touch-pause, #touch-map, #touch-camera, #touch-reset) { width: 3.1rem; height: 3.1rem; top: max(.6rem, env(safe-area-inset-top)); font-size: .7rem; }
@@ -244,6 +251,8 @@ body[data-touch] .panel input[type="checkbox"] { width: 28px; height: 28px; marg
 :is(body[data-touch], body[data-phone]) #street { left: max(12px, env(safe-area-inset-left)); top: 144px; bottom: auto; width: 116px; font-size: .95rem; }
 :is(body[data-touch], body[data-phone]) #vitals { left: calc(max(12px, env(safe-area-inset-left)) + 126px); top: 12px; bottom: auto; width: 96px; }
 :is(body[data-touch], body[data-phone]) #speed { right: auto; left: 50%; transform: translateX(-50%); bottom: 12px; min-width: 110px; padding: 4px 12px 8px; }
+:is(body[data-touch], body[data-phone]) #speed:has(#gearbox:not([hidden])) { min-width: 138px; }
+:is(body[data-touch], body[data-phone]) #gearbox { left: 10px; bottom: 19px; }
 :is(body[data-touch], body[data-phone]) #speed-value { font-size: 2.1rem; }
 :is(body[data-touch], body[data-phone]) #prompt { bottom: 26%; }
 :is(body[data-touch], body[data-phone]) #race { top: 8px; padding: 2px 14px 6px; max-width: 29vw; }

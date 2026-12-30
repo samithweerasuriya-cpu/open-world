@@ -62,13 +62,19 @@ export function createSpeedTraps(ctx, spots) {
   function pass(i, value) {
     if (value < TRAPS.least) return;
     const kind = kinds[i];
+    const busy = ctx.race.active || runs.active; // their own words come first
+    if ((ctx.driving?.classicFor ?? Infinity) < TRAPS.classic) {
+      // A contest as well: only classic driving compares.
+      [flashing, flash] = [i, TRAPS.flash];
+      if (!busy) ctx.hud.toast(`${PLACE_NAMES[kind]}: ${value} km/h, not counted. Classic driving has to be on for ${TRAPS.classic} seconds`, 5);
+      return;
+    }
     const best = runs.records.best(kind);
     const record = runs.records.submit(kind, value);
     [flashing, flash] = [i, TRAPS.flash];
     const aim = runs.challenge?.kind === kind ? runs.challenge.value : null;
     const won = aim !== null && value > aim;
     if (record || won) traps.result = { kind, value };
-    const busy = ctx.race.active || runs.active; // their own words come first
     const said = won ? `challenge won, ${aim} to beat` : record ? (best === null ? 'the first time here' : `new best, it was ${best}`) : `best ${best}`;
     const lost = record && !runs.records.stored;
     if (!busy || record) ctx.hud.toast(`${PLACE_NAMES[kind]}: ${value} km/h, ${said}${lost ? `. ${NOT_KEPT}` : ''}`, lost ? 6 : undefined);
