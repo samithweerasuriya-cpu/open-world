@@ -190,7 +190,7 @@ export function createTouch(ctx) {
     /** Size, place and strength from the settings. */
     refresh() {
       const { size, opacity, left } = own();
-      root.style.setProperty('--size', size);
+      document.documentElement.style.setProperty('--size', size); // on the page, since messages keep clear of the buttons
       root.style.setProperty('--strength', opacity);
       root.classList.toggle('mirrored', left);
       if (own().controls === 'on') input.use('touch');

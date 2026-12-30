@@ -7,7 +7,8 @@ import { createRng } from '../src/core/rng.js';
 import { ENGINE, HORN } from '../src/audio/spec.js';
 import { CAR_NAMES } from '../src/names.js';
 import { BODIES } from '../src/vehicles/car-models.js';
-import { rideHeight } from '../src/vehicles/car-physics.js';
+import { createCarBody, rideHeight } from '../src/vehicles/car-physics.js';
+import { createDamage } from '../src/vehicles/damage.js';
 import { HANDLING, HANDLING_VERSION } from '../src/vehicles/handling.js';
 import { createTowing, hookPoint, sagOf, shortestOf } from '../src/vehicles/towing.js';
 import { createVehicleSystem } from '../src/vehicles/vehicles.js';
@@ -93,16 +94,80 @@ async function createYard() {
   return yard;
 }
 
+/** Everything of a car body that the next car could take over from the last one. */
+function traitsOf(car) {
+  const { rigid, colliders, controller, ...own } = car;
+  const wheels = [0, 1, 2, 3].map((i) => ['Radius', 'SuspensionStiffness', 'SuspensionCompression', 'SuspensionRelaxation', 'SuspensionRestLength', 'MaxSuspensionTravel', 'MaxSuspensionForce', 'Steering', 'EngineForce', 'Brake']
+    .map((what) => controller[`wheel${what}`](i) ?? 0));
+  return JSON.stringify({ own, wheels });
+}
+
 /** The tow truck, its winch and its hook. */
 export default async function towingTests(test) {
+  await test('a burst tyre stays with its car: the next one with that body stands level, and so does a parked car that is repaired', async () => {
+    for (const type of ['saloon', 'coupe', 'offroader', 'towtruck']) {
+      const { ctx, vehicles, idOf, pose, run, setSolid } = await createYard();
+      ctx.world.particles = { emit() {} };
+      ctx.damage = createDamage(ctx);
+      ctx.driving = { isStandard: () => true, canHarm: () => true, byHand: false };
+      const id = idOf(type);
+      const vehicle = ctx.entities.get(id, 'vehicle');
+      const fresh = traitsOf(createCarBody(ctx.physics, type));
+      const lean = () => 1 - new THREE.Vector3(0, 1, 0).applyQuaternion(pose(id).rotation).y;
+      vehicles.exit(1);
+      run(2);
+      const level = lean();
+      /** Drive it with a tyre down, then get out. */
+      const burst = () => {
+        vehicles.enter(id, 1);
+        vehicle.damage = { bruise: { front: 0, back: 0, left: 0, right: 0 }, panes: {}, lamps: {}, harm: { power: 0.7, pull: 2, burst: 1 } };
+        run(1.5, ['forward', 'right']);
+        run(4, ['jump']);
+        assert(vehicle.car.sunk > 0.05 && lean() > level + 1e-4, `${type}: the tyre is not down, ${vehicle.car.sunk} m, leans ${lean()}`);
+      };
+      const isLevel = (when) => {
+        run(3);
+        assert(lean() < level + 2e-5, `${type}, ${when}: leans ${lean()}, level is ${level}`);
+        assert(vehicle.car.controller.wheelRadius(1) === vehicle.car.controller.wheelRadius(0), `${type}, ${when}: one wheel is smaller`);
+      };
+      burst();
+      vehicles.exit(1);
+      const { car } = vehicle;
+      setSolid(() => false);
+      run(0.1);
+      assert(!vehicle.car && traitsOf(car) === fresh, `${type}: left over ${traitsOf(car)}, new is ${fresh}`);
+      ctx.damage.mend(id); // repaired far away
+      setSolid(() => true);
+      vehicles.ensureBody(id);
+      assert(vehicle.car === car && traitsOf(car) === fresh, `${type}: taken again before any step ${traitsOf(car)}, new is ${fresh}`);
+      isLevel('repaired without a body');
+
+      burst();
+      vehicles.exit(1);
+      ctx.damage.mend(id);
+      isLevel('repaired where it stands');
+
+      burst();
+      vehicles.exit(1);
+      vehicles.returnHome(id);
+      isLevel('taken home');
+
+      burst();
+      ctx.damage.mend(id);
+      run(0.1);
+      vehicles.exit(1);
+      isLevel('left while the wheel came up');
+    }
+  });
+
   await test('the tow truck has everything a car needs, and the other three keep their values', () => {
     for (const table of [BODIES, HANDLING, CAR_NAMES, ENGINE, HORN]) assert('towtruck' in table);
     assert(!(WORLD.workhorse in WORLD.vehicles), 'it is not one of the common cars');
-    assert(HANDLING_VERSION === 1);
+    assert(HANDLING_VERSION === 2);
     const { saloon, coupe, offroader } = HANDLING;
     let sum = 0;
-    // The new driving that can be tried out adds these two; classic driving must stay as it was.
-    const classic = JSON.stringify([saloon, coupe, offroader], (key, value) => (key === 'engine' || key === 'trial' ? undefined : value));
+    // Standard driving adds these two; classic driving must stay as it was.
+    const classic = JSON.stringify([saloon, coupe, offroader], (key, value) => (key === 'engine' || key === 'standard' ? undefined : value));
     for (const c of classic) sum = (sum * 31 + c.charCodeAt(0)) >>> 0;
     assert(sum === 83238583, `handling of the first three: ${sum}`);
   });

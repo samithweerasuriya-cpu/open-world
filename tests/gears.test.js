@@ -27,12 +27,12 @@ export default async function (test) {
     for (const type in HANDLING) {
       const engine = createEngine(type);
       engine.begin();
-      engine.trial = true;
+      engine.standard = true;
       const [plain, geared] = [flatOut(type, [80, 100]), flatOut(type, [80, 100], engine)];
       for (const mark of [80, 100]) assert(Math.abs(geared.times[mark] / plain.times[mark] - 1) < 0.05, `${type} to ${mark}: ${geared.times[mark]} s, was ${plain.times[mark]} s`);
       assert(Math.abs(geared.top / plain.top - 1) < 0.02, `${type} tops out at ${geared.top}`);
       engine.begin();
-      engine.trial = true;
+      engine.standard = true;
       let dips = 0;
       let v = 0;
       for (let t = 0; t < 20; t += DT) {
@@ -51,7 +51,7 @@ export default async function (test) {
   await test('by hand the gears stay where they are, never overrev, and the car can always be driven', () => {
     const engine = createEngine('saloon');
     engine.begin();
-    engine.trial = true;
+    engine.standard = true;
     engine.manual = true;
     const hold = (kmh, throttle, seconds = 1) => {
       for (let t = 0; t < seconds; t += DT) engine.update(DT, kmh * KMH, throttle);
@@ -82,7 +82,7 @@ export default async function (test) {
   await test('held down, the automatic takes a lower gear; a touch of the key does not make it hunt', () => {
     const engine = createEngine('coupe');
     engine.begin();
-    engine.trial = true;
+    engine.standard = true;
     for (let t = 0; t < 12; t += DT) engine.update(DT, 60 * KMH, 0.1);
     for (let t = 0; t < 1; t += DT) engine.update(DT, 36 * KMH, 0.1);
     const cruising = engine.gear;

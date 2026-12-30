@@ -263,6 +263,9 @@ walking, in levels of 0 to 255, and the share of distant pixels that jump by mor
 | High | 1.96, 4.8% | 1.25, 2.7% | 2.60, 7.6% | 1.67, 4.5% | 1.87, 5.0% | 1.18, 2.8% |
 | Ultra | 2.45, 7.3% | 1.31, 2.8% | 3.11, 9.5% | 1.69, 4.5% | 2.25, 6.5% | 1.21, 2.9% |
 
+Street again on 2026-12-30, after the look rounds, before and after far window edges were drawn wider than a pixel:
+low 1.05 to 0.95, medium 1.09 to 1.01, high 1.14 to 1.05, ultra 1.19 to 1.11. It should stay at 1.15 or less.
+
 What is left is mostly leaves and the outlines of thin things. Cost, old and new in turn, plugged in:
 
 | Run | Old | New |
@@ -532,3 +535,18 @@ ground with relief, and low has none.
 All limits are met but one: of nine runs on high at night, one had two slow frames close together (50.1 and 83.4 ms). The game's own work in them was
 7.3 and 8.8 ms of the processor, and the other eight runs had no frame over 17 ms. Cause unknown. Ultra is at its aim of 16 ms, so anything new there has to be
 paid for with a cut.
+
+### Release check for v0.3.7
+
+The new driving and the finer look together. Measured as for v0.3.6.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Fast route |
+|---|---|---|---|---|
+| low | 7.16 / 3.3, 16.9 | 6.88 / 4.0, 17.0 | 7.51 / 4.3, 16.9 | 7.79 / 5.1, 16.9 |
+| medium | 9.57 / 4.0, 18.5 | 9.66 / 4.9, 50.1 | 8.82 / 4.8, 17.1 | 10.16 / 5.9, 17.0 |
+| high | 10.31 / 4.4, 16.9 | 9.93 / 4.8, 17.1 | 9.17 / 4.9, 17.0 | 10.54 / 5.9, 17.0 |
+| ultra | 16.15 / 6.3, 50.1 | 16.22 / 8.1, 17.1 | 13.26 / 5.2, 18.4 | 16.28 / 7.2, 16.9 |
+
+Two runs missed a limit once: ultra without load (one frame of 50.1 ms) and medium with load (four, within half a second, while the chip itself
+took up to 66 ms). The game's own work in them was at most 11 ms of the processor. Repeated nine times each, in turn with the version before the
+look round: no frame over 18.3 ms in either. Night, nine runs each in turn: high 0 slow, low 1 (33.2 ms); the version before had none.

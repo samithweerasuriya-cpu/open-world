@@ -5,7 +5,7 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 /**
  * Engine and gearbox of one car. It follows the speed of the wheels, and says how much force it has for them. Only the player's car
- * has one. With classic driving it only follows, for the sound; with the new one (`trial`) it drives the car.
+ * has one. With classic driving it only follows, for the sound; with the standard one (`standard`) it drives the car.
  * @param {keyof typeof HANDLING} type
  */
 export function createEngine(type) {
@@ -43,7 +43,7 @@ export function createEngine(type) {
     last = Math.sign(step);
     since = 0;
     if (step > 0) shifting = GEARBOX.shift;
-    else if (engine.trial) shifting = GEARBOX.shift * 0.6;
+    else if (engine.standard) shifting = GEARBOX.shift * 0.6;
   };
 
   const engine = {
@@ -57,7 +57,7 @@ export function createEngine(type) {
     /** Slowdown with the throttle off, the same way. */
     drag: 1,
     /** It drives the car, see driving-mode.js. */
-    trial: false,
+    standard: false,
     /** Changed by hand. */
     manual: false,
     /** @param {1 | -1} step by hand; it refuses a gear in which the engine would turn too fast @returns {boolean} */
@@ -106,7 +106,7 @@ export function createEngine(type) {
         // Going back on the last change must wait, or a speed held by touching the key makes the gears hunt.
         const settled = since > GEARBOX.keep || pressed > GEARBOX.insist || throttle < 0;
         if (engine.gear < gears.length && now > up && (last >= 0 || settled || now > redline * GEARBOX.late)) change(1);
-        else if (engine.trial && engine.gear > 1 && pressed > GEARBOX.kick.after && now < redline * GEARBOX.kick.weak && turned(kmh, engine.gear - 1) < redline * GEARBOX.kick.below) change(-1);
+        else if (engine.standard && engine.gear > 1 && pressed > GEARBOX.kick.after && now < redline * GEARBOX.kick.weak && turned(kmh, engine.gear - 1) < redline * GEARBOX.kick.below) change(-1);
         else if (engine.gear > 1 && turned(kmh, engine.gear - 1) < up * GEARBOX.down && (last <= 0 || settled || now < idle * GEARBOX.low)) change(-1);
       }
 
@@ -114,7 +114,7 @@ export function createEngine(type) {
       // In first and in reverse the clutch slips, so the engine never labours.
       engine.force = engine.gear < 0 ? 1 : (shifting > 0 ? GEARBOX.slack : 1) * (engine.gear === 1 && share < 0.7 ? Math.max(1.05, forceAt(share)) : forceAt(share));
       engine.drag = engine.manual && engine.gear > 0 ? 0.55 + 0.9 * Math.min(1.2, share) : 1;
-      const held = shifting > 0 || (engine.trial && engine.force === 0) ? 0 : effort;
+      const held = shifting > 0 || (engine.standard && engine.force === 0) ? 0 : effort;
       engine.pull += (held - engine.pull) * (1 - Math.exp(-dt / GEARBOX.answer));
       // Below walking pace the clutch slips, so the engine may turn faster than the wheels.
       const clutch = idle + (redline * GEARBOX.launch - idle) * held * (1 - clamp01(kmh / GEARBOX.launchUntil));

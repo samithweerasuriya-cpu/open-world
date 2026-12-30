@@ -7,7 +7,7 @@ import { addBuildingRelief, addBuildingShell, addBuildingStreetLevel } from './b
 import { GeoBuilder } from './geo-builder.js';
 import { PROP_BEHAVIOUR, standingShapes } from './prop-behaviour.js';
 import { FACADE, GROUND } from './surfaces.js';
-import { GRASS_HEIGHT } from './block-shapes.js';
+import { GRASS_HEIGHT, TARMAC_HEIGHT } from './block-shapes.js';
 import { clipSpan, clipToRect, insetPolygon } from './polygon.js';
 
 const CELLS = 16;
@@ -203,7 +203,7 @@ function addGround(rect, plan, ground, details) {
       ground.quad([q[0], 0, q[1]], [p[0], 0, p[1]], [p[0], y, p[1]], [q[0], y, q[1]], KERB);
     }
     if (block.green) layShapes(block.green.pieces, GRASS_HEIGHT, GRASS, GROUND.grass);
-    if (block.tarmac) layShapes(block.tarmac.pieces, GRASS_HEIGHT, ASPHALT, GROUND.asphalt);
+    if (block.tarmac) layShapes(block.tarmac.pieces, TARMAC_HEIGHT, ASPHALT, GROUND.asphalt);
   }
   for (const deck of plan.decks) {
     const r = clip(deck, rect);

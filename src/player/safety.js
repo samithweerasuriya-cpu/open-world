@@ -44,7 +44,7 @@ export function createSafetySystem(ctx) {
         const depth = terrain.waterDepth(p.x, feet, p.z);
         if (isBad(p) || (WORLD.hazards.deepWater && depth > SAFETY.playerDrownDepth)) {
           if (isBad(p)) stats.falls += 1;
-          else hud.toast('Too deep. Back to shore.');
+          else hud.help('Too deep. Back to shore.');
           hud.flash();
           ctx.world.preload(safe.x, safe.z);
           player.teleport(safe.x, safe.y, safe.z);
@@ -57,28 +57,29 @@ export function createSafetySystem(ctx) {
           safe.y = feet + 0.1;
           safe.z = p.z;
         }
-        if (input.wasPressed('reset')) hud.toast(`${input.label('reset')} resets a car while you are driving`);
+        if (input.wasPressed('reset')) hud.help(`${input.label('reset')} resets a car while you are driving`);
       } else {
         const vehicle = entities.get(vehicleId, 'vehicle');
         const p = entities.get(vehicleId, 'transform').current.position;
         const underside = p.y - BODIES[vehicle.type].hull / 2;
         if (input.wasPressed('reset')) {
-          hud.toast(vehicles.reset(vehicleId) === 'road' ? 'Back on the road, and repaired' : `Car reset. Press ${input.label('reset')} again for the nearest road.`);
+          if (vehicles.reset(vehicleId) === 'road') hud.help('Back on the road, and repaired');
+          else hud.help(`Not on the road? Press ${input.label('reset')} again to put the car back on it`, SAFETY.resetAgain);
         }
         vehicle.flooded = WORLD.hazards.deepWater && terrain.waterDepth(p.x, underside, p.z) > SAFETY.carFloodDepth;
-        if (vehicle.flooded && sinking === 0) hud.toast('Engine flooded');
+        if (vehicle.flooded && sinking === 0) hud.help('Engine flooded');
         sinking = vehicle.flooded ? sinking + dt : 0;
         if (sinking > SAFETY.carFloodSeconds) {
           sinking = 0;
           vehicle.flooded = false;
           hud.flash();
           recoverCar(vehicleId);
-          hud.toast('Car recovered to the nearest road');
+          hud.help('Car recovered to the nearest road');
         }
         flippedFor = vehicles.isFlipped(vehicleId) ? flippedFor + dt : 0;
         if (flippedFor > 1.5) {
           flippedFor = -4;
-          hud.toast(`Press ${input.label('reset')} to flip the car back over`);
+          hud.help(`Press ${input.label('reset')} to flip the car back over`);
         }
         safe.x = p.x;
         safe.z = p.z;

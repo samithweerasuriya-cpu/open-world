@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CROWD } from '../config.js';
+import { CROWD, DECK_HEIGHT } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { closestOn, pointAlong } from '../roads/polyline.js';
 import { blockAt } from '../world/block-shapes.js';
@@ -63,6 +63,10 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
   });
   const active = [];
   const near = [];
+  const beside = [];
+  const boards = plan.decks?.find((deck) => deck.boardwalk);
+  const onBoards = (x, z) => Boolean(boards) && x > boards.x0 && x < boards.x1 && z > boards.z0 && z < boards.z1;
+  const levelAt = (x, z) => (onBoards(x, z) ? DECK_HEIGHT : 0.15);
   const p = {};
   const q = {};
   const stats = { spawned: 0, recycled: 0, arrived: 0, crossed: 0, stoodMost: 0, ms: 0 };
@@ -508,9 +512,9 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     if (Math.hypot(p.x - person.x, p.z - person.z) < reach * 0.6) person.s = Math.min(line.length, person.s + speed * dt);
     person.across = q.across;
     // Down the kerb and up again.
-    let ground = 0.15;
+    let ground = levelAt(person.x, person.z);
     if (person.kind === 'cross' && person.s > 2 && person.s < line.length - 2) ground = 0.02;
-    else if (person.kind === 'step' && person.place) ground = 0.15 + (person.place.y - 0.15) * clamp(person.s / Math.max(0.1, line.length), 0, 1);
+    else if (person.kind === 'step' && person.place) ground += (person.place.y - ground) * clamp(person.s / Math.max(0.1, line.length), 0, 1);
     person.y += (ground - person.y) * Math.min(1, dt * 12);
     if (person.friend && !person.leads) return;
     if (person.s < line.length - HERE * (person.kind === 'step' ? 0.35 : 1)) return;
@@ -564,10 +568,10 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
   };
   const enter = (person, x, z, yaw) => {
     Object.assign(person, {
-      x, z, y: 0.15, yaw, act: 'walk', line: null, legs: [], leg: null, v: 0, wish: 0, across: 0, want: 0, waited: 0, blocked: 0, squeeze: 0, seated: 0, until: 0, react: null,
+      x, z, y: levelAt(x, z), yaw, act: 'walk', line: null, legs: [], leg: null, v: 0, wish: 0, across: 0, want: 0, waited: 0, blocked: 0, squeeze: 0, seated: 0, until: 0, react: null,
       face: null, friend: null, leads: true, near: false, active: true, wary: 0, hurry: 1, falls: 0, astray: false, life: person.life + 1, last: null, place: null, why: '',
     });
-    Object.assign(person.before, { x, z, y: 0.15, yaw });
+    Object.assign(person.before, { x, z, y: person.y, yaw });
     active.push(person);
     stats.spawned += 1;
   };
@@ -590,8 +594,12 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
         person.seated = person.act === 'sit' ? 1 : 0;
         return true;
       }
-      const walk = rng.pick(pavements.walks);
-      const s = rng.range(0, walk.length);
+      // Many of them in the street the player is in, where they are seen, the others round about.
+      const here = beside.length && rng.chance(CROWD.beside.share) ? rng.pick(beside) : null;
+      const walk = here?.walk ?? rng.pick(pavements.walks);
+      const along = here ? here.s + rng.range(-1, 1) * reachNow() : rng.range(0, walk.length);
+      if (!walk.closed && (along < 0 || along > walk.length)) continue;
+      const s = ((along % walk.length) + walk.length) % walk.length;
       const side = rng.range(-0.8, 0.8);
       pointAlong(walk, s, side, p);
       const { x, z, dirX, dirZ } = p;
@@ -627,6 +635,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     sight.aim(ctx.camera, ctx.quality.viewDistance);
     const { x, z } = ctx.focus.position;
     let extra = active.length - wanted();
+    if (extra < 0) lookAround();
     for (let i = active.length - 1; i >= 0; i--) {
       const person = active[i];
       if (!person) continue;
@@ -636,6 +645,13 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
       extra -= 1;
     }
     for (let i = 0; i < 2 && extra < 0; i++, extra++) spawn(false);
+  };
+
+  /** The pavements beside the player, for those who appear there. */
+  const lookAround = () => {
+    const { x, z } = ctx.focus.position;
+    beside.length = 0;
+    for (const walk of pavements.walks) if (closestOn(walk, x, z, q).distance < CROWD.beside.reach) beside.push({ walk, s: q.along });
   };
 
   const seePlayer = (dt) => {
@@ -686,7 +702,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
   };
   let owed = 0;
   /** Is there pavement or a yard under a point, not the road? */
-  const isPavement = (x, z) => blockAt(plan.network, x, z) !== null;
+  const isPavement = (x, z) => blockAt(plan.network, x, z) !== null || onBoards(x, z);
   return {
     /** @param {ReturnType<typeof import('./reactions.js').createReactions>} reactions */
     setMind(reactions) {
@@ -753,6 +769,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     fill() {
       if (!amount) return;
       started = true;
+      lookAround();
       for (let i = 0; i < 80 && active.length < wanted(); i++) spawn(true);
     },
     clear() {

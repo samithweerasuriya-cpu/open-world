@@ -7,11 +7,13 @@ const MIDDLE = 2; // metres from the kerb to the middle of the pavement, which i
 const STRIPES = 1.6; // metres from the end of a street to the middle of its crossing, as in plan-streets.js
 const CELL = 4;
 const LEAST = 8; // metres of pavement worth walking
+/** On the boardwalk: metres from its edge over the water, between the benches and the shops; metres left free at its ends; metres a way to it may be long, and keeps from houses. */
+const BOARDS = { line: 4.7, end: 6, reach: 30, free: 0.9 };
 
 /**
- * Where people walk: a line along the middle of every pavement, and the crossings between them. Plain data, nothing drawn.
+ * Where people walk: a line along the middle of every pavement and of the boardwalk, and the crossings between them. Plain data, nothing drawn.
  *   walks: { id, points, lengths, length, closed, nodes }, a ring round a block or an open strip; the kerb is on the left
- *   nodes: { id, walk, s, links: [{ to, length, crossing }] }
+ *   nodes: { id, walk, s, links: [{ to, length, crossing }] }; a link of length 0 leads from one walk straight into another
  *   crossings: { id, junction, arm, segment, half, line }, the line from pavement to pavement, `half` the width of the road
  */
 export function createPavements(plan) {
@@ -46,6 +48,30 @@ export function createPavements(plan) {
         addWalk(strip, false);
         strip = null;
       }
+    }
+  }
+
+  // Along the boardwalk, and straight across to it from every pavement that ends beside it with no house between.
+  const joins = [];
+  const deck = plan.decks?.find((one) => one.boardwalk);
+  if (deck) {
+    const x = deck.x0 + BOARDS.line;
+    const [z0, z1] = [deck.z0 + BOARDS.end, deck.z1 - BOARDS.end];
+    const strips = walks.filter((walk) => !walk.closed);
+    addWalk([{ x, z: z0 }, { x, z: z1 }], false);
+    const boards = walks[walks.length - 1];
+    const houses = [];
+    for (const chunk of plan.chunks.values()) for (const { x: hx, z: hz, tiers } of chunk.buildings) {
+      const r = exact.hypot(tiers[0].sx, tiers[0].sz) / 2 + BOARDS.free;
+      if (hx - r < deck.x1 + BOARDS.reach) houses.push({ x: hx, z: hz, r });
+    }
+    for (const strip of strips) for (const s of [0, strip.length]) {
+      const end = pointAlong(strip, s, 0);
+      if (end.x - x > BOARDS.reach || end.z < z0 || end.z > z1) continue;
+      if (houses.some((house) => house.x - house.r < end.x && house.x + house.r > x && Math.abs(house.z - end.z) < house.r)) continue;
+      addWalk([{ x: end.x, z: end.z }, { x, z: end.z }], false);
+      const way = walks[walks.length - 1];
+      joins.push([strip, s, way, 0], [way, way.length, boards, end.z - z0]);
     }
   }
 
@@ -86,6 +112,11 @@ export function createPavements(plan) {
       a.links.push({ to: b, length: lengths[1] + 14, crossing, back: false }); // crossing costs time: only when it saves a detour
       b.links.push({ to: a, length: lengths[1] + 14, crossing, back: true });
     }
+  }
+  for (const [one, s, other, t] of joins) {
+    const [a, b] = [addNode(one, s), addNode(other, t)];
+    a.links.push({ to: b, length: 0, crossing: null, back: false });
+    b.links.push({ to: a, length: 0, crossing: null, back: false });
   }
   for (const walk of walks) {
     walk.nodes.sort((a, b) => a.s - b.s);
@@ -221,14 +252,14 @@ export function createPavements(plan) {
       while (before[node.id]) {
         const { node: earlier, link } = before[node.id];
         if (link.crossing) legs.unshift({ kind: 'cross', crossing: link.crossing, back: link.back });
-        else legs.unshift({ kind: 'walk', walk: node.walk, from: earlier.s, length: link.length, back: link.back });
+        else if (link.length > 0) legs.unshift({ kind: 'walk', walk: node.walk, from: earlier.s, length: link.length, back: link.back });
         node = earlier;
       }
       walkTo(from.walk, from.s, node.s);
       // One line instead of several from crossing to crossing.
       return legs.reduce((out, leg) => {
         const previous = out[out.length - 1];
-        if (previous?.kind === 'walk' && leg.kind === 'walk' && previous.back === leg.back) previous.length += leg.length;
+        if (previous?.kind === 'walk' && leg.kind === 'walk' && previous.walk === leg.walk && previous.back === leg.back) previous.length += leg.length;
         else out.push({ ...leg });
         return out;
       }, []);

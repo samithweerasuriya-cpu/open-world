@@ -135,7 +135,7 @@ export function createSettingsMenu(ctx) {
     ctx.applyBindings();
     menu.refresh();
   });
-  addChoices(element('driving-choices'), DRIVING_CHOICES, (kind) => (kind === 'classic' ? 'Classic' : 'New (trial)'), (kind) => setClock('driving', kind));
+  addChoices(element('driving-choices'), DRIVING_CHOICES, (kind) => (kind === 'classic' ? 'Classic' : 'Standard'), (kind) => setClock('drivingStyle', kind));
   addChoices(element('gears-choices'), GEAR_CHOICES, (kind) => (kind === 'auto' ? 'Automatic' : 'By hand'), (kind) => setClock('gears', kind));
   element('damage-drives').addEventListener('change', (event) => settings.set('damageDrives', event.target.checked));
   addChoices(element('hours-choices'), [true, false], (hours24) => (hours24 ? '24 hours' : '12 hours'), (hours24) => setClock('hours24', hours24));
@@ -195,11 +195,11 @@ export function createSettingsMenu(ctx) {
       for (const key of TOUCH_SWITCHES) element(`touch-${key}`).checked = touch[key];
       showChoice(element('day-choices'), settings.values.dayLength);
       showChoice(element('weather-choices'), settings.values.weather);
-      const { driving, gears, damageDrives } = settings.values;
-      showChoice(element('driving-choices'), driving);
+      const { drivingStyle, gears, damageDrives } = settings.values;
+      showChoice(element('driving-choices'), drivingStyle);
       showChoice(element('gears-choices'), gears);
       element('damage-drives').checked = damageDrives;
-      element('gears-row').hidden = element('damage-drives-row').hidden = driving !== 'new';
+      element('gears-row').hidden = element('damage-drives-row').hidden = drivingStyle === 'classic';
       showChoice(element('hours-choices'), settings.values.hours24);
       showChoice(element('motion-choices'), settings.values.motion);
       showChoice(element('sprint-choices'), settings.values.sprint);

@@ -10,14 +10,19 @@ import { FADED_POLES, TREE_CHANGE } from './surfaces.js';
 const STEEL = 0x4d5255;
 const DARK = 0x33373a;
 const BARK_UV = [0.02, 0.03, 0.03, 0.05];
-const LEAF_UV = [0.004, 0.06, 0.49, 0.996];
+const LEAF_UV = [0.004, 0.1, 0.49, 0.996]; // clear of the corner for bark
 const GRASS_UV = [0.51, 0.004, 0.99, 0.99];
 
-/** A textured card facing any way, lit as part of a soft round mass. */
-function card(g, centre, right, up, normal, hex, uv) {
+/** A textured card facing any way, lit as part of a soft round mass. round: how much the light turns from corner to corner, as if the card were bent. */
+function card(g, centre, right, up, normal, hex, uv, round = 0) {
   const at = (u, v) => centre.map((c, i) => c + right[i] * u + up[i] * v);
   g.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), hex, uv);
-  for (let i = g.normal.length - 18; i < g.normal.length; i++) g.normal.data[i] = normal[i % 3];
+  const wide = Math.hypot(...right) || 1;
+  const from = g.normal.length - 18;
+  for (let k = 0; k < 6; k++) {
+    const place = [0, 1, 2].map((i) => g.position.data[g.position.length - 18 + k * 3 + i] - centre[i]);
+    unit(normal.map((v, i) => v + (place[i] / wide) * round)).forEach((v, i) => (g.normal.data[from + k * 3 + i] = v));
+  }
 }
 
 const unit = (v) => {
@@ -39,12 +44,13 @@ function limb(g, a, b, r0, r1, hex) {
 
 const CROWNS = [
   // Round street tree, tall and narrow, broad: [x, y, z, radius, squash]
-  { trunk: 2.3, lumps: [[0, 4.4, 0, 1.45, 0.95], [0.85, 3.85, 0.45, 1, 0.9], [-0.8, 3.95, -0.5, 1.05, 0.9], [0.1, 5.35, -0.1, 0.95, 0.85], [-0.35, 3.75, 0.85, 0.85, 0.85], [0.45, 4, -0.85, 0.85, 0.85]] },
-  { trunk: 2, lumps: [[0, 3.35, 0, 1.05, 1.05], [0.12, 4.55, 0.1, 1, 1.15], [-0.08, 5.7, 0, 0.72, 1.2], [0.45, 3.7, -0.45, 0.8, 1], [-0.5, 4, 0.4, 0.8, 1]] },
-  { trunk: 2.2, lumps: [[0.1, 4.2, 0, 1.4, 0.8], [1.15, 3.9, 0.4, 1, 0.8], [-1.1, 3.95, -0.4, 1.05, 0.8], [-0.4, 4, 0.95, 0.95, 0.8], [0.35, 4.05, -1, 0.95, 0.8]] },
+  // Lumps of many sizes that do not meet everywhere: the outline is ragged, and the sky shows between the boughs.
+  { trunk: 2.3, lumps: [[0.05, 4.5, 0, 1.2, 0.95], [1.1, 3.75, 0.4, 0.78, 0.8], [-1.05, 3.9, -0.45, 0.85, 0.8], [0.25, 5.65, -0.15, 0.75, 0.95], [-0.45, 3.5, 0.95, 0.7, 0.8], [0.5, 3.95, -1.05, 0.75, 0.8], [-0.75, 4.95, 0.35, 0.65, 0.85], [0.85, 4.8, -0.25, 0.62, 0.85], [0.15, 4.6, 0.95, 0.6, 0.8]] },
+  { trunk: 2, lumps: [[0, 3.6, 0, 0.92, 1.1], [0.15, 4.65, 0.1, 0.85, 1.1], [-0.1, 5.8, 0, 0.6, 1.25], [0.68, 3.35, -0.42, 0.62, 0.9], [-0.62, 3.95, 0.45, 0.65, 0.95], [-0.45, 4.9, -0.4, 0.5, 0.95], [0.5, 5.2, 0.3, 0.46, 1], [-0.3, 3.1, -0.6, 0.55, 0.8]] },
+  { trunk: 2.2, lumps: [[0.1, 4.3, 0, 1.15, 0.8], [1.45, 3.85, 0.45, 0.8, 0.75], [-1.4, 3.95, -0.4, 0.82, 0.75], [-0.5, 3.8, 1.15, 0.78, 0.75], [0.4, 4.05, -1.2, 0.78, 0.75], [0.85, 4.85, -0.35, 0.65, 0.8], [-0.75, 4.95, 0.2, 0.68, 0.8], [0.7, 4.3, 0.95, 0.6, 0.75]] },
 ];
 
-const LEAVES = { cards: 170, size: 0.5, keep: 5, grow: 1.9, inward: 0.2 }; // of keep cards the coarse tree has one, larger and further in
+const LEAVES = { cards: 176, size: 0.52, keep: 5, grow: 1.9, inward: 0.2 }; // of keep cards the coarse tree has one, larger and further in
 
 /**
  * Leaf cards scattered through overlapping lumps. Instance colour gives the leaf hue. The coarse tree has a few of the
@@ -74,21 +80,21 @@ export function tree(shape, coarse) {
       const turn = i * 2.39996 + rng.range(-0.3, 0.3);
       const flat = Math.sqrt(1 - h * h);
       const out = [Math.cos(turn) * flat, h, Math.sin(turn) * flat];
-      const depth = rng.range(0.5, 0.86) * r; // inside the lump, so no card sticks out alone
+      const depth = rng.range(0.42, 0.88) * r; // inside the lump, so no card sticks out alone
       const centre = [x + out[0] * depth, y + out[1] * depth * squash, z + out[2] * depth];
       const tilt = unit([out[0] + rng.range(-0.7, 0.7), out[1] + rng.range(-0.5, 0.7), out[2] + rng.range(-0.7, 0.7)]);
       const right = unit([tilt[2], 0.001, -tilt[0]]);
       const up = [tilt[1] * right[2] - tilt[2] * right[1], tilt[2] * right[0] - tilt[0] * right[2], tilt[0] * right[1] - tilt[1] * right[0]];
-      const s = size * rng.range(0.8, 1.2);
+      const s = size * rng.range(0.7, 1.25);
       // Darker inside and underneath.
-      const light = Math.round(130 + 95 * Math.max(0, Math.min(1, (depth / r - 0.4) * 0.9 + h * 0.4)));
+      const light = Math.round(rng.range(0.88, 1.12) * (120 + 100 * Math.max(0, Math.min(1, (depth / r - 0.35) * 0.75 + h * 0.42 + (y - 4.2) * 0.12))));
       const kept = i % keep === keep >> 1;
       const goal = centre.map((v, k) => v - (kept ? out[k] * inward * (k === 1 ? squash : 1) : 0));
       const factor = kept ? grow : 0;
       if (coarse && !kept) continue;
       const wide = s * (coarse ? grow : 1);
       const from = g.position.length;
-      card(g, coarse ? goal : centre, right.map((v) => v * wide), up.map((v) => v * wide), unit([out[0], out[1] + 0.45, out[2]]), (light << 16) | (light << 8) | light, LEAF_UV);
+      card(g, coarse ? goal : centre, right.map((v) => v * wide), up.map((v) => v * wide), unit([out[0], out[1] + 0.45, out[2]]), (light << 16) | (light << 8) | light, LEAF_UV, 0.55);
       for (let k = from; k < g.position.length; k++) {
         const c = k % 3;
         morphs.push(goal[c] + (g.position.data[k] - centre[c]) * factor - g.position.data[k]);
@@ -211,7 +217,7 @@ function fence() {
 
 function fenceWire() {
   const g = new GeoBuilder();
-  g.quad([-1.47, 0.11, 0], [1.47, 0.11, 0], [1.47, 1.89, 0], [-1.47, 1.89, 0], 0x9a9e9e);
+  g.quad([-1.47, 0.11, 0], [1.47, 0.11, 0], [1.47, 1.89, 0], [-1.47, 1.89, 0], 0x7e8383);
   return g;
 }
 
@@ -618,7 +624,7 @@ export function createProps(scene, materials) {
             if (d < nearSq) put(near, list, i, thinned ? Math.min(gone, PROPS_NEAR) : gone);
             else if (d < farSq) put(far, list, i, gone);
             if (blob && d < blobSq && !list.moved?.[i] && blobs.count < BLOB_CAPACITY) {
-              matrix.makeScale(blob, 1, blob).setPosition(m[o + 12], m[o + 13] + 0.014, m[o + 14]);
+              matrix.makeScale(blob * 1.15, 1, blob * 1.15).setPosition(m[o + 12], m[o + 13] + 0.014, m[o + 14]);
               matrix.toArray(blobs.instanceMatrix.array, blobs.count * 16);
               blobs.count += 1;
             }

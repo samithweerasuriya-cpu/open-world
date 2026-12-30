@@ -1,9 +1,11 @@
 /**
  * Scripted driving checks. Open ./?debug=1, then in the console:
  *   (await import('./tests/drive-check.js')).measure()
- * Steps the real game with simulated keys, so results match play.
+ * Steps the real game with simulated keys, so results match play. With standard driving; measure(undefined, 'classic') and the
+ * others take the old one, whose figures must stay as they were in v0.3.6.
  */
-export function createSim(game = window.openWorld) {
+export function createSim(game = window.openWorld, driving = 'standard') {
+  if (game.settings) Object.assign(game.settings.values, { drivingStyle: driving, gears: 'auto' }); // for this page only
   game.loop.paused = true;
   game.input.enabled = true;
   game.traffic?.setAmount(0); // these checks need free streets
@@ -63,8 +65,8 @@ function withTestPad(game, run) {
 }
 
 /** Acceleration, braking, cornering, roll and handbrake figures for the three starter cars. */
-export function measure(game) {
-  const s = createSim(game);
+export function measure(game, driving) {
+  const s = createSim(game, driving);
   return withTestPad(s.game, (padY) => Object.fromEntries(s.ids().slice(0, 3).map((id) => {
     s.drive(id);
     const report = measureCar(s, id, padY + 1);
@@ -163,8 +165,8 @@ function measureCar(s, id, y) {
 }
 
 /** Safety rules: streaming ahead of a fast car, falls, flips, water, edges and cameras. */
-export function safety(game) {
-  const s = createSim(game);
+export function safety(game, driving) {
+  const s = createSim(game, driving);
   const { game: g } = s;
   const [saloon, coupe, offroader] = s.ids();
   const report = {};
@@ -280,8 +282,8 @@ export function safety(game) {
 }
 
 /** Health in the real game: resets and teleports never hurt; a fall and a knockout work. */
-export function vitals(game) {
-  const s = createSim(game);
+export function vitals(game, driving) {
+  const s = createSim(game, driving);
   const { game: g } = s;
   const { health, stamina } = g.vitals;
   const [id] = s.ids();

@@ -12,12 +12,12 @@
  *   softer ride          lower suspension.stiffness (raise restLength and travel to match)
  *   slower weight shift  lower suspension.compression and relaxation
  *   more lean            raise bodyRoll
- *   the new driving      `trial` replaces values of the same name, and LOAD.loss says how much moving weight counts
+ *   standard driving     `standard` replaces values of the same name that classic uses, and LOAD.loss says how much moving weight counts
  */
 
-/** Raise when a value below or the race course changes, so that older best times are no longer compared. */
-export const HANDLING_VERSION = 1;
-// From here to HANDLING: only for the new driving that can be tried out (Settings, Game), see driving-mode.js. The sound uses GEARBOX too.
+/** Raise when a value below or the race course changes, so that older best times are no longer compared. 1 was classic driving, 2 is the standard. */
+export const HANDLING_VERSION = 2;
+// From here to HANDLING: only for standard driving, not for classic, see driving-mode.js. The sound uses GEARBOX too.
 
 /**
  * How every gearbox works. In the automatic, kick: held down for `after` seconds, an engine below the share `weak` of its redline
@@ -90,7 +90,7 @@ export const HANDLING = {
     centreOfMass: -0.18, // metres above the hull's middle; lower resists rolling over
     bodyRoll: 0.75, // 0 stays flat, 1 is the full lean the tyres would cause
     bodyPitch: 1.6, // extra dive under braking and squat under power
-    trial: { bodyRoll: 0.95, bodyPitch: 2.3 },
+    standard: { bodyRoll: 0.95, bodyPitch: 2.3 },
     suspension: { stiffness: 23, compression: 2.1, relaxation: 2.7, restLength: 0.42, travel: 0.36 },
   },
 
@@ -124,7 +124,7 @@ export const HANDLING = {
     centreOfMass: -0.16,
     bodyRoll: 0.95,
     bodyPitch: 1.6,
-    trial: { bodyRoll: 1.25, bodyPitch: 2.5 },
+    standard: { bodyRoll: 1.25, bodyPitch: 2.5 },
     suspension: { stiffness: 33, compression: 2.8, relaxation: 3.5, restLength: 0.32, travel: 0.25 },
   },
 
@@ -158,7 +158,7 @@ export const HANDLING = {
     centreOfMass: -0.32,
     bodyRoll: 0.7,
     bodyPitch: 1.2,
-    trial: { bodyRoll: 0.82, bodyPitch: 1.5 },
+    standard: { bodyRoll: 0.82, bodyPitch: 1.5 },
     suspension: { stiffness: 17, compression: 1.7, relaxation: 2.2, restLength: 0.6, travel: 0.5 },
   },
 
@@ -192,7 +192,7 @@ export const HANDLING = {
     centreOfMass: -0.4,
     bodyRoll: 0.6,
     bodyPitch: 1,
-    trial: { bodyRoll: 0.75, bodyPitch: 1.4 },
+    standard: { bodyRoll: 0.75, bodyPitch: 1.4 },
     suspension: { stiffness: 24, compression: 2.3, relaxation: 3, restLength: 0.56, travel: 0.42 },
   },
 };

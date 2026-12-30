@@ -5,7 +5,7 @@ import { HANDLING, HARM } from './handling.js';
 
 export const PANES = ['front', 'back', 'left', 'right'];
 
-/** A car without a scratch. bruise: how hard each side was hit in all; panes: 0 whole, 1 cracked, 2 gone; lamps: true while they work, left and right. harm: what the new driving feels, see `harmOf`. */
+/** A car without a scratch. bruise: how hard each side was hit in all; panes: 0 whole, 1 cracked, 2 gone; lamps: true while they work, left and right. harm: what standard driving feels, see `harmOf`. */
 export const soundCar = () => ({
   bruise: { front: 0, back: 0, left: 0, right: 0 },
   panes: { front: 0, back: 0, left: 0, right: 0 },
@@ -79,7 +79,9 @@ export function createDamage(ctx) {
   const mend = (id) => {
     const vehicle = entities.get(id, 'vehicle');
     if (!vehicle.damage) return;
+    const flat = vehicle.damage.harm.burst >= 0;
     vehicle.damage = null;
+    if (flat) vehicles.raise(id);
     vehicle.stale = true;
     vehicles.visuals.mend(vehicle.slot);
     const at = smoking.indexOf(id);
@@ -109,7 +111,7 @@ export function createDamage(ctx) {
     vehicle.damage ??= soundCar();
     const { side, glass } = takeHit(vehicle.damage, vehicle.type, local, strength, crash);
     const news = ctx.driving?.canHarm(id) ? harmOf(vehicle.damage.harm, side, local, strength, lost) : '';
-    if (news) ctx.hud?.toast(`${news === 'tyre' ? 'A tyre has burst' : 'The engine is damaged'}. Press ${ctx.input.label('reset')} twice to repair`);
+    if (news) ctx.hud?.help(`${news === 'tyre' ? 'A tyre has burst' : 'The engine is damaged'}. Press ${ctx.input.label('reset')} twice to repair`);
     if (drawn) waiting.push({ id, damage: vehicle.damage, at: local.clone(), strength });
     else dent(id, local, strength);
     if (side === 'front' && vehicle.damage.bruise.front >= DAMAGE.smoke.from && !smoking.includes(id)) smoking.push(id);

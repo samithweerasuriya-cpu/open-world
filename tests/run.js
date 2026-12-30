@@ -39,12 +39,14 @@ export async function runTests(only = null) {
   };
   for (const file of wanted ? files.filter((name) => wanted.includes(name.slice(2, -8))) : files) {
     progress.now = file;
-    const module = await import(new URL(file, import.meta.url));
-    // What a file does between its tests can fail too, and must not end the run without a word.
+    // A file that cannot be loaded, or fails between its tests, is one failed test and must not end the run without a word.
+    let step = 'loading';
     try {
+      const module = await import(new URL(file, import.meta.url));
+      step = 'the rest of';
       await module.default(test);
     } catch (error) {
-      failed(`the rest of ${file}`, error, 0);
+      failed(`${step} ${file}`, error, 0);
     }
   }
   return results;

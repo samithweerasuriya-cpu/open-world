@@ -62,8 +62,8 @@ export function readSaveFile(text) {
   const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, driving, gears, damageDrives } = file.settings;
-    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, driving, gears, damageDrives };
+    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives } = file.settings;
+    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives };
   }
   if (file.world !== undefined) {
     if (!isObject(file.world)) return damaged;

@@ -24,6 +24,7 @@ export const STYLES = {
 export const DRAWN_WHEEL = 0.93;
 
 const FOOT = 0.006; // metres: how wide the step is from the foot of an arch down to the sill
+export const ARCH_STEPS = 20; // corners of a wheel arch close up
 const WHITE = 0xffffff;
 const LINING = 0x3a3630;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -86,7 +87,7 @@ export function createSkin(body, style, detail = 2) {
   };
   const [sideFrom, sideTo] = [-L / 2 + frontDeep, L / 2 - backDeep];
   const cuts = [c.z0, c.z1, sideFrom, sideTo];
-  const fine = [2, 3, 7][detail];
+  const fine = [2, 3, ARCH_STEPS / 2][detail];
   for (const at of [wheel.front, wheel.back]) for (let k = -fine; k <= fine; k++) cuts.push(at + Math.sin((k / fine) * (Math.PI / 2)) * arch);
   if (detail === 2) for (const at of [wheel.front, wheel.back]) cuts.push(at - arch - FOOT, at + arch + FOOT);
   if (detail === 2) for (let z = c.z0; z < c.z1; z += 0.4) cuts.push(z);
@@ -251,9 +252,11 @@ export function loftCabin(paint, trim, skin) {
   const y = (f) => belt + c.height * f;
   const zf = (f, off = out) => mix(c.z0, c.t0, f) + G - off;
   const zb = (f, off = out) => mix(c.z1, c.t1, f) - G + off;
-  const levels = detail === 2 ? [-0.02, 0.33, 0.66, 0.93] : [-0.02, 0.93];
+  const levels = detail === 2 ? [-0.02, 0.33, 0.62, 0.76, 0.85, 0.93] : [-0.02, 0.93];
   const R = 0.02; // bevel of the corners: any more, and the corner of the glass would show
-  const post = 0.042;
+  // The pillars widen at their heads, which rounds the upper corners of the side windows.
+  const round = (f, size) => (detail === 2 ? size * Math.max(0, (f - 0.62) / 0.31) ** 3 : 0);
+  const post = (f) => 0.042 + round(f, 0.075);
   const [foot, head] = style.pillar;
   /** Two edges running up, each a function of the level; seen from inside there is a dark lining. */
   const band = (a, b) => {
@@ -264,18 +267,18 @@ export function loftCabin(paint, trim, skin) {
     }
   };
   // Seen from the right: `a` is the edge further back, `b` the one further forward.
-  band((f) => [x(f), y(f), zf(f) + R + post], (f) => [x(f), y(f), zf(f) + R]);
+  band((f) => [x(f), y(f), zf(f) + R + post(f)], (f) => [x(f), y(f), zf(f) + R]);
   band((f) => [x(f), y(f), zf(f) + R], (f) => [x(f) - R, y(f), zf(f)]);
-  band((f) => [x(f) - R, y(f), zf(f)], (f) => [x(f) - R - post * 0.7, y(f), zf(f)]);
-  const wide = (f) => mix(foot, head, Math.max(0, f) ** 0.7);
+  band((f) => [x(f) - R, y(f), zf(f)], (f) => [x(f) - R - 0.03, y(f), zf(f)]);
+  const wide = (f) => mix(foot, head, Math.max(0, f) ** 0.7) + round(f, 0.09);
   band((f) => [x(f), y(f), zb(f) - R], (f) => [x(f), y(f), zb(f) - R - wide(f)]);
   band((f) => [x(f) - R, y(f), zb(f)], (f) => [x(f), y(f), zb(f) - R]);
   band((f) => [x(f) - R - 0.07, y(f), zb(f)], (f) => [x(f) - R, y(f), zb(f)]);
   // Roof: a rail along the top of the windows, a rolled edge, and a bulge.
-  const rim = [[0.9, 0, out], [0.985, 0, out], [1.03, 0.018, 0], [1.055, 0.055, 0]].slice(detail === 0 ? 1 : 0);
+  const rim = detail === 2 ? [[0.9, 0], [1.005, 0.006], [1.04, 0.036], [1.058, 0.075], [1.066, 0.125]] : [[0.9, 0], [0.985, 0], [1.03, 0.025], [1.06, 0.1]].slice(detail === 0 ? 1 : 0);
   const loop = (f, inset) => {
     const [w, z0, z1] = [x(Math.min(1, f)) - inset, zf(Math.min(1, f)) + inset, zb(Math.min(1, f)) - inset];
-    const cut = Math.max(0.01, R);
+    const cut = R + inset * 0.9; // the higher, the rounder seen from above
     return [[0, z0], [w - cut, z0], [w, z0 + cut], [w, z1 - cut], [w - cut, z1], [0, z1]].map(([px, pz]) => [px, y(f), pz]);
   };
   for (let i = 0; i + 1 < rim.length; i++) {
@@ -284,17 +287,18 @@ export function loftCabin(paint, trim, skin) {
   }
   const [f, inset] = rim[rim.length - 1];
   const edge = loop(f, inset);
+  const curve = R + inset * 0.9;
   const [w, z0, z1] = [edge[2][0], edge[0][2], edge[5][2]];
-  const rows = detail === 2 ? [0, 0.06, 0.3, 0.7, 0.94, 1] : [0, 0.06, 0.94, 1];
+  const rows = detail === 2 ? [0, 0.09, 0.3, 0.7, 0.91, 1] : [0, 0.09, 0.91, 1];
   const cols = detail === 2 ? [0, 0.35, 0.7, 1] : [0, 0.6, 1];
   const roof = (s, t) => {
-    const corner = t === 0 || t === 1 ? w - R : w;
+    const corner = t === 0 || t === 1 ? w - curve : w;
     return [corner * s, edge[0][1] + style.roof * (1 - s * s) * (1 - (2 * t - 1) ** 4), mix(z0, z1, t)];
   };
   const fix = (s, t) => {
     const p = roof(s, t);
-    if (t === rows[1]) p[2] = z0 + R;
-    if (t === rows[rows.length - 2]) p[2] = z1 - R;
+    if (t === rows[1]) p[2] = z0 + curve;
+    if (t === rows[rows.length - 2]) p[2] = z1 - curve;
     return p;
   };
   for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < cols.length; k++) {
@@ -305,13 +309,17 @@ export function loftCabin(paint, trim, skin) {
   trim.quad([-under[0], under[1], under[2]], [under[0], under[1], under[2]], [under[0], under[1], under[3]], [-under[0], under[1], under[3]], 0x8a857a);
   // Posts between the side windows, a seal along their foot and one under the roof rail.
   const BLACK = 0x111315;
-  const pane = (a, b, from, to, hex, off) => both(trim, [x(from, off), y(from), b(from)], [x(from, off), y(from), a(from)], [x(to, off), y(to), a(to)], [x(to, off), y(to), b(to)], hex);
+  const pane = (a, b, from, to, hex, off) => {
+    const cuts = [from, ...levels.filter((g) => g > from && g < to), to];
+    for (let i = 0; i + 1 < cuts.length; i++) piece(a, b, cuts[i], cuts[i + 1], hex, off);
+  };
+  const piece = (a, b, from, to, hex, off) => both(trim, [x(from, off), y(from), b(from)], [x(from, off), y(from), a(from)], [x(to, off), y(to), a(to)], [x(to, off), y(to), b(to)], hex);
   for (const share of style.posts) {
     const at = (g) => mix(zf(g), zb(g), share) + (g - 0.5) * 0.05;
     pane((g) => at(g) - 0.045, (g) => at(g) + 0.045, 0, 0.93, BLACK, 0.008);
     both(trim, [x(0, 0.004), y(0), at(0) - 0.045], [x(0, 0.004), y(0), at(0) + 0.045], [x(0.93, 0.004), y(0.93), at(0.93) + 0.045], [x(0.93, 0.004), y(0.93), at(0.93) - 0.045], LINING);
   }
-  const [zA, zC] = [(g) => zf(g) + R + post - 0.004, (g) => zb(g) - R - wide(g) + 0.004];
+  const [zA, zC] = [(g) => zf(g) + R + post(g) - 0.004, (g) => zb(g) - R - wide(g) + 0.004];
   pane(zA, zC, -0.012, 0.035, BLACK, 0.01);
   pane(zA, zC, 0.875, 0.91, BLACK, 0.01);
   pane((g) => zA(g), (g) => zA(g) + 0.02, 0, 0.9, BLACK, 0.01);
@@ -322,11 +330,11 @@ export function loftCabin(paint, trim, skin) {
 export function lineArches(trim, skin) {
   const { wheel, arch, hub, sill, W } = skin;
   const inner = W / 2 - (skin.body.boom ? 0.6 : 0.46); // the truck has two tyres on each side at the back
-  const STEPS = 14; // the cuts of the skin itself, so that both follow the same corners
+  const STEPS = ARCH_STEPS; // the cuts of the skin itself, so that both follow the same corners
   for (const at of [wheel.front, wheel.back]) {
     const point = (k) => {
       const a = (k / STEPS) * Math.PI;
-      const [z, y] = [at - Math.cos(a) * arch, Math.max(sill, hub + Math.sin(a) * arch)];
+      const [z, y] = [at + Math.sin(((k * 2) / STEPS - 1) * (Math.PI / 2)) * arch, Math.max(sill, hub + Math.sin(a) * arch)];
       const edge = skin.side(z, y, -0.014);
       return [edge, [inner, y, z]];
     };

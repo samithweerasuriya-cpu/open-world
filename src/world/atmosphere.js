@@ -9,6 +9,7 @@ import { QUAY } from './terrain.js';
 import { applyToneCurve } from './tone-curve.js';
 
 const FLASH = 3.2;
+const NIGHT_HAZE = 0.6; // of the view of a clear day that the night takes
 const SHOWN_IN_FOG = { near: 4, far: 125 }; // metres in the thickest fog
 const DEG = Math.PI / 180;
 
@@ -44,8 +45,9 @@ export function createAtmosphere(scene, plan) {
   const haze = () => {
     const { haze: share = 0 } = settings;
     const { fog } = scene;
+    const clear = view * (1 - NIGHT_HAZE * shared.uNight.value);
     fog.near = view * -0.08 * (1 - share) + SHOWN_IN_FOG.near * share;
-    fog.far = view * 0.92 * (1 - share) + Math.min(view * 0.98, SHOWN_IN_FOG.far) * share;
+    fog.far = clear * 0.92 * (1 - share) + Math.min(view * 0.98, SHOWN_IN_FOG.far) * share;
   };
   const apply = () => {
     const { sunAzimuth, sunElevation } = settings;

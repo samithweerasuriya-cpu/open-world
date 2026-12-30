@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { FADE_OUT, PHOTO_SURFACES, SEA_LEVEL } from '../config.js';
+import { CITY_LIGHTS, FADE_OUT, PHOTO_SURFACES, SEA_LEVEL, VERGE } from '../config.js';
 import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas, LEAF_EDGE, SHOP_UNITS } from './atlases.js';
 import { PHOTO_LAYER, photoUniforms } from './photo-surfaces.js';
+import { yardAreas } from './plan-harbour.js';
 import { OPEN_SHOPS } from './shop-fronts.js';
 import { createGrainTexture, createNoiseTexture, extend, shared } from './shader-kit.js';
 
@@ -59,6 +60,7 @@ export function createMaterials(plan, smoothed = false, physical = false) {
     foliage: extend(lambert({ map: foliageMap, alphaTest: LEAF_EDGE, side: THREE.DoubleSide, ...KEEP_ALPHA }), { ...FOLIAGE, uniforms: { ...photoUniforms, uTreeChange: { value: TREE_CHANGE } } }),
     signals: extend(lambert(), SIGNALS),
   };
+  materials.terrain.defines = { ...materials.terrain.defines, TERRAIN: '' };
   return {
     ...materials,
     ranges,
@@ -75,7 +77,18 @@ export function createMaterials(plan, smoothed = false, physical = false) {
   };
 }
 
-const groundUniforms = (plan) => ({ ...photoUniforms, uShoreX: { value: plan.network.cityRect.x0 - 14 }, uSeaLevel: { value: SEA_LEVEL } });
+const groundUniforms = (plan) => {
+  const { cityRect, outerRects } = plan.network;
+  const middle = ({ x0, x1, z0, z1 }) => new THREE.Vector4((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);
+  return {
+    ...photoUniforms,
+    uShoreX: { value: cityRect.x0 - 14 },
+    uSeaLevel: { value: SEA_LEVEL },
+    uCityEnd: { value: cityRect.x1 },
+    uRoads: { value: outerRects.map(middle) },
+    uYards: { value: yardAreas(plan.network).map(middle) },
+  };
+};
 
 /** Street furniture shrinks away before props.js leaves it out. 0, as where nothing sets it, keeps a thing as it is. */
 const VANISH = {
@@ -242,7 +255,7 @@ const WALLS = {
         hit.z = mix(hit.z, 0.75, counter);
       }
       float glow = mix(0.17 * uDaylight * (1.0 - 0.65 * hit.z / depth) * (1.0 - 0.8 * uNight), 0.85, lit);
-      return c * glow * mix(vec3(1.0), mix(vec3(1.0, 0.88, 0.7), vec3(0.95, 0.66, 0.35), uNight), lit);
+      return c * glow * mix(vec3(1.0), mix(vec3(1.0, 0.88, 0.7), vec3(0.92, 0.52, 0.2), uNight), lit);
     }
   `,
   color: `
@@ -294,7 +307,11 @@ const WALLS = {
       base *= mix(vec3(0.9 + 0.2 * seed), mix(tint, vec3(dot(tint, vec3(0.333))) * vec3(1.06, 1.0, 0.95), 0.32) * 1.2, mask.b); // as calm as the brick above
       wall = base * (0.78 + 0.35 * soot.r) * (1.0 - mask.r);
       bool sells = ${UNITS_THAT_SELL};
-      float open = step(0.22, fract(seed * 7.3));
+      // Every shop decides for itself, and at home every window. By night fewer lights are on there than in a shop.
+      bool home = unit == ${SHOP_UNITS.barred.toFixed(1)} || unit == ${SHOP_UNITS.stoop.toFixed(1)};
+      bool doorway = unit == ${SHOP_UNITS.stoop.toFixed(1)} && abs(f.x - 0.5) < 0.2;
+      float own = hash1(vec2(floor(seed * 500.0 + 0.5), unit + (home ? 20.0 * step(0.5, f.x) : 0.0)));
+      float open = step(mix(0.22, sells ? 0.22 : 0.62, uNight), own);
       #if DETAIL > 0
         vec2 size = vec2(vFacade.z, 3.5);
         vec3 inside = vec3(0.05) * (1.0 - 0.8 * uNight);
@@ -303,17 +320,36 @@ const WALLS = {
       #else
         vec3 inside = mix(vec3(0.09, 0.085, 0.075), vec3(0.15, 0.085, 0.03), uNight) * (0.6 * (1.0 - uNight) + open * (1.0 + uNight));
       #endif
+      if (doorway) inside = mix(inside, vec3(0.2, 0.1, 0.03) * (0.6 + 0.8 * f.y), uNight); // the light in the hall
+      #if DETAIL > 0
+        if (home && !doorway && uNight > 0.0) {
+          float up = (f.y - 0.336) / 0.371;
+          float power = fract(own * 77.0);
+          float slats = 0.8 + 0.15 * sin(up * 110.0) * smoothstep(0.018, 0.008, fwidth(up));
+          vec3 cloth = vec3(0.42, 0.18, 0.034) * (0.1 + open * (0.45 + 0.5 * power) * (1.25 - 1.1 * (up - 0.55) * (up - 0.55)));
+          float down = step(0.25, fract(own * 23.0)) * smoothstep(-0.02, 0.02, up - 0.6 * fract(own * 41.0));
+          inside = mix(inside * mix(1.0, 0.6 + 0.6 * power, open), cloth * slats, 0.92 * down * uNight);
+        }
+      #endif
       float gloss = clamp(fresnel * 0.9 + 0.05, 0.0, 1.0);
       glow = mix(inside, envColor(reflect(view, n)) * uDaylight, gloss) * mask.r;
       MIRROR(gloss * mask.r)
       glow += base * mask.g * (0.35 + 0.65 * open);
+      if (uNight > 0.0 && unit == ${SHOP_UNITS.stoop.toFixed(1)}) {
+        // The lamp over the door shines down on the door and the stone around it.
+        vec2 off = (f - vec2(0.5, 0.74)) * vec2(vFacade.z, 3.5);
+        float shine = pow(1.0 + dot(off, off) * 1.1, -1.5) * smoothstep(0.35, -0.05, off.y);
+        glow += wall * vec3(${CITY_LIGHTS.door.light.map((v) => v.toFixed(2)).join(', ')}) * shine * uNight;
+      }
     } else {
       vec2 size = vFacade.zw;
       vec2 cell = floor(vWall);
       vec2 f = vWall - cell;
       vec2 m = vWall * size;
-      vec2 w = max(fwidth(vWall) * (0.7 + 0.35 * soft), vec2(0.0008));
-      float far = smoothstep(0.16, 0.45, max(w.x, w.y));
+      // Far edges are drawn wider than a pixel, or they flicker while the camera moves (tests/shimmer.js).
+      vec2 across = fwidth(vWall);
+      vec2 w = max(across * (0.7 + 0.6 * soft), vec2(0.0008));
+      float far = smoothstep(0.16, 0.45, max(across.x, across.y) * (0.7 + 0.35 * soft));
       float id = hash1(cell + vFacade.y * 97.0);
       // The same openings as WINDOWS in building-mesh.js, which puts real sills under them.
       vec2 lo = style < 0.5 ? vec2(0.27, 0.22) : style < 1.5 ? vec2(0.12, 0.29) : vec2(0.09, 0.25);
@@ -360,7 +396,7 @@ const WALLS = {
         vec2 deep = f + slope * inset / size * (1.0 - far);
         float onGlass = mix(boxMask(deep, lo, hi, w), 1.0, far);
         // Light falls on the sill, hardly any under the lintel.
-        vec3 reveal = wall * (deep.y < lo.y ? 0.74 : deep.y > hi.y ? 0.24 : 0.44);
+        vec3 reveal = wall * mix(mix(0.74, 0.44, smoothstep(lo.y - w.y, lo.y + w.y, deep.y)), 0.24, smoothstep(hi.y - w.y, hi.y + w.y, deep.y));
         vec2 g = clamp((deep - lo) / (hi - lo), 0.0, 1.0);
         vec2 gw = w / (hi - lo);
         vec2 trim = 0.05 / ((hi - lo) * size);
@@ -372,8 +408,11 @@ const WALLS = {
 
         float lit = step(1.0 - uWindows, id);
         vec3 dark = vec3(0.03, 0.034, 0.036) * (1.0 - 0.8 * uNight);
-        vec3 lamp = mix(vec3(0.22, 0.18, 0.12), vec3(0.33, 0.17, 0.05), uNight);
-        vec3 bright = lamp * (0.7 + 0.6 * fract(id * 77.0) * uNight + 0.3 * (1.0 - uNight));
+        vec3 lamp = mix(vec3(0.22, 0.18, 0.12), vec3(0.32, 0.135, 0.026), uNight);
+        // Some rooms have one small lamp, some every light on; now and then a whiter one.
+        float power = fract(id * 77.0);
+        power = mix(1.0, 0.42 + 1.74 * power * power, uNight);
+        vec3 bright = mix(lamp, vec3(0.3, 0.19, 0.085), uNight * step(0.72, fract(id * 131.0))) * power;
         vec3 inside = mix(dark, bright, lit);
         vec3 typical = mix(dark, lamp, uWindows); // every window at once
         #if DETAIL > 1
@@ -387,10 +426,11 @@ const WALLS = {
           // In the evening more blinds are down, and further.
           float drop = mix(0.25, 0.5, uNight) + mix(0.75, 0.5, uNight) * fract(id * 41.0);
           float slats = 0.8 + (0.2 - 0.05 * uNight) * sin(g.y * 150.0) * smoothstep(0.013, 0.0055, gw.y);
-          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit) * mix(vec3(1.0), vec3(1.0, 0.54, 0.19), lit * uNight); // a lamp behind a blind
+          vec3 cloth = mix(vec3(0.34, 0.32, 0.27), vec3(0.24, 0.17, 0.14), step(0.8, kind)) * (0.55 + 0.7 * lit) * mix(vec3(1.0), vec3(1.0, 0.44, 0.1), lit * uNight); // a lamp behind a blind
           float shade = kind < 0.38 + 0.3 * uNight ? (1.0 - below(1.0 - drop, g.y, gw.y)) * slats
             : step(0.7, kind) * (1.0 - below(0.3 - 0.07 * g.y * g.y, abs(g.x - 0.5), gw.x)) * (0.75 + 0.25 * sin(g.x * 70.0) * smoothstep(0.028, 0.012, gw.x));
-          float behind = mix(1.0, 0.12 + 0.75 * lit, uNight); // at night only a lamp in the room lights a blind
+          vec2 spot = g - vec2(0.3 + 0.4 * fract(id * 19.0), 0.6);
+          float behind = mix(1.0, 0.1 + lit * (0.4 + 0.45 * power) * (1.3 - 1.5 * dot(spot, spot)), uNight); // at night only a lamp in the room lights a blind, most where it stands
           inside = mix(inside, cloth * uDaylight * behind, clamp(shade, 0.0, 1.0) * 0.9);
           typical = mix(typical, vec3(0.202, 0.182, 0.154) * uDaylight * mix(1.0, 0.12 + 0.75 * uWindows, uNight), 0.26);
         #endif
@@ -409,9 +449,13 @@ const WALLS = {
       }
     }
     photoBump = t * photoBump.x + vec3(0.0, photoBump.y, 0.0);
-    // Walls darken where they meet the pavement.
-    float foot = smoothstep(0.1, 1.9, vWorld.y);
-    diffuseColor.rgb = wall * mix(0.6, 1.0, foot);
+    // Years of rain and traffic: brown runs, more of them the nearer the street, and a dark foot with a ragged edge. Shop fronts are painted now and then.
+    float low = smoothstep(11.0, 1.0, vWorld.y);
+    float stain = smoothstep(0.4, 0.68, soot.g * 0.55 + runs * 0.45 + 0.1 * low) * (0.3 + 0.7 * low);
+    if (style > 2.5) stain *= 0.45;
+    wall *= mix(vec3(1.0), vec3(0.6, 0.55, 0.48), stain);
+    float foot = smoothstep(0.05, 0.9 + 2.2 * soot.b, vWorld.y);
+    diffuseColor.rgb = wall * mix(0.52, 1.0, foot);
     totalEmissiveRadiance += glow;
   `,
   normal: 'if (dot(photoBump, photoBump) > 0.0) normal = normalize(normal + (viewMatrix * vec4(photoBump, 0.0)).xyz);',
@@ -424,7 +468,20 @@ const SOIL = {
   vertexBody: 'vSurface = surface;',
   fragmentHead: `${PHOTO_NUMBERS}
     varying float vSurface;
-    uniform float uShoreX, uSeaLevel;
+    uniform float uShoreX, uSeaLevel, uCityEnd;
+    uniform vec4 uRoads[4], uYards[4]; // middle and half size
+    /** Metres outside a rectangle, negative inside. */
+    float beyond(vec2 p, vec4 r) {
+      vec2 d = abs(p - r.xy) - r.zw;
+      return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+    }
+    /** Cracks along the level lines of a slow noise: 1 in the middle of one, never thinner than the pixel can show. */
+    float crackle(vec2 p, float wide) {
+      vec2 n = texture2D(uNoise, p).rb - 0.5;
+      vec2 w = max(fwidth(n), vec2(1e-5));
+      vec2 line = clamp((wide + w - abs(n)) / w, 0.0, 1.0) * min(vec2(1.0), wide / w);
+      return max(line.x, line.y);
+    }
     /** A line at every whole v: the share of the pixel it covers, and its average once pixels hold several. */
     float seam(float v, float width) {
       float w = max(fwidth(v), 1e-5);
@@ -460,7 +517,12 @@ const SOIL = {
     float close = smoothstep(70.0, 12.0, dist);
     vec3 c = diffuseColor.rgb;
     float wet = 0.0;
-    int kind = int(vSurface + 0.5);
+    // Terrain is a mesh of its own: its shader leaves out the streets, and theirs leaves out the terrain.
+    #ifdef TERRAIN
+      const int kind = 2;
+    #else
+      int kind = int(vSurface + 0.5);
+    #endif
     if (kind == 0) {
       c *= 0.97 + 0.13 * broad.r + 0.05 * (mid.g - 0.5);
       vec3 look = vec3(1.0 + 0.34 * (fine.r - 0.5) * (0.35 + 0.65 * close));
@@ -481,7 +543,15 @@ const SOIL = {
       #endif
       c *= look;
       float hair = texture2D(uGrain, p * 0.085).b;
+      // The grain above melts into one grey further off. A coarser one takes over, so that the road still runs under the wheels.
+      if (dist > 6.0) c *= 1.0 + 0.75 * (texture2D(uGrain, p * 0.033, -0.6).r - 0.5) * smoothstep(6.0, 22.0, dist);
+      c *= vec3(0.97, 0.925, 0.89); // tarmac is a warmer grey than the sky it lies under
       c *= mix(1.0, hair, 0.5 * smoothstep(0.52, 0.72, mid.b));
+      if (p.x > uCityEnd && dist < 90.0) {
+        // Out here nobody mends the road.
+        float old = smoothstep(0.35, 0.6, broad.g * 0.5 + mid.b * 0.5) * smoothstep(90.0, 45.0, dist);
+        c *= 1.0 - 0.6 * old * crackle(p * 0.045 + 0.004 * (fine.rg - 0.5), 0.0022);
+      }
       wet = puddleMask(p);
       c *= 1.0 - (0.07 + 0.2 * uWet) * smoothstep(0.5, 0.63, texture2D(uNoise, p * 0.017).g * 0.62 + mid.r * 0.38);
     } else if (kind == 1) {
@@ -568,6 +638,7 @@ const SOIL = {
           }
         #endif
       } else {
+        #ifdef TERRAIN
         float seaward = uShoreX - vWorld.x;
         float slopeUp = 1.0 - vWorldNormal.y;
         float near = smoothstep(26.0, 7.0, dist);
@@ -594,6 +665,16 @@ const SOIL = {
         }
         float soil = smoothstep(0.32, 0.5, patches + 0.12 * (mid.b - 0.5));
         float weeds = smoothstep(0.52, 0.66, broad.b * 0.6 + mid.r * 0.4 + clamp(vWorld.y * 0.03, 0.0, 0.18));
+        float road = 1e3, yard = 1e3;
+        if (vWorld.x > uCityEnd - 1.0) for (int i = 0; i < 4; i++) {
+          road = min(road, beyond(p, uRoads[i]));
+          yard = min(yard, beyond(p, uYards[i]));
+        }
+        // Yards: driven hard, with old concrete under the gravel and weeds only where nothing drives.
+        yard = smoothstep(1.5, -2.5, yard + 5.0 * (mid.g - 0.5));
+        soil *= 1.0 - 0.8 * yard;
+        weeds *= 1.0 - 0.85 * yard;
+        gravel *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), yard);
         c = mix(mix(gravel, dirt, soil), scrub, weeds);
         #if PHOTO > 1
           float share = reliefShare(dist);
@@ -606,6 +687,27 @@ const SOIL = {
         // Ruts and scorched ground.
         c *= 0.8 + 0.34 * broad.g;
         c *= mix(1.0, texture2D(uGrain, p * 0.06).b, 0.25);
+        if (road < ${(VERGE.pavement + 1.5).toFixed(1)}) {
+          // Kerb and pavement along the road, level with the ground; grass grows over its far edge and in the joints.
+          float torn = road - ${VERGE.pavement.toFixed(2)} + 0.9 * (mid.b - 0.5) + 0.35 * (fine.g - 0.5);
+          float wide = max(fwidth(road), 1e-4);
+          float paved = smoothstep(max(0.06, wide), -max(0.06, wide), torn);
+          float stone = 1.0 - smoothstep(-0.5 * wide, 0.5 * wide, road - ${VERGE.kerb.toFixed(2)});
+          vec2 slab = p / 1.55;
+          float tone = hash1(floor(slab));
+          vec3 pave = vec3(0.265, 0.258, 0.24) * (0.8 + 0.12 * tone + 0.2 * broad.g + 0.22 * (fine.g - 0.5));
+          #if PHOTO > 0
+            pave = mix(pave, vec3(0.265, 0.258, 0.24) * (0.8 + 0.12 * tone + 0.2 * broad.g) * textureGrad(uPhoto, vec3(p * TILE_PAVEMENT, float(LAYER_PAVEMENT)), dFdx(p) * TILE_PAVEMENT, dFdy(p) * TILE_PAVEMENT).rgb * 3.3333, uPhotos);
+          #endif
+          float joint = max(seam(slab.x, 0.012), seam(slab.y, 0.012));
+          pave = mix(pave, mix(vec3(0.07, 0.068, 0.06), turf, smoothstep(0.45, 0.6, mid.g)), 0.42 * joint * (1.0 - stone));
+          pave *= 1.0 - 0.45 * crackle(p * 0.045 + 7.0, 0.0012) * step(0.72, tone) * smoothstep(60.0, 25.0, dist);
+          float along = seam((beyond(p, uRoads[3]) < road + 0.01 ? p.y : p.x) / 1.8, 0.008); // the last road runs north
+          pave = mix(pave, vec3(0.315, 0.308, 0.288) * (0.84 + 0.3 * (fine.r - 0.5)) * (1.0 - 0.4 * along), stone);
+          pave *= 1.0 - 0.45 * smoothstep(0.1, 0.0, abs(road - ${VERGE.kerb.toFixed(2)} - 0.03)) * smoothstep(0.2, 0.05, wide);
+          c = mix(mix(c, mix(scrub, turf, 0.35), smoothstep(1.5, 0.1, torn) * smoothstep(0.35, 0.55, mid.r)), pave, paved);
+          photoBump *= 1.0 - 0.8 * paved;
+        }
         // The hills that close the map: dry scrub, and the haze takes them back early.
         float hill = smoothstep(425.0, 480.0, max(abs(p.y), p.x)) * step(uShoreX, p.x);
         c = mix(c, vec3(0.17, 0.165, 0.125) * (0.75 + 0.5 * broad.r), 0.75 * hill);
@@ -628,6 +730,7 @@ const SOIL = {
         #if DETAIL > 0
           wet = max(wet, (1.0 - beachy) * 0.8 * puddleMask(p * 0.8 + 90.0) * step(vWorld.y, 0.8) * smoothstep(0.02, 0.004, slopeUp));
         #endif
+        #endif
       }
     }
     if (uWet > 0.0) {
@@ -638,7 +741,7 @@ const SOIL = {
     }
     // Night damp: worn tarmac and slabs shine a little under the lamps, also when it has not rained.
     float film = 1.0 - smoothstep(0.0, 0.3, max(wet, uWet)); // a film has no ripples and spreads what it mirrors
-    if (uNight > 0.0 && (kind == 0 || kind == 1)) wet = max(wet, uNight * (kind == 0 ? 0.24 : 0.12) * (0.75 + 0.5 * mid.g));
+    if (uNight > 0.0 && (kind == 0 || kind == 1)) wet = max(wet, uNight * (kind == 0 ? 0.26 : 0.13) * (0.8 + 0.4 * mid.g));
     if (wet > 0.004) {
       c *= 1.0 - 0.55 * wet;
       vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet)) + photoBump.xz * (0.1 - 0.075 * film) * (1.0 - wet);
@@ -698,13 +801,30 @@ const WIRE = {
     float strand(float v) {
       float w = max(fwidth(v), 1e-5);
       float d = abs(fract(v) - 0.5);
-      float cover = clamp((min(d + 0.5 * w, 0.045) - max(d - 0.5 * w, -0.045)) / w, 0.0, 1.0);
-      return mix(cover, 0.09, smoothstep(0.35, 0.9, w));
+      float cover = clamp((min(d + 0.5 * w, 0.065) - max(d - 0.5 * w, -0.065)) / w, 0.0, 1.0);
+      return mix(cover, 0.13, smoothstep(0.2, 0.55, w));
+    }
+    /** Grass at the foot of the fence: how much of the pixel one row of blades covers. */
+    float blades(vec2 at, float row) {
+      float x = at.x * 15.0 + row * 3.7;
+      float cell = floor(x), w = max(fwidth(x), 1e-4);
+      float high = (0.1 + 0.32 * hash1(vec2(cell, row))) * smoothstep(0.36, 0.62, texture2D(uNoise, vec2(at.x * 0.11 + row, 0.37)).r);
+      float body = 0.46 * (1.0 - at.y / max(high, 0.01));
+      float lean = (hash1(vec2(cell, row + 5.0)) - 0.5) * at.y * 2.0;
+      float one = clamp((body - abs(fract(x) - 0.5 - lean)) / w + 0.5, 0.0, 1.0) * step(at.y, high);
+      return mix(one, clamp(body, 0.0, 0.46) * 1.6, smoothstep(0.12, 0.4, w));
     }
   `,
   color: `
     float across = strand((vWire.x + vWire.y) * 11.0), along = strand((vWire.x - vWire.y) * 11.0);
     diffuseColor.a = 1.0 - (1.0 - across) * (1.0 - along);
+    if (vWire.y < 0.55) {
+      vec2 foot = vec2(vWorld.x + vWorld.z, vWire.y - 0.1);
+      float grass = max(blades(foot, 0.0), blades(foot, 1.0));
+      vec3 green = mix(vec3(0.13, 0.135, 0.06), vec3(0.2, 0.195, 0.095), foot.y * 2.6);
+      diffuseColor.rgb = mix(diffuseColor.rgb, green, grass);
+      diffuseColor.a = max(diffuseColor.a, grass);
+    }
   `,
 };
 

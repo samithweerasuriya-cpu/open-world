@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { CITY_LIGHTS } from '../config.js';
 import { shared } from './shader-kit.js';
+import { doorLamps } from './shop-fronts.js';
 
-const { size, span, lamp, step, glows } = CITY_LIGHTS;
+const { size, span, lamp, door, step, glows } = CITY_LIGHTS;
 const TEXEL = span / size;
 const HALF = span / 2;
 const FULL = 127; // a light of 1 in the picture; twice as much still fits
@@ -21,7 +22,9 @@ const POOL = Float32Array.from({ length: 512 }, (_, i) => {
  */
 export function createCityLights(scene, plan, props, signs = []) {
   const lamps = []; // { x, y, z, prop }: under each lamp's head
+  const doors = []; // { x, y, z }: over front doors
   for (const chunk of plan.chunks.values()) {
+    for (const building of chunk.buildings) doors.push(...doorLamps(building, door));
     for (const prop of chunk.props) {
       if (prop.type !== 'lamp') continue;
       const arm = lamp.arm * prop.scale;
@@ -35,7 +38,6 @@ export function createCityLights(scene, plan, props, signs = []) {
   picture.needsUpdate = true;
   shared.uCityLight.value = picture;
   const sum = new Float32Array(size * size);
-  const reach = Math.ceil(lamp.radius / TEXEL);
 
   const capacity = glows + CAR_GLOWS;
   const attribute = (width) => {
@@ -91,6 +93,18 @@ export function createCityLights(scene, plan, props, signs = []) {
   let count = 0; // lamps shown; in the buffers they follow the car's own glows
   let changes = 0; // as `props.lampChanges` was when last drawn
 
+  /** Paint one pool of light into the picture, whose corner is at x0, z0. */
+  const paint = (lx, lz, x0, z0, radius, strength) => {
+    const ci = (lx - x0) / TEXEL - 0.5;
+    const cj = (lz - z0) / TEXEL - 0.5;
+    const reach = radius / TEXEL;
+    for (let j = Math.max(0, Math.ceil(cj - reach)); j <= Math.min(size - 1, cj + reach); j++) {
+      for (let i = Math.max(0, Math.ceil(ci - reach)); i <= Math.min(size - 1, ci + reach); i++) {
+        const d2 = ((i - ci) ** 2 + (j - cj) ** 2) * TEXEL * TEXEL;
+        if (d2 < radius ** 2) sum[j * size + i] += strength * POOL[Math.floor((d2 / radius ** 2) * POOL.length)];
+      }
+    }
+  };
   const draw = (x, z) => {
     drawnAt.x = Math.round(x / TEXEL) * TEXEL;
     drawnAt.z = Math.round(z / TEXEL) * TEXEL;
@@ -110,14 +124,7 @@ export function createCityLights(scene, plan, props, signs = []) {
         count += 1;
       }
       if (far > HALF + lamp.radius) continue;
-      const ci = (lx - x0) / TEXEL - 0.5;
-      const cj = (lz - z0) / TEXEL - 0.5;
-      for (let j = Math.max(0, Math.ceil(cj - reach)); j <= Math.min(size - 1, cj + reach); j++) {
-        for (let i = Math.max(0, Math.ceil(ci - reach)); i <= Math.min(size - 1, ci + reach); i++) {
-          const d2 = ((i - ci) ** 2 + (j - cj) ** 2) * TEXEL * TEXEL;
-          if (d2 < lamp.radius ** 2) sum[j * size + i] += POOL[Math.floor((d2 / lamp.radius ** 2) * POOL.length)];
-        }
-      }
+      paint(lx, lz, x0, z0, lamp.radius, 1);
     }
     for (const sign of signs) {
       if (count >= glows || Math.max(Math.abs(sign.x - x), Math.abs(sign.z - z)) > CITY_LIGHTS.seen) continue;
@@ -125,6 +132,16 @@ export function createCityLights(scene, plan, props, signs = []) {
       place.setXYZ(at, sign.x, sign.y, sign.z);
       tint.setXYZ(at, ...sign.glow);
       wide.setX(at, sign.wide);
+    }
+    for (const one of doors) {
+      const far = Math.max(Math.abs(one.x - x), Math.abs(one.z - z));
+      if (far > HALF + door.radius) continue;
+      paint(one.x, one.z, x0, z0, door.radius, door.strength);
+      if (count >= glows || far > door.seen) continue;
+      const at = CAR_GLOWS + count++;
+      place.setXYZ(at, one.x, one.y, one.z);
+      tint.setXYZ(at, ...door.color);
+      wide.setX(at, door.glow);
     }
     for (let i = 0; i < sum.length; i++) data[i] = Math.min(2, sum[i]) * FULL;
     picture.needsUpdate = true;
@@ -138,6 +155,7 @@ export function createCityLights(scene, plan, props, signs = []) {
   let hadCar = 0;
   return {
     lamps,
+    doors,
     picture,
     get glowCount() {
       return count;

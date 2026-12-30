@@ -12,6 +12,7 @@ import serve
 
 PORT = 8124
 MINUTES = 30
+BEGIN = 3  # minutes for the tests to begin; a browser without 3D graphics never does
 
 
 def tell(text):
@@ -37,7 +38,12 @@ def main():
                 options["channel"] = "chrome"
             browser = p.chromium.launch(**options)
         else:
-            browser = getattr(p, args.browser).launch()
+            options = {}
+            if args.browser == "firefox":
+                # Without a window Firefox finds no WebGL 2 on a machine without a graphics chip, so it gets one, on a screen
+                # in memory (xvfb-run in the workflow), and may draw in software.
+                options = {"headless": False, "firefox_user_prefs": {"webgl.force-enabled": True, "webgl.disabled": False, "webgl.forbid-software": False}}
+            browser = getattr(p, args.browser).launch(**options)
         print(args.browser, browser.version)
         if args.version and not browser.version.startswith(args.version + "."):
             print(f"FAIL expected version {args.version}")
@@ -48,6 +54,7 @@ def main():
         page.goto(f"http://{serve.HOST}:{PORT}/open-world/?test=1{only}")
         stuck = ""
         try:
+            page.wait_for_function("window.testProgress || window.testResults", timeout=BEGIN * 60_000)
             page.wait_for_function("window.testResults", timeout=MINUTES * 60_000)
         except Late:
             stuck = page.evaluate("window.testProgress?.now ?? 'the tests never began: ' + document.body.innerText.slice(0, 300)")
@@ -63,7 +70,7 @@ def main():
     for r in sorted(results, key=lambda r: -r["ms"])[:10]:
         print(f"{r['ms'] / 1000:7.1f} s  {r['name']}")
     if stuck:
-        tell(f"not finished after {MINUTES} minutes and {len(results)} tests, at: {stuck}")
+        tell(f"not finished in time, after {len(results)} tests, at: {stuck}")
     print(f"{len(results) - len(failed) - len(skipped)} of {len(results)} tests passed, {len(skipped)} skipped")
     return 1 if failed or stuck or not results else 0
 

@@ -35,7 +35,7 @@ export function createPlayerSystem(ctx) {
   ctx.scene.add(root);
   ctx.people.dress(character, ctx.people.player);
   const shade = new THREE.Mesh(createBlobGeometry(), ctx.world.materials.decals);
-  shade.scale.setScalar(0.42);
+  shade.scale.setScalar(0.47);
   ctx.scene.add(shade);
   const boarding = createBoarding();
   const feet = new THREE.Vector3();

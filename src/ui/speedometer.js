@@ -1,6 +1,6 @@
 import { HANDLING } from '../vehicles/handling.js';
 
-/** Speed in km/h, and with the new driving gear and revs, shown only while driving. */
+/** Speed in km/h, and with standard driving gear and revs, shown only while driving. */
 export function createSpeedometer(ctx) {
   const root = document.getElementById('speed');
   const digits = document.getElementById('speed-value');
@@ -30,7 +30,7 @@ export function createSpeedometer(ctx) {
       if (root.hidden === driving) root.hidden = !driving;
       if (!driving) return;
       const { speed, type } = ctx.entities.get(vehicleId, 'vehicle');
-      const engine = ctx.driving.isNew(vehicleId);
+      const engine = ctx.driving.isStandard(vehicleId);
       if (box.hidden === engine) box.hidden = !engine;
       if (engine) showEngine(type);
       const kmh = Math.round(Math.abs(speed) * 3.6);

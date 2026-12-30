@@ -67,7 +67,7 @@ export function createVitalsSystem(ctx) {
       if (downFor >= KNOCKOUT.wakeAfter) {
         downFor = null;
         ctx.hud.fade(false);
-        ctx.hud.toast('You blacked out and came round here');
+        ctx.hud.help('You blacked out and came round here');
       }
     },
     /** After the physics step: what did it do to the player? */

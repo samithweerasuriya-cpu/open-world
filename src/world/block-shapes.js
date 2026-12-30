@@ -3,6 +3,7 @@ import { convexPieces, boundsOf, insetPolygon, insidePolygon } from './polygon.j
 
 export const KERB_WIDTH = 0.2;
 export const GRASS_HEIGHT = PAVEMENT_HEIGHT + 0.03;
+export const TARMAC_HEIGHT = PAVEMENT_HEIGHT + 0.014; // as low as it can lie over the paving: cars stand on the paving, and tyres must not sink in
 
 /**
  * Cut every block into the convex pieces its ground is made of. `solid` is stood on, `paving` and `kerb` are drawn,

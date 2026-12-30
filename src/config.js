@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.3.6';
+export const GAME_VERSION = '0.3.7';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -18,6 +18,7 @@ export const DECK_HEIGHT = 0.04; // boardwalk and docks
 export const PLAY_LIMIT = 500; // invisible wall behind the ridge, metres from centre
 
 export const SAFETY = {
+  resetAgain: 5, // seconds in which a second R means the road, and in which the message about it is shown
   fallMargin: 6, // metres below the terrain before a respawn
   safePointInterval: 0.5,
   playerDrownDepth: 1.3,
@@ -306,7 +307,8 @@ export const SINGLE_COST = {
 /**
  * Ultra's passes. shade: contact shade within `radius` metres, gone at `far` metres, drawn at `scale`
  * of the picture's size. mirror: reflections of what is on screen up to `reach` metres from the
- * surface; they fade out over `edge` of the picture's width and height. bloom: glow around light above `threshold`.
+ * surface; they fade out over `edge` of the picture's width and height; at night they
+ * show at most `nightMost` of each colour. bloom: glow around light above `threshold`.
  * Bloom is off: it costs 1.4 ms, and lamps glow by themselves.
  * samples: samples a pixel, for smooth edges. shafts: sunlight past roofs and trees, looked for up to `reach` of the way to the sun on
  * screen, brightest where the weather's haze passes from the first value of `haze` to the second.
@@ -315,7 +317,7 @@ export const ULTRA = {
   samples: 4,
   shafts: { samples: 24, scale: 0.5, reach: 0.75, strength: 0.32, haze: [0.05, 0.5] },
   shade: { radius: 0.8, samples: 16, scale: 0.5, far: 150 },
-  mirror: { reach: 50, steps: 56, scale: 0.5, edge: 0.16 },
+  mirror: { reach: 50, steps: 56, scale: 0.5, edge: 0.16, nightMost: 0.5 },
   bloom: { on: false, strength: 0.12, radius: 0.6, threshold: 1 },
 };
 
@@ -438,8 +440,8 @@ export const PHOTO_TASKS = {
   gull: { near: 0.5, far: 9 },
 };
 
-/** Speed traps, see activities/speed-traps.js. Metres; straight: how much a street may bend. least: km/h that are worth a word. */
-export const TRAPS = { apart: 190, street: 90, straight: 0.05, across: 1.5, kerb: 0.7, least: 40, flash: 0.25, seen: 160, classic: 10 };
+/** Speed traps, see activities/speed-traps.js. Metres; straight: how much a street may bend. least: km/h that are worth a word. standard: seconds of standard driving before one counts. */
+export const TRAPS = { apart: 190, street: 90, straight: 0.05, across: 1.5, kerb: 0.7, least: 40, flash: 0.25, seen: 160, standard: 10 };
 
 /** Leaves, paper and mist, see world/drift.js. wind in m/s, toward: its direction. every: seconds between two, away: metres. */
 export const DRIFT = {
@@ -478,15 +480,21 @@ export const NEON = {
   board: 0x1b1d20, share: 0.55, strength: 0.32, colors: [0xff3b3f, 0x35c8ff, 0xffa02e, 0x4dff9a, 0xff5bd0], glow: 3.4,
 };
 
+/** Beside the roads outside the city, drawn on level ground without a step: metres of kerb and of pavement, and the depth of the yards behind the fences. */
+export const VERGE = { kerb: 0.24, pavement: 2.3, yard: 41 };
+
 /**
  * Light at night, see world/city-lights.js. The picture of the ground has `size` pixels for `span` metres and is drawn
  * again every `step` metres. Lamps glow up to `seen` metres away, at most `glows` of them.
- * lamp: head above and beside its foot, light on the ground out to `radius`, and the glow's colour and width.
+ * lamp: head above and beside its foot, light on the ground out to `radius`, what wet ground mirrors of it, what fog
+ * and rain show of it, and the glow's colour and width.
  * beam: the player's headlamps. lift: how much light on the ground also reaches walls and people.
  */
 export const CITY_LIGHTS = {
   size: 256, span: 512, step: 24, seen: 540, glows: 1000, carGlows: 220,
-  lamp: { height: 6.8, arm: 2, radius: 17, spread: 7.5, color: [1, 0.62, 0.28], light: [1.25, 0.72, 0.33], glow: 2.6 },
+  lamp: { height: 6.8, arm: 2, radius: 17, spread: 3.8, color: [1, 0.6, 0.25], light: [4.2, 2.3, 0.97], mirror: [2.1, 1.14, 0.48], air: [1.25, 0.72, 0.33], glow: 2.6 },
+  // A lamp over the front door of a home: radius of its light and how strong it is, metres within which its glow shows.
+  door: { height: 2.62, out: 0.5, radius: 7, strength: 0.8, light: [2.6, 1.5, 0.66], color: [0.62, 0.4, 0.19], glow: 0.8, seen: 170 },
   // Glows of cars: colour, and width in metres. carGlows: at most so many at once.
   car: {
     head: { color: [1, 0.94, 0.8], glow: 1.1 }, tail: { color: [0.5, 0.03, 0.02], glow: 0.5 },
@@ -532,6 +540,7 @@ export const CROWD = {
     stroller: { pace: 0.86, phone: 0.1, bench: 1.8, table: 1.2, stall: 1.2, stop: 0.3 },
     regular: { pace: 1, phone: 0.25, table: 1.8, window: 0.8 },
   },
+  beside: { share: 0.5, reach: 22 }, // of those who appear, the share on pavements this near to the player
   pairs: 0.3, height: [0.95, 1.05],
   stay: { window: [7, 20], bench: [25, 90], table: [30, 100], stall: [8, 25], stop: [20, 70], talk: [15, 45], phone: [6, 18] },
 };

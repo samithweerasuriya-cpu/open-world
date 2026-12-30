@@ -17,6 +17,7 @@ const PLATES = 16;
 const REFRESH_STEP = 3; // metres the camera moves before the lists are sorted again
 const CAR_RADIUS = 2.6;
 const LOW_FROM = 110; // metres to where the simplest shape is enough
+const SHADES = [[1.02, 0.7, 0.032], [0.74, 0.61, 0.036]]; // width, length and height of the shade under a car, as shares of its size
 const KEEP_AROUND = 25; // metres; cars nearer than this are drawn wherever the camera looks
 
 const SHINE = `
@@ -35,18 +36,18 @@ function createCarMaterials() {
         vec3 seen = reflect(view, n);
         float open = smoothstep(-0.1, 0.09, seen.y); // the line where the street ends and the sky begins runs along the sides
         diffuseColor.rgb *= mix(0.8, 1.0, open);
-        float gloss = (0.05 + 0.6 * fresnel) * smoothstep(0.1, 0.6, vWorld.y) SCRAPED;
-        totalEmissiveRadiance += envColor(seen) * uDaylight * gloss * mix(0.3, 1.0, open) + envColor(seen) * uDaylight * 0.06 * open SCRAPED;
+        float gloss = (0.045 + 0.46 * fresnel) * smoothstep(0.1, 0.6, vWorld.y) SCRAPED;
+        totalEmissiveRadiance += envColor(seen) * uDaylight * gloss * mix(0.3, 1.0, open) + envColor(seen) * uDaylight * 0.035 * open SCRAPED;
         MIRROR(gloss)
       `.replaceAll('SCRAPED', worn ? '* (1.0 - 0.8 * bare)' : '') });
   const glass = (key, worn = '', more = {}) => extend(lambert({ transparent: true, depthWrite: false }), { key, ...more, color: `${SHINE}
         // Tinted from straight on; at low angles the sky takes over.
         float low = 1.0 - clamp(-dot(view, n), 0.0, 1.0);
-        float mirror = 0.12 + 0.86 * low * low * low;
-        diffuseColor.a = 0.78 + 0.2 * mirror;
+        float mirror = 0.055 + 0.62 * low * low * low * low;
+        diffuseColor.a = 0.84 + 0.15 * mirror;
         vec3 sky = mix(envColor(reflect(view, n)), uHorizon, 0.35 * low);
         totalEmissiveRadiance += sky * uDaylight * mirror / diffuseColor.a;
-        diffuseColor.rgb *= 0.22;
+        diffuseColor.rgb *= 0.16;
         ${worn}
       ` });
   // What a dented car needs on top: how worn each corner is, and where it is on the car.
@@ -142,7 +143,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   }
   const wrecks = createWrecks(scene, shapes, { paint: materials.paintWorn, trim: materials.trim, glass: materials.glassWorn });
   const wipers = make(buildWiperGeometry(), materials.trim, NEAR_CARS * 2);
-  const blobs = make(createBlobGeometry(), decalMaterial, total);
+  const blobs = make(createBlobGeometry(), decalMaterial, total * 2);
   const plates = make(createPlates(), createPlateMaterial(), NEAR_CARS);
   const plateIndex = plates.geometry.getAttribute('plate');
   const all = [wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.low, t.farShadow, t.wheels, t.twins].filter(Boolean))];
@@ -281,8 +282,11 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         if (!seen && distance > shadowRange) continue;
         const { width, length, clearance, hull } = BODIES[slot.id];
         if (seen && distance < reach * 1.6) {
-          local.makeScale(width * 0.74, 1, length * 0.62).setPosition(0, -hull / 2 - clearance + 0.045, 0);
-          put(blobs, slot, matrix.multiplyMatrices(slot.matrix, local));
+          // Two of them: a soft edge that reaches out, and the dark right under the floor.
+          for (const [wide, long, up] of SHADES) {
+            local.makeScale(width * wide, 1, length * long).setPosition(0, -hull / 2 - clearance + up, 0);
+            put(blobs, slot, matrix.multiplyMatrices(slot.matrix, local));
+          }
         }
         if (!seen || distance > reach || plates.count >= NEAR_CARS || type.trim.count >= type.trim.instanceMatrix.count) {
           if (seen) put(distance > LOW_FROM ? type.low : type.far, slot);

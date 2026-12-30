@@ -11,7 +11,8 @@ import { WEATHER_KINDS } from '../core/weather.js';
  * weather: a kind the player wants to stay, see core/weather.js.
  * fov: degrees the camera sees up and down, behind the player.
  * sprint: held down, or one press to start and one to stop. keys, pad: only what the player changed, see input/bindings.js.
- * driving: 'classic', or 'new' to try the other one out, see vehicles/driving-mode.js. gears, damageDrives count only with that: changed by the car or by hand, and hard hits change how a car drives.
+ * drivingStyle: 'standard' or 'classic', see vehicles/driving-mode.js. gears, damageDrives count only with the first: changed by the car or by hand, and hard hits change how a car drives.
+ * Until v0.3.6 it was called `driving` and every save held 'classic', chosen or not, so that one is not read any more.
  * motion: 'auto' does what the computer is set to. textSize, hudSize: against the normal size.
  * padVibrate: a gamepad shakes in a crash.
  * volume: everything, 0 to 1, moderate at first because many people wear headphones. effects, ambience, music: shares of it.
@@ -22,7 +23,7 @@ const DEFAULTS = {
   touch: {},
   dayLength: 24, hours24: true, weather: 'auto',
   padVibrate: true, sprint: 'hold', keys: {}, pad: {},
-  driving: 'classic', gears: 'auto', damageDrives: true,
+  drivingStyle: 'standard', gears: 'auto', damageDrives: true,
   motion: 'auto', textSize: 1, hudSize: 1,
   volume: 0.5, effects: 1, ambience: 1, music: 0.5, muted: false,
 };
@@ -47,7 +48,7 @@ export function readTouch(stored) {
 export const TEXT_SIZE = { min: 0.85, max: 1.4 };
 export const HUD_SIZE = { min: 0.8, max: 1.5 };
 export const MOTION_CHOICES = ['auto', 'full', 'less'];
-export const DRIVING_CHOICES = ['classic', 'new'];
+export const DRIVING_CHOICES = ['standard', 'classic'];
 export const GEAR_CHOICES = ['auto', 'manual'];
 export const SPRINT_CHOICES = ['hold', 'toggle'];
 export const VOLUMES = ['volume', 'effects', 'ambience', 'music'];
@@ -74,7 +75,8 @@ export function createSettings(save) {
   if (DAY_LENGTHS.includes(stored?.dayLength)) values.dayLength = stored.dayLength;
   if (WEATHER_CHOICES.includes(stored?.weather)) values.weather = stored.weather;
   if (typeof stored?.hours24 === 'boolean') values.hours24 = stored.hours24;
-  if (DRIVING_CHOICES.includes(stored?.driving)) values.driving = stored.driving;
+  const hasStyle = DRIVING_CHOICES.includes(stored?.drivingStyle);
+  if (hasStyle) values.drivingStyle = stored.drivingStyle;
   if (GEAR_CHOICES.includes(stored?.gears)) values.gears = stored.gears;
   if (typeof stored?.damageDrives === 'boolean') values.damageDrives = stored.damageDrives;
   values.graphics = readSingles(stored?.graphics);
@@ -88,13 +90,31 @@ export function createSettings(save) {
   values.pad = ownOf('pad', bindingsOf('pad', stored?.pad));
   if (typeof stored?.muted === 'boolean') values.muted = stored.muted;
   // Only what this tab changes from here on is written over what another tab has stored.
-  save.knows?.('settings', values);
+  save.knows?.('settings', hasStyle ? values : { ...values, drivingStyle: undefined }); // it is stored by `settleDriving` or by the player, not with another setting
+  let settled = hasStyle;
   return {
     values,
     /** @returns {boolean} whether the browser stored it */
     set(key, value) {
       values[key] = value;
-      return save.set('settings', { ...values });
+      settled ||= key === 'drivingStyle';
+      return save.set('settings', settled ? { ...values } : { ...values, drivingStyle: undefined });
+    },
+    /**
+     * Once for every save from before standard driving was the standard: keeps the style, so that from now on it is the player's choice.
+     * @returns {boolean} whether to tell the player, who has played before and knows the old one
+     */
+    settleDriving() {
+      if (settled) return false;
+      save.sync?.();
+      const now = save.get('settings', null)?.drivingStyle; // another tab may have been first
+      if (DRIVING_CHOICES.includes(now)) {
+        values.drivingStyle = now;
+        settled = true;
+        return false;
+      }
+      this.set('drivingStyle', values.drivingStyle);
+      return !save.fresh;
     },
   };
 }

@@ -292,6 +292,7 @@ export function addBuildingStreetLevel(b, near, decals) {
           for (let k = 0; k < 5; k++) face.box(near, s + dx, 0.1, 0.27 + k * 0.13, 0.02, 1.12 - k * 0.053, 0.02, IRON, { top: null });
         }
         face.box(near, s, 2.74, 0, 2 * half + 0.24, 0.22, 0.2, STONE, { bottom: true });
+        face.box(near, s, 2.62, 0.06, 0.4, 0.1, 0.16, 0xe6d3a4, { bottom: true }); // the lamp of `doorLamps`
         face.box(near, s, 2.96, 0, 2 * half + 0.42, 0.09, 0.36, STONE, { bottom: true });
       }
       if (unit === 'service') {

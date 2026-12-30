@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../world/geo-builder.js';
-import { both } from './car-body.js';
+import { ARCH_STEPS, both } from './car-body.js';
 
 export const DARK = 0x23282b;
 export const BLACK = 0x111315;
@@ -9,7 +9,7 @@ const WHITE = 0xffffff;
 const SEAM = 0x0c0d0e;
 const RUBBER = 0x1b1e20;
 const PLASTIC = 0x33383a;
-const SHELL = 0x646b6e; // inside of a lamp, under clear glass
+const SHELL = 0x878f92; // inside of a lamp, under clear glass
 const DEEP = 0x34393b; // its shaded upper part
 const REFLECTOR = 0xd9dedf;
 const BULB = 0xfff4d2;
@@ -58,15 +58,16 @@ export function addEnds(paint, trim, skin, id) {
   skin.patch(trim, 'front', in0 + 0.015, turn - 0.01, (t) => lower(t * 0.78) + 0.006, (t) => lower(t * 0.78) + 0.016, 0.012, CHROME, 4);
   // Shade under the upper edge, then bowls: round on the saloon, square cells on the others, stacked on the off-roader.
   skin.patch(trim, 'front', in0 + 0.006, turn - 0.006, (t) => mix(lower(t * 0.78), upper(t * 0.78), 0.72), (t) => upper(t * 0.78) - 0.004, 0.009, DEEP, 4);
+  // Every ring sits a little lower than the one around it: the dark crescent above makes a hollow of it.
   const bowl = (d0, d1, y0, y1) => {
     const [d, y] = [(d0 + d1) / 2, (y0 + y1) / 2];
     const [w, h] = [(d1 - d0) / 2, (y1 - y0) / 2];
-    for (const [size, off, hex] of [[1, 0.012, DEEP], [0.86, 0.015, 0x9aa2a5], [0.62, 0.018, REFLECTOR], [0.28, 0.022, BULB]]) skin.patch(trim, 'front', d - w * size, d + w * size, y - h * size, y + h * size, off, hex, 2);
+    for (const [size, off, hex, down] of [[1, 0.012, DEEP, 0], [0.84, 0.015, 0x858e92, 0.1], [0.6, 0.018, REFLECTOR, 0.2], [0.26, 0.022, BULB, 0.06]]) skin.patch(trim, 'front', d - w * size, d + w * size, y - h * (size + down), y + h * (size - down), off, hex, 2);
   };
   if (id === 'saloon') {
     for (const d of [in0 + 0.135, in0 + 0.34]) {
       const y = (lower(share(d)) + upper(share(d))) / 2 + 0.002;
-      for (const [size, off, hex] of [[0.056, 0.013, DEEP], [0.05, 0.016, 0x9aa2a5], [0.036, 0.019, REFLECTOR], [0.016, 0.023, BULB]]) disc(trim, skin, 'front', d, y, size, off, hex, 14);
+      for (const [size, off, hex, down] of [[0.058, 0.013, DEEP, 0], [0.049, 0.016, 0x858e92, 0.006], [0.036, 0.019, REFLECTOR, 0.012], [0.015, 0.023, BULB, 0.003]]) disc(trim, skin, 'front', d, y - down, size, off, hex, 14);
     }
   } else if (id === 'coupe') {
     for (let i = 0; i < 3; i++) bowl(mix(in0, turn, i / 3) + 0.012, mix(in0, turn, (i + 1) / 3) - 0.012, foot + 0.008, top - 0.008);
@@ -207,15 +208,19 @@ export function addSides(paint, trim, skin, id, handle) {
   for (const side of [-1, 1]) trim.box(side * (mx - 0.1), my - 0.015, mz, 0.13, 0.05, 0.055, BLACK, { bottom: true });
 }
 
-/** A lip round a wheel arch. */
+/** A lip round a wheel arch, on the corners of the skin and straight down to the sill at both ends. */
 function arc(target, skin, at, arch, wide, off, hex) {
-  const STEPS = 10;
+  const STEPS = ARCH_STEPS;
   const point = (k, r) => {
     const a = (k / STEPS) * Math.PI;
     const y = Math.max(skin.sill, skin.hub + Math.sin(a) * r);
     return skin.side(at - Math.cos(a) * r, y, off);
   };
   for (let k = 0; k < STEPS; k++) both(target, point(k + 1, arch - 0.004), point(k, arch - 0.004), point(k, arch + wide), point(k + 1, arch + wide), hex);
+  if (skin.hub < skin.sill + 0.001) return;
+  const low = (r) => skin.side(at + r, skin.sill, off);
+  both(target, low(arch - 0.004), point(STEPS, arch - 0.004), point(STEPS, arch + wide), low(arch + wide), hex);
+  both(target, point(0, arch - 0.004), low(0.004 - arch), low(-arch - wide), point(0, arch + wide), hex);
 }
 
 /** Bonnet and boot lines, cowl, wipers' trough, exhaust, aerial and what only one type has. */
@@ -227,8 +232,8 @@ export function addTop(paint, trim, skin, id) {
     const bulge = skin.bulge(z);
     return mix(skin.shoulder(z), middle(z) + bulge * (1 - f * f), skin.inland(edge, f)) + 0.006;
   };
-  /** Thin line over the bonnet from one point to another, on both sides. */
-  const line = (x0, z0, x1, z1, wide = 0.007, hex = SEAM, cuts = 12) => {
+  /** Thin line over the bonnet from one point to another, on both sides. Thinner, and it breaks into dots. */
+  const line = (x0, z0, x1, z1, wide = 0.011, hex = SEAM, cuts = 12) => {
     const [dx, dz] = [x1 - x0, z1 - z0];
     const long = Math.hypot(dx, dz);
     const [nx, nz] = [(-dz / long) * wide * 0.5, (dx / long) * wide * 0.5];
@@ -361,10 +366,10 @@ export function beam(target, from, to, size, hex) {
 
 /** Rims by type: how many spokes, how wide at the hub and at the rim, and their colour. */
 const RIMS = {
-  saloon: { spokes: 10, hub: 0.12, rim: 0.085, hex: 0x969c9f, tyre: 0.62 },
-  coupe: { spokes: 7, hub: 0.17, rim: 0.12, hex: 0x9da3a5, tyre: 0.67 },
-  offroader: { spokes: 6, hub: 0.22, rim: 0.19, hex: 0x858c8e, tyre: 0.55 },
-  towtruck: { spokes: 8, hub: 0.2, rim: 0.2, hex: 0xb9bdbb, tyre: 0.6 },
+  saloon: { spokes: 5, hub: 0.2, rim: 0.2, hex: 0x8b9193, tyre: 0.63 },
+  coupe: { spokes: 5, hub: 0.17, rim: 0.23, hex: 0x92989a, tyre: 0.67 },
+  offroader: { spokes: 6, hub: 0.2, rim: 0.2, hex: 0x7c8385, tyre: 0.56 },
+  towtruck: { spokes: 8, hub: 0.17, rim: 0.17, hex: 0x8f9493, tyre: 0.6 },
 };
 
 /**
@@ -373,7 +378,7 @@ const RIMS = {
  */
 export function buildWheelGeometry(id = 'saloon', twin = false) {
   const g = new GeoBuilder();
-  const SIDES = 24;
+  const SIDES = 32;
   const { spokes, hub, rim, hex, tyre } = RIMS[id];
   const ring = (profile) => {
     const point = ([y, r], k) => [Math.cos((k / SIDES) * Math.PI * 2) * r, y, Math.sin((k / SIDES) * Math.PI * 2) * r];
@@ -381,9 +386,9 @@ export function buildWheelGeometry(id = 'saloon', twin = false) {
       for (let k = 0; k < SIDES; k++) g.quad(point(profile[i], k + 1), point(profile[i], k), point(profile[i + 1], k), point(profile[i + 1], k + 1), profile[i + 1][2]);
     }
   };
-  const [SIDE, TREAD, EDGE] = [0x202325, 0x141617, 0x1a1c1e];
+  const [SIDE, TREAD, EDGE] = [0x24272a, 0x121415, 0x191b1d];
   const deep = twin ? -0.25 : 0.12;
-  const wall = [[0.36, 1, TREAD], [0.46, 0.95, EDGE], [0.5, 0.86, SIDE], [0.5, tyre + 0.05, SIDE], [0.46, tyre + 0.015, EDGE], [0.47, tyre, hex], [0.42, tyre - 0.045, hex], [deep, tyre - 0.09, 0x5d6365]];
+  const wall = [[0.36, 1, TREAD], [0.445, 0.965, EDGE], [0.49, 0.91, EDGE], [0.515, 0.82, SIDE], [0.505, tyre + 0.07, SIDE], [0.46, tyre + 0.015, EDGE], [0.47, tyre, hex], [0.42, tyre - 0.045, hex], [deep, tyre - 0.09, 0x5d6365]];
   ring(twin ? [[-0.02, 0.9, EDGE], [0.08, 1, EDGE], ...wall] : [[-0.5, 0.62, EDGE], [-0.48, 0.9, EDGE], [-0.36, 1, EDGE], ...wall]);
   if (twin) ring([[-1.05, 0.62, EDGE], [-1.03, 0.9, EDGE], [-0.93, 1, EDGE], [-0.25, 1, TREAD], [-0.13, 0.92, EDGE], [-0.13, 0.6, EDGE]]);
   g.smooth(38);
@@ -398,10 +403,10 @@ export function buildWheelGeometry(id = 'saloon', twin = false) {
     const [r0, r1] = [0.1, tyre - 0.05];
     const p = (r, y, w) => [[r, y, -w], [r, y, w]];
     const [a, b] = [p(r0, face + 0.03, hub * 0.5), p(r1, face + 0.06, rim * 0.5)];
-    const [c, d] = [p(r0, face - 0.12, hub * 0.72), p(r1, face - 0.1, rim * 0.72)];
+    const [c, d] = [p(r0, face - 0.14, hub * 0.66), p(r1, face - 0.16, rim * 0.62)];
     spoke.quad(a[1], b[1], b[0], a[0], hex);
-    spoke.quad(c[1], d[1], b[1], a[1], 0x767c7e);
-    spoke.quad(d[0], c[0], a[0], b[0], 0x767c7e);
+    spoke.quad(c[1], d[1], b[1], a[1], 0x5c6264);
+    spoke.quad(d[0], c[0], a[0], b[0], 0x5c6264);
     g.merge(spoke.transform(new THREE.Matrix4().makeRotationY((i / spokes) * Math.PI * 2)));
   }
   return g.transform(new THREE.Matrix4().makeRotationZ(-Math.PI / 2)).build();

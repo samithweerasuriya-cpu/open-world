@@ -63,12 +63,24 @@ function planter(near) {
   const g = new GeoBuilder();
   g.box(0, 0, 0, 1.24, 0.5, 0.62, 0xd2cdc2, { topX: 1.32, topZ: 0.7, top: 0x3a322a });
   const LEAF = [0x55683a, 0x65753f, 0x47592f, 0x747b45];
-  const count = near ? 9 : 3;
-  for (let i = 0; i < count; i++) {
-    const [x, z] = near ? [-0.44 + (i % 5) * 0.22, i < 5 ? -0.12 : 0.14] : [-0.36 + i * 0.36, 0];
-    const wide = near ? 0.17 : 0.27;
-    g.prism(x, 0.46, z, wide, wide * 0.35, 0.24 + ((i * 7) % 4) * 0.06, 5, LEAF[i % 4], { spin: i });
-    if (near && i % 2) g.prism(x + 0.05, 0.7, z, 0.05, 0.02, 0.06, 5, i % 4 === 1 ? 0xa8574a : 0xb59a4a);
+  if (!near) {
+    for (let i = 0; i < 3; i++) g.prism(-0.36 + i * 0.36, 0.46, 0, 0.27, 0.13, 0.3 + (i % 2) * 0.07, 6, LEAF[i], { spin: i });
+    return g;
+  }
+  // A dark core, and leaves that stand out of it on all sides.
+  for (let i = 0; i < 3; i++) g.prism(-0.38 + i * 0.38, 0.46, 0, 0.2, 0.1, 0.22, 5, 0x34431f, { spin: i });
+  for (let i = 0; i < 66; i++) {
+    const turn = i * 2.39996;
+    const high = ((i * 37) % 66) / 66;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const wide = 0.26 * Math.sqrt(1 - high * high * 0.8);
+    const [x, y, z] = [-0.42 + (i % 4) * 0.28 + cos * wide * 0.7, 0.47 + high * 0.27, sin * wide];
+    const [l, w] = [0.13 + ((i * 7) % 5) * 0.012, 0.045];
+    const tip = [x + cos * l, y + l * (0.35 + high * 0.8), z + sin * l];
+    const hex = i % 13 === 5 ? (i % 2 ? 0xa8574a : 0xb59a4a) : LEAF[i % 4];
+    const [a, b, middle] = [[x - sin * w, y + 0.05, z + cos * w], [x + sin * w, y + 0.05, z - cos * w], [x, y, z]];
+    g.quad(middle, b, tip, a, hex);
+    g.quad(a, tip, b, middle, hex);
   }
   return g;
 }

@@ -712,19 +712,23 @@ export function createDecalAtlas() {
 export function createFoliageTexture(alphaTest = LEAF_EDGE) {
   const [canvas, g] = canvasOf(512, 256);
   const rng = createRng('texture', 'foliage');
-  for (let i = 0; i < 230; i++) {
+  // Leaves thick in the middle and one by one at the rim, which goes in and out: no disc, so the card behind them is not seen.
+  for (let i = 0; i < 330; i++) {
     const a = rng.range(0, 6.28);
-    const r = Math.sqrt(rng.next()) * 108;
+    const rim = 92 + 15 * Math.sin(a * 3 + 1) + 9 * Math.sin(a * 7 + 2);
+    const r = rng.next() ** 0.72 * rim;
+    const long = rng.range(6.5, 10.5);
+    const v = rng.int(125, 225) + (r / rim) * 25;
     g.save();
-    g.translate(132 + Math.cos(a) * r, 124 + Math.sin(a) * r);
-    g.rotate(rng.range(0, 6.28));
-    const v = rng.int(140, 250) - r * 0.2;
-    g.fillStyle = `rgb(${v},${v},${v * 0.88})`;
-    g.beginPath();
-    g.moveTo(-10, 0);
-    g.quadraticCurveTo(-1, -8, 10, 0);
-    g.quadraticCurveTo(-1, 8, -10, 0);
-    g.fill();
+    g.translate(128 + Math.cos(a) * r, 116 + Math.sin(a) * r);
+    g.rotate(a + rng.range(-1.6, 1.6));
+    for (const [side, tone] of [[-1, 1], [1, 0.82]]) { // the halves of a leaf catch the light differently
+      g.fillStyle = `rgb(${v * tone},${v * tone},${v * tone * 0.87})`;
+      g.beginPath();
+      g.moveTo(-long, 0);
+      g.quadraticCurveTo(-long * 0.1, side * long * 0.92, long, 0);
+      g.fill();
+    }
     g.restore();
   }
   g.fillStyle = '#fff';

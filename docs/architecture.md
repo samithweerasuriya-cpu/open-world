@@ -105,12 +105,14 @@ mentions a version. A changed file gets a new address; the others stay cached.
 control: past `slideLimit` the rear grips again and yaw is damped, so the car recovers.
 Only the coupe has `slideLimit: null`, so only it can spin on the handbrake.
 
-**Two drivings.** Classic is the start value. The new one can be tried out (Settings, Game): `engine.js` then drives the car through
-its gears, grip follows the weight on each wheel (`LOAD`), springs hold firmly near their end (`SPRINGS`), a car in the air turns level
-(`AIR`) and hard hits are felt (`HARM`, `harmOf`). `driving-mode.js` alone decides which counts: only the car of the player, and not
-during races and small activities. `driveCar` gets the answer as `controls.trial` and can change over in any step; going back it sets
-the springs as they were, and a burst tyre comes up slowly, so nothing hops. With classic driving the engine runs along for the
-display and the sound, without a force of its own. Speed traps count after ten seconds of classic driving (`TRAPS.classic`).
+**Two drivings.** Standard is the start value: `engine.js` drives the car through its gears, grip follows the weight on each wheel
+(`LOAD`), springs hold firmly near their end (`SPRINGS`), a car in the air turns level (`AIR`) and hard hits are felt (`HARM`,
+`harmOf`). Classic, the driving until v0.3.6, can be chosen (Settings, Game). `driving-mode.js` alone decides which counts: only the
+car of the player has Standard, traffic never. Races and small activities are always Standard, without damage that is felt.
+`driveCar` gets the answer as `controls.standard` and can change over in any step; going back to classic sets the springs as they were,
+and a burst tyre comes up slowly, so nothing hops. With classic driving the engine runs along for the display and the sound, without
+a force of its own. Speed traps count after ten seconds of standard driving (`TRAPS.standard`). Saves from before v0.3.7 have no
+`drivingStyle`: they get Standard once, with a message (`settleDriving` in `save/settings.js`).
 
 **World.** `city-plan.js` plans the whole city as plain data, with a random stream per block and
 road segment, so load order never changes the result. Chunks build their meshes and colliders
@@ -186,6 +188,12 @@ shimmers unless it gives way to its average. Rules for `surfaces.js`: judge by `
 pixel), not by distance; take `fwidth` before `floor` or `fract`; no bare `step` on anything that can get small;
 fade to the average share, not to nothing, so the brightness stays. `soft` in the walls also softens edges and picks
 slightly smaller copies of the textures. `tests/shimmer.js` measures it and names the surfaces that shimmer most.
+
+**Crowns.** `CROWNS` in props.js: lumps of many sizes that do not meet everywhere, filled with leaf cards. The light turns across a card (`round`), and the
+picture on it thins out into single leaves at a wavy rim, so that no flat disc shows. Leaf cards must stay clear of the bark corner of that picture (`LEAF_UV`).
+
+**Weather on walls.** At the end of `WALLS` in surfaces.js: brown runs and a dark foot, by the height above the street, half as much on painted shop fronts.
+The road keeps a second, coarser grain further off, because the fine one becomes one grey there.
 
 **Leaves.** `createFoliageTexture` makes its smaller copies itself, so that each keeps the same area of leaf. With
 several samples a pixel, `alphaToCoverage` gives soft outlines. That leaves coverage in alpha, so the material adds
@@ -353,7 +361,8 @@ over 45 seconds; the ground gets wet and dries by itself, more slowly. It knows 
 and the bed `rain` and the sound `thunder` are in `audio/`. `wetGrip` in handling.js is the grip on wet streets; loose ground
 keeps `looseGrip`. In a race streets count as dry, and wet grip comes back over 4 seconds after it (`wetFelt` in vehicles.js).
 Thunder has loudness limits of its own in `tests/ambience.test.js`: a near one lies between a footstep and a crash. `cloudy` is the usual sky, unchanged; benchmarks and driving checks stand still in it.
-Lamps mirrored in the ground know nothing of walls. At night streets and pavements carry a thin film that mirrors the lamps softly, dry nights too.
+Lamps mirrored in the ground know nothing of walls. At night streets and pavements carry a thin film that mirrors the lamps softly, dry nights too. Ultra mirrors at most
+`mirror.nightMost` of each colour at night: lamps are added after the tone curve, and taken back to plain light their red alone would grow.
 
 **Car bodies.** `vehicles/car-body.js` describes a body as a skin: an outline seen from above, and for every height how far the panel lies inside it. `STYLES`
 holds what makes each type look different; sizes, wheels and colliders stay in `BODIES`. Lamps, seams, grilles and the swinging door are laid on that skin (`patch`, `strip`,
@@ -384,7 +393,7 @@ after 8 m of driving or a change of chunks. Drops and splashes stop at that heig
 config.js). `vehicles/tyre-effects.js` throws up spray, smoke and dust from the tyres of the player's car, `world/drift.js` lets mist, leaves
 and paper drift by. Colours are lit by the hour and by street lamps, never plain.
 
-**Light in the haze.** `world/lamp-cones.js`: cones under street lamps and before headlamps, in fog and rain at night, on medium and up. `world/neon.js`: signs
+**Light in the haze.** `world/lamp-cones.js`: cones under street lamps and before headlamps, in fog and rain at night, on medium and up. They have a light of their own (`lamp.air`), not the light on the ground. `world/neon.js`: signs
 of the plan's shops, one draw call, with a glow in the picture of the lamps. Ultra has shafts of sunlight in `render/last-pass.js`. A planar
 reflection was timed on ultra (the scene once more at half size): 1.6 ms, above the 16 ms aim together with the rest, so there is none.
 
@@ -393,11 +402,16 @@ hazards. Values that belong to a place go there, values of the game stay in conf
 
 **Tower bell.** `audio/tower-bell.js` strikes the hour of `ctx.clock`, once for each hour on the dial.
 
+**Outer roads.** Kerb, pavement, worn yards and cracks outside the city are drawn by the ground shader (`VERGE` in `config.js`, `uRoads` and `uYards`
+in `surfaces.js`), level with the ground and without colliders; `underfoot.js` answers `pavement` there. Grass at the foot of fences belongs to the wire material.
+
 **Lamps.** No lamp is a light source. `world/city-lights.js` adds up the pools of all street lamps in a picture of the ground seen
 from above, 512 m wide, and draws it again every 24 m. `nightLight` in `shader-kit.js` reads it for every material made with
 `extend()`, and works out the headlamps of the player's car there too. The lamps themselves are glowing points in one draw
 call; `vehicles/car-lights.js` adds those of the car. A lamp that is knocked over goes out. The light has no shadows: it also
 reaches behind walls.
+Lamps over the front doors of homes (`doorLamps` in `world/shop-fronts.js`, `CITY_LIGHTS.door`) are painted into the same picture;
+the wall shader lights the door and the stone around it. By night haze begins nearer (`NIGHT_HAZE` in `world/atmosphere.js`).
 
 **Ground marks.** `world/ground-marks.js`: rubber where the tyres of the player's car slide on hard ground, tracks and footprints on
 sand, soil and grass. One mesh with a ring of 1600 quads: the oldest is overwritten, and each fades after two minutes. The end of a line
@@ -518,7 +532,7 @@ How many there are is `quality.crowd` (`TRAFFIC` in `config.js` has the share fo
 ask for an empty city (`traffic.empty`). Anything else drivers should see goes in with `traffic.addOther`. `?crowd=off` leaves traffic and people out, and so does `bench=1` without
 `load=1`. With `?debug=1`, F4 writes over every car what it does and why.
 
-**People in the street.** `walkers/pavements.js` makes a line along every pavement and joins them at the crossings; `places.js` lists real benches, tables, shop
+**People in the street.** `walkers/pavements.js` makes a line along every pavement and one along the boardwalk, joined at the crossings and by straight ways past the houses; `CROWD.beside`: of those who appear, half do so in the street the player is in; `places.js` lists real benches, tables, shop
 windows, stalls and bus stops beside them. `walkers.js` is data only: each person has a role (`CROWD.roles`), picks a place that suits the hour, the weather
 and the role, walks there, waits for the light or for a gap, does what one does there and goes on. Eight times a second one looks a few metres ahead and picks the
 side of the pavement with most room. Some walk in pairs: the second keeps beside the first. How many are out is `outAt` times `quality.crowd.people`;

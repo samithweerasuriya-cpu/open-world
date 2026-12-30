@@ -79,7 +79,7 @@ vec3 nightLight(vec3 at, vec3 n) {
   float pool = texture2D(uCityLight, spot).r * 2.0;
   vec2 rim = abs(spot - 0.5);
   pool *= smoothstep(0.5, 0.44, max(rim.x, rim.y)) * smoothstep(${(lamp.height + 1.5).toFixed(1)}, ${(lamp.height - 3).toFixed(1)}, at.y);
-  vec3 light = ${vec3(lamp.light)} * pool * (0.55 + 0.45 * n.y) * uNight;
+  vec3 light = ${vec3(lamp.light)} * pool * (0.38 + 0.62 * max(n.y, 0.0)) * uNight;
   if (uBeam.w > 0.0) {
     vec3 ray = at - uBeam.xyz;
     float dist = length(ray);
@@ -98,7 +98,7 @@ vec3 lampMirror(vec3 at, vec3 ray, float spread) {
   float near = min(1.0, texture2D(uCityLight, spot).r * 2.0);
   vec2 rim = step(abs(spot - 0.5), vec2(0.5));
   near = mix(near * near, near, 0.6 * spread);
-  return ${vec3(lamp.light)} * near * near * uNight * rim.x * rim.y;
+  return ${vec3(lamp.mirror)} * near * near * uNight * rim.x * rim.y;
 }
 `;
 

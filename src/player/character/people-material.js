@@ -43,12 +43,13 @@ export function createPeopleMaterial(tint = null) {
         float skin = smoothstep(0.42, 0.55, warm) * step(cloth.b, cloth.g) * smoothstep(0.06, 0.14, cloth.r);
         cloth.rgb *= mix(uCloth, vec3(1.0), skin);
       }
-      diffuseColor.rgb = cloth.rgb;
+      // The street gives less light than the sky: chins, arms and hems are darker underneath.
+      diffuseColor.rgb = cloth.rgb * (0.86 + 0.2 * smoothstep(-0.7, 0.75, vWorldNormal.y));
     `,
     normal: `
       float layerHere = floor(vLayer + 0.5);
       float partHere = mod(layerHere, 3.0);
-      float share = uRelieved * smoothstep(14.0, 7.0, length(vViewPosition));
+      float share = uRelieved * smoothstep(20.0, 10.0, length(vViewPosition));
       vec2 dxUv = dFdx(vPersonUv);
       vec2 dyUv = dFdy(vPersonUv);
       if (share > 0.0 && partHere < 1.5) {
@@ -60,7 +61,7 @@ export function createPeopleMaterial(tint = null) {
         vec3 along = -(r1 * dxUv.x + r2 * dyUv.x);
         vec3 up = r1 * dxUv.y + r2 * dyUv.y;
         float size = max(dot(along, along), dot(up, up));
-        if (size > 0.0) normal = normalize(normal * max(tilt.z, 0.2) + (along * tilt.x + up * tilt.y) * inversesqrt(size) * share);
+        if (size > 0.0) normal = normalize(normal * max(tilt.z, 0.2) + (along * tilt.x + up * tilt.y) * inversesqrt(size) * share * 1.6);
       }
     `,
   });

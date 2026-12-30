@@ -43,6 +43,8 @@ export default async function walkerTests(test) {
       const town = createCrowd(seed);
       const { walkers } = town;
       const blocks = town.plan.network.blocks.filter((block) => block.kind !== 'island');
+      const boards = town.plan.decks.find((deck) => deck.boardwalk);
+      const onBoards = (x, z) => x > boards.x0 && x < boards.x1 && z > boards.z0 && z < boards.z1;
       let [seen, touching, astray, housed] = [0, 0, 0, 0];
       const before = new Map();
       town.go(120, () => {
@@ -50,7 +52,7 @@ export default async function walkerTests(test) {
           seen += 1;
           const { x, z } = person;
           const block = blocks.find(({ points }) => insidePolygon(points, x, z));
-          const onStreet = !block && !(person.kind === 'cross' && person.line);
+          const onStreet = !block && !onBoards(x, z) && !(person.kind === 'cross' && person.line);
           if (onStreet && !blocks.some(({ points }) => distanceToEdge(points, x, z) < 0.4)) astray += 1;
           if (town.sight.houses.some((house) => x > house.x0 && x < house.x1 && z > house.z0 && z < house.z1 && insidePolygon(house.points, x, z) && distanceToEdge(house.points, x, z) > 0.2)) housed += 1;
           for (const other of walkers.active) if (other.id > person.id && Math.hypot(other.x - x, other.z - z) < 0.3) touching += 1;
@@ -164,6 +166,34 @@ export default async function walkerTests(test) {
       const points = line?.points ?? (leg.back ? [...leg.crossing.line.points].reverse() : leg.crossing.line.points);
       if (last) assert(Math.hypot(points[0].x - last.x, points[0].z - last.z) < 0.4, 'a gap in the way');
       last = points[points.length - 1];
+    }
+  });
+
+  await test('people walk along the boardwalk, and get there from the streets past the houses', () => {
+    for (const seed of [1, 7, 42]) {
+      const { plan, walkers, sight } = createCrowd(seed, { cars: false, share: 0 });
+      const { pavements, places } = walkers;
+      const deck = plan.decks.find((one) => one.boardwalk);
+      const boards = pavements.walks.find((walk) => walk.points.every(({ x }) => x > deck.x0 && x < deck.x1));
+      assert(boards && boards.length > (deck.z1 - deck.z0) * 0.9, `${seed}: no way along the boardwalk`);
+      const ways = pavements.walks.filter((walk) => walk.nodes.some((node) => node.links.some((link) => link.to.walk === boards && link.length === 0)));
+      assert(ways.length >= 2, `${seed}: ${ways.length} ways to the boardwalk`);
+      for (const { points: [a, b] } of ways) for (let t = 0; t <= 1; t += 0.02) {
+        const [x, z] = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t];
+        assert(!sight.houses.some((house) => insidePolygon(house.points, x, z)), `${seed}: a way leads through a house at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+      const here = places.filter((place) => place.walk === boards);
+      assert(here.some((place) => place.type === 'bench'), `${seed}: no bench on the boardwalk`);
+      const from = { walk: pavements.walks.find((walk) => walk.closed), s: 5 };
+      const legs = pavements.route(from, here[0]);
+      assert(legs?.at(-1).walk === boards, `${seed}: nobody gets to the boardwalk`);
+      let at = null;
+      for (const leg of legs) {
+        const line = leg.kind === 'walk' ? pavements.cut(leg.walk, leg.from, leg.length, leg.back) : leg.crossing.line;
+        const points = leg.kind === 'cross' && leg.back ? [...line.points].reverse() : line.points;
+        if (at) assert(Math.hypot(points[0].x - at.x, points[0].z - at.z) < 2.5, `${seed}: a gap in the way`);
+        at = points.at(-1);
+      }
     }
   });
 

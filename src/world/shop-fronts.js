@@ -47,6 +47,25 @@ export function groundUnits(b, t, side, count) {
 }
 
 /**
+ * The lamps that burn over the front doors of a building at night: { x, y, z }.
+ * @param {{ height: number, out: number }} spec
+ */
+export function doorLamps(b, { height, out }) {
+  const t = b.tiers[0];
+  const lamps = [];
+  for (const side of b.fronts ?? []) {
+    const { width, at } = wallPlane(b, t, side);
+    const count = bayCount(width);
+    groundUnits(b, t, side, count).forEach((unit, i) => {
+      if (unit !== 'stoop' && unit !== 'lobby') return;
+      const [x, y, z] = at(((i + 0.5) * width) / count - width / 2, height, out);
+      lamps.push({ x, y, z });
+    });
+  }
+  return lamps;
+}
+
+/**
  * Every shop sign on a building, in the order the street-level mesh draws them. `name` is an
  * index into SHOP_NAMES, and (x, z) is the pavement in front of the door, (outX, outZ) points away from the
  * wall `side`.

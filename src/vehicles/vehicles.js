@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER, TRAFFIC } from '../config.js';
+import { PLAYER, SAFETY, TRAFFIC } from '../config.js';
 import { createPool } from '../core/pool.js';
 import { createRng } from '../core/rng.js';
 import { createTransform, interpolateTransform, shiftTransform, snapTransform, yawOf } from '../core/transform.js';
@@ -8,14 +8,13 @@ import { nearestLanePoint } from '../roads/lane-graph.js';
 import { pointAlong } from '../roads/polyline.js';
 import { BODIES } from './car-models.js';
 import { createEngine } from './engine.js';
-import { createCarBody, driveCar, rideHeight, settledLength } from './car-physics.js';
+import { createCarBody, driveCar, restoreCarBody, rideHeight, settledLength } from './car-physics.js';
 import { createCarVisuals } from './car-visuals.js';
 import { distanceToEdge } from '../world/polygon.js';
 import { pickShare, WORLD } from '../worlds/world.js';
 
 const TYPES = [...Object.keys(WORLD.vehicles), WORLD.workhorse];
 const UP = new THREE.Vector3(0, 1, 0);
-const SECOND_RESET_WINDOW = 3;
 /** Seconds from dry grip back to a wet road, after a race. */
 const WET_AGAIN = 4;
 
@@ -40,7 +39,7 @@ export function createVehicleSystem(ctx) {
     id,
     createPool(() => createCarBody(physics, id), (car) => {
       car.rigid.setEnabled(false);
-      car.steer = 0;
+      restoreCarBody(car);
     }),
   ]));
 
@@ -73,6 +72,7 @@ export function createVehicleSystem(ctx) {
         current: { drop: [0, 0, 0, 0], spin: [0, 0, 0, 0], steer: 0 },
       },
       stale: true,
+      unsettled: false, // stands as it did on a flat tyre that is whole again, until its springs have lifted it
       placements: 0, // times the game has put it somewhere, so that is not taken for a crash
       driver: null, // controls from something other than the player
       guided: false, // moved along its way by the traffic, without a body
@@ -114,7 +114,8 @@ export function createVehicleSystem(ctx) {
     car.rigid.setRotation(t.rotation, false);
     car.rigid.setLinvel({ x: 0, y: 0, z: 0 }, false);
     car.rigid.setAngvel({ x: 0, y: 0, z: 0 }, false);
-    if (id !== drivenId) car.rigid.sleep();
+    if (id !== drivenId && !vehicle.unsettled) car.rigid.sleep();
+    vehicle.unsettled = false;
     for (const collider of car.colliders) byCollider.set(collider.handle, id);
   };
   const deactivate = (vehicle) => {
@@ -242,8 +243,21 @@ export function createVehicleSystem(ctx) {
     exit(driverId) {
       const { x, y, z } = transformOf(drivenId).current.position;
       events.emit('vehicle_exited', { vehicleId: drivenId, driverId, position: { x, y, z } });
-      cars.get(drivenId).stale = true;
+      const id = drivenId;
+      const vehicle = cars.get(id);
+      vehicle.stale = true;
       drivenId = null;
+      if (vehicle.car?.sunk && !(vehicle.damage?.harm.burst >= 0)) system.raise(id); // repaired a moment ago, its wheel still on the way up
+    },
+    /** All tyres are whole again. The car the player drives comes up by itself, see `sink` in car-physics.js. */
+    raise(id) {
+      const vehicle = cars.get(id);
+      if (id === drivenId || vehicle.guided) return;
+      if (!vehicle.car) vehicle.unsettled = true;
+      else {
+        if (vehicle.car.sunk) restoreCarBody(vehicle.car);
+        vehicle.car.rigid.wakeUp();
+      }
     },
 
     /** Put a car somewhere, upright and at rest. */
@@ -297,9 +311,9 @@ export function createVehicleSystem(ctx) {
     isFlipped(id) {
       return scratch.copy(UP).applyQuaternion(transformOf(id).current.rotation).y < 0.35;
     },
-    /** R: upright where it is; again within three seconds: back to the nearest road. */
+    /** R: upright where it is; again within `SAFETY.resetAgain` seconds: back to the nearest road. */
     reset(id) {
-      if (time - lastReset < SECOND_RESET_WINDOW) {
+      if (time - lastReset < SAFETY.resetAgain) {
         lastReset = -10;
         system.returnToRoad(id);
         ctx.damage?.mend(id);
@@ -389,7 +403,7 @@ export function createVehicleSystem(ctx) {
     draw: () => visuals.flush(ctx.camera),
   };
 
-  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, trial: false, engine: null, harm: null };
+  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, standard: false, engine: null, harm: null };
   function controlsFor(vehicle, x, z) {
     const still = time < stillUntil;
     controls.throttle = still || time < heldUntil ? 0 : ctx.input.axis('back', 'forward');
@@ -401,7 +415,7 @@ export function createVehicleSystem(ctx) {
     const engine = engines[vehicle.type];
     const { driving } = ctx;
     controls.engine = engine;
-    controls.trial = engine.trial = driving?.isNew(drivenId) ?? false;
+    controls.standard = engine.standard = driving?.isStandard(drivenId) ?? false;
     engine.manual = driving?.byHand ?? false;
     if (engine.manual) {
       if (ctx.input.wasPressed('gear_up')) engine.shift(1);

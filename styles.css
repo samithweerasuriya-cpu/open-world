@@ -18,12 +18,22 @@ body { font: 1rem/1.45 "Barlow", "Segoe UI", system-ui, sans-serif; color: #fff;
   background: rgba(24, 27, 31, .82); border-radius: 6px; opacity: 0;
   transition: opacity .15s; pointer-events: none; text-align: center;
 }
-#toast { top: 12%; }
-body:has(#race:not([hidden])) #toast { top: 8rem; } /* below the clock */
+/* One column, so that the first goal and a message never lie on each other. */
+#messages {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 60vw; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+#messages #toast { position: static; transform: none; margin-top: calc(12vh - 16px); }
+#messages:not(.alone) #goal:not([hidden]) + #toast { margin-top: 0; }
+body:has(#race:not([hidden])) #messages #toast { margin-top: calc(8rem - 16px); } /* below the clock */
+#toast.help { padding: 10px 20px; border-left: 4px solid var(--amber); font: 600 1.3rem/1.25 var(--strong); }
+/* The goal steps back for it, and is there again once the message has faded. */
+#goal { transition: opacity .3s; }
+.alone #goal { position: absolute; opacity: 0; transition: none; }
 #prompt { bottom: 14%; }
 #toast.on, #prompt.on { opacity: 1; }
 #goal {
-  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); max-width: 60vw; padding: 10px 20px; pointer-events: none; text-align: center;
+  padding: 10px 20px; text-align: center;
   background: rgba(24, 27, 31, .82); border-left: 4px solid var(--amber); border-radius: 6px; font: 600 1.3rem/1.25 var(--strong);
 }
 #lost {
@@ -256,7 +266,15 @@ body[data-touch] .panel input[type="checkbox"] { width: 28px; height: 28px; marg
 :is(body[data-touch], body[data-phone]) #speed-value { font-size: 2.1rem; }
 :is(body[data-touch], body[data-phone]) #prompt { bottom: 26%; }
 :is(body[data-touch], body[data-phone]) #race { top: 8px; padding: 2px 14px 6px; max-width: 29vw; }
-:is(body[data-touch], body[data-phone]):has(#race:not([hidden])) #toast { top: 5.6rem; }
+/* Below the bars and buttons along the top, between the map and the buttons on the right. */
+:is(body[data-touch], body[data-phone]) #messages {
+  top: max(4.2rem, calc((60px + 2.4rem) * var(--hud, 1))); left: calc(max(12px, env(safe-area-inset-left)) * var(--hud, 1) + 122px * var(--hud, 1));
+  right: calc(max(1rem, env(safe-area-inset-right)) + 10.4rem * var(--size, 1)); width: auto; max-width: none; transform: none; gap: 6px;
+}
+:is(body[data-touch], body[data-phone]) :is(#goal, #toast.help) { padding: 6px 12px; font-size: 1.05rem; }
+@media (max-width: 700px) { :is(body[data-touch], body[data-phone]) :is(#goal, #toast, #toast.help) { padding: 4px 10px; font-size: .9rem; line-height: 1.1; } }
+:is(body[data-touch], body[data-phone]) #messages #toast { margin-top: 0; }
+:is(body[data-touch], body[data-phone]):has(#race:not([hidden])) #messages #toast { margin-top: 1.4rem; }
 :is(body[data-touch], body[data-phone]) #race-clock { font-size: 1.6rem; }
 :is(body[data-touch], body[data-phone]) #race-detail { font-size: .8rem; line-height: 1.2; }
 

@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.3.6 is released. Build only what the current round lists.
+v0.3.7 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -154,8 +154,9 @@ not change by accident. Renew them only when `tests/layout.test.js` passes on it
 **Streaming.** Meshes and colliders load separately. Cars get a pooled body only while the ground
 under them is solid.
 
-**Driving.** Classic, or the new one that can be tried out (gears, moving weight, damage that is felt). Only `vehicles/driving-mode.js` decides which counts for a car (`ctx.driving`): ask it,
-never the setting. Classic is the start value and must keep its figures; traffic, races and small activities are always classic.
+**Driving.** Standard (gears, moving weight, damage that is felt), or Classic, the one until v0.3.6. Only `vehicles/driving-mode.js` decides which counts for a car (`ctx.driving`): ask it,
+never the setting. Races, small activities and speed traps are always Standard, without damage that is felt. Classic must keep its figures;
+traffic uses it too.
 
 **Handling.** Every value is in `vehicles/handling.js`. Only the coupe has `slideLimit: null`, so
 only it can spin on the handbrake.
@@ -165,7 +166,7 @@ only it can spin on the handbrake.
 **Tow truck.** `WORLD.workhorse`, one in the city, not in the traffic. Its winch is in `vehicles/towing.js`; take the car off the hook
 before either body goes back to its pool.
 
-**Damage.** Changes how a car looks, and with the new driving also how it drives (`harmOf`).
+**Damage.** Changes how a car looks, and with standard driving also how it drives (`harmOf`).
 
 **Health.** Hurt anyone through `health.damage(amount, cause)`. Whatever moves the player or a car by
 hand must raise its `placements` (`teleport` and `placeCar` do), or it counts as a crash.
@@ -274,6 +275,7 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.3.0** traffic and people that react and flee, the tow truck, a calmer view, new cars
 - **v0.3.5** more to do in the city: races, time trials, taxi rides, hidden things; the first music, own keys, finer streets
 - **v0.3.6** the new driving as a trial (gears, weight transfer, damage that slows the car), nothing pops up, calmer traffic
+- **v0.3.7** the new driving is the standard, Classic stays as a setting; finer nights, streets, trees, cars and people
 - **Look rounds** finer view, light, cars, buildings, trees and water
 - **v0.4** wanted level and police
 - **v0.4.5** earning and owning: one garage, keeping and repairing cars, respray, money from the activities, small arrest costs

@@ -1,3 +1,4 @@
+import { VERGE } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { CONTAINER_COLORS } from './plan-waterfront.js';
 
@@ -89,6 +90,15 @@ export function yardSpots({ outerRects }) {
     { x, z: middle.z1 + 21, side: -1, road: middle.z1 },
     { x, z: south.z0 - 21, side: 1, road: south.z0 },
   ];
+}
+
+/** The ground behind the fences of those yards, as rectangles. */
+export function yardAreas(network) {
+  const beside = network.outerRects[network.outerRects.length - 1].x0;
+  return yardSpots(network).map(({ x, side, road }) => {
+    const [near, far] = [road - side * FROM_ROAD, road - side * VERGE.yard];
+    return { x0: x - 55, x1: beside - FROM_ROAD, z0: Math.min(near, far), z1: Math.max(near, far) };
+  });
 }
 
 /** Container yards with a crane, metal halls and wire fences along the harbour road. */

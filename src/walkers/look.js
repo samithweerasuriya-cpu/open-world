@@ -196,7 +196,7 @@ export function createWalkerLooks(ctx, walkers) {
         gestures(person, entry, dt);
         character.update(dt, state, far);
         if (far < 45 && person.seated < 0.5) {
-          matrix.makeScale(0.4, 1, 0.4).setPosition(person.position.x, person.position.y + 0.012, person.position.z);
+          matrix.makeScale(0.47, 1, 0.47).setPosition(person.position.x, person.position.y + 0.012, person.position.z);
           shades.setMatrixAt(spots++, matrix);
         }
         if (entry.umbrella > 0.05 && far < 90) {

@@ -98,7 +98,7 @@ export function createLampCones(scene, lamps, props) {
       const { x: lx, y, z: lz } = near[i];
       place.setXYZW(i + 2, lx, y - 0.1, lz, width * lamp.height);
       way.setXYZW(i + 2, 0, -lamp.height, 0, 1);
-      tint.setXYZ(i + 2, lamp.light[0], lamp.light[1], lamp.light[2]);
+      tint.setXYZ(i + 2, lamp.air[0], lamp.air[1], lamp.air[2]);
     }
     for (const part of [place, way, tint]) {
       part.clearUpdateRanges();

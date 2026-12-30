@@ -35,4 +35,5 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install playwright==${{ matrix.playwright }}
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
-      - run: python tools/browser_tests.py ${{ matrix.browser }} --only "${{ matrix.only }}" --version "${{ matrix.version }}"
+      # A screen in memory: Firefox needs a window to draw in 3D here.
+      - run: xvfb-run -a -s "-screen 0 1280x1024x24" python tools/browser_tests.py ${{ matrix.browser }} --only "${{ matrix.only }}" --version "${{ matrix.version }}"

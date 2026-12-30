@@ -5,6 +5,7 @@ import { COLLISION, createPhysics } from '../src/core/physics.js';
 import { bindingsOf, rebind } from '../src/input/bindings.js';
 import { createSpeedTraps } from '../src/activities/speed-traps.js';
 import { readSaveFile, writeSaveFile } from '../src/save/save-file.js';
+import { createSave } from '../src/save/save.js';
 import { createSettings } from '../src/save/settings.js';
 import { createCarBody, driveCar, rideHeight } from '../src/vehicles/car-physics.js';
 import { createDrivingMode } from '../src/vehicles/driving-mode.js';
@@ -36,10 +37,10 @@ async function yard(type) {
       engine.begin();
     },
     /** @returns how fast it goes, how much that changed in this step in m/s, and how high it is */
-    step(controls, trial, harm = null) {
-      engine.trial = trial;
+    step(controls, standard, harm = null) {
+      engine.standard = standard;
       const before = rigid.linvel();
-      now.speed = driveCar(car, { ...idle, ...controls, engine, trial, harm });
+      now.speed = driveCar(car, { ...idle, ...controls, engine, standard, harm });
       world.step();
       const after = rigid.linvel();
       now.v = after;
@@ -52,7 +53,7 @@ async function yard(type) {
 const steps = (seconds) => Math.round(seconds / FIXED_DT);
 
 /** The rules alone, with a race and small activities that can be switched. */
-function rules(stored = { driving: 'new' }) {
+function rules(stored = { drivingStyle: 'standard' }) {
   const said = [];
   const settings = createSettings({ get: (key, other) => (key === 'settings' ? stored : other), set: () => true });
   const ctx = { events: createEventBus(), settings, vehicles: { drivenId: 7 }, race: { active: false }, runs: { active: false }, hud: { toast: (text) => said.push(text) } };
@@ -61,37 +62,64 @@ function rules(stored = { driving: 'new' }) {
 }
 
 export default async function (test) {
-  await test('classic is the start value, also for a save from before the setting, and the choice travels in a save file', () => {
-    const open = (stored) => createSettings({ get: (key, other) => (key === 'settings' ? stored : other), set: () => true }).values;
-    assert(HANDLING_VERSION === 1, 'old times count on');
-    for (const old of [null, { volume: 0.3 }, { driving: 'fast' }, { driving: true }]) assert(open(old).driving === 'classic');
-    assert(open({ driving: 'new' }).driving === 'new');
-    const { data } = readSaveFile(writeSaveFile({ version: 2, settings: { driving: 'new' } }));
-    assert(data.settings.driving === 'new');
+  await test('standard is the start value, an older save is moved to it once and told so, and the choice travels in a save file', () => {
+    const box = (stored) => {
+      const kept = new Map(stored === null ? [] : [['open-world:save', JSON.stringify(stored)]]);
+      return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key), get length() { return kept.size; }, key: (i) => [...kept.keys()][i] ?? null };
+    };
+    const visit = (storage) => createSettings(createSave(storage));
+    assert(HANDLING_VERSION === 2, 'old times are not compared');
+    for (const settings of [undefined, { volume: 0.3 }, { driving: 'classic', volume: 0.3 }, { driving: 'new' }, { drivingStyle: 'fast' }]) {
+      const storage = box({ version: 2, settings });
+      const first = visit(storage);
+      assert(first.values.drivingStyle === 'standard', JSON.stringify(settings));
+      first.set('effects', 0.4); // another setting, before the game has begun
+      const second = visit(storage);
+      assert(second.values.effects === 0.4 && second.settleDriving() && !second.settleDriving(), `not told once: ${JSON.stringify(settings)}`);
+      const third = visit(storage);
+      assert(!third.settleDriving() && third.values.drivingStyle === 'standard' && third.values.volume === (settings?.volume ?? 0.5), 'told again');
+      third.set('drivingStyle', 'classic');
+      const fourth = visit(storage);
+      assert(!fourth.settleDriving() && fourth.values.drivingStyle === 'classic', 'the choice is not kept');
+    }
+    const chosen = box({ version: 2, settings: { driving: 'classic' } });
+    const [tab, other] = [visit(chosen), visit(chosen)];
+    tab.set('drivingStyle', 'classic');
+    assert(!tab.settleDriving() && !other.settleDriving() && other.values.drivingStyle === 'classic', 'another tab takes the choice away');
+    const empty = box(null);
+    assert(!visit(empty).settleDriving() && !visit(empty).settleDriving(), 'somebody new is told about a change');
+    const file = (settings) => readSaveFile(writeSaveFile({ version: 2, settings })).data.settings.drivingStyle;
+    assert(file({ drivingStyle: 'classic' }) === 'classic' && file({ driving: 'classic' }) === undefined);
   });
 
-  await test('only the car of the player has the new driving, never in a race or a small activity, and it comes back however they end', () => {
+  await test('only the car of the player has standard driving, always in a race or a small activity, and the choice comes back however they end', () => {
     const { ctx, said, driving, values } = rules();
-    assert(driving.isNew(7) && !driving.isNew(8) && !driving.isNew(null) && driving.canHarm(7) && !driving.canHarm(8));
-    for (const what of ['race', 'runs']) {
+    assert(driving.isStandard(7) && !driving.isStandard(8) && !driving.isStandard(null) && driving.canHarm(7) && !driving.canHarm(8));
+    const contest = (what, look) => {
       ctx[what].active = true;
       ctx.events.emit(what === 'race' ? 'race_started' : 'run_started', {});
-      assert(!driving.isNew(7) && !driving.canHarm(7) && !driving.byHand);
+      assert(driving.isStandard(7) && !driving.isStandard(8) && !driving.canHarm(7), what);
+      look();
       ctx[what].active = false; // finished, stopped, failed or reset: it only asks whether one is on
-      assert(driving.isNew(7));
-    }
-    assert(said.length === 2, 'it says so each time');
+    };
     values.gears = 'manual';
-    assert(driving.byHand);
+    for (const what of ['race', 'runs']) {
+      contest(what, () => assert(driving.byHand, 'gears by hand are allowed'));
+      assert(driving.isStandard(7) && driving.canHarm(7) && driving.byHand);
+    }
+    assert(said.length === 0, 'nothing to say with standard driving');
     values.damageDrives = false;
     assert(!driving.canHarm(7));
-    values.driving = 'classic';
-    assert(!driving.isNew(7) && !driving.byHand && !driving.canHarm(7));
-    ctx.events.emit('race_started', {});
-    assert(said.length === 2, 'nothing to say with classic driving');
+    values.damageDrives = true;
+    values.drivingStyle = 'classic';
+    for (const what of ['race', 'runs']) {
+      contest(what, () => assert(!driving.byHand, 'no gears by hand for somebody who cannot see that setting'));
+      assert(!driving.isStandard(7) && !driving.byHand && !driving.canHarm(7));
+    }
+    assert(said.length === 2, 'it says so each time');
   });
 
-  await test('a car that has had the new driving drives classic exactly like one that never had', async () => {
+  await test('a car that has had standard driving drives classic exactly like one that never had', async () => {
     for (const type in HANDLING) {
       const [a, b] = [await yard(type), await yard(type)];
       for (const y of [a, b]) y.place();
@@ -110,16 +138,16 @@ export default async function (test) {
     }
   });
 
-  await test('the new driving is another one: weight moves, and a hurt car is slower', async () => {
+  await test('standard driving is another one: weight moves, and a hurt car is slower', async () => {
     const y = await yard('saloon');
-    const after = (trial, harm) => {
+    const after = (standard, harm) => {
       y.place();
-      for (let i = 0; i < steps(8); i++) y.step({ throttle: 1 }, trial, harm);
-      return y.step({}, trial, harm).speed;
+      for (let i = 0; i < steps(8); i++) y.step({ throttle: 1 }, standard, harm);
+      return y.step({}, standard, harm).speed;
     };
-    const [classic, trial, hurt] = [after(false), after(true), after(true, wholeHarm)];
-    assert(Math.abs(trial / classic - 1) < 0.06, `${classic} and ${trial} m/s after 8 s`);
-    assert(hurt < trial * 0.92, `hurt ${hurt}, whole ${trial}`);
+    const [classic, standard, hurt] = [after(false), after(true), after(true, wholeHarm)];
+    assert(Math.abs(standard / classic - 1) < 0.06, `${classic} and ${standard} m/s after 8 s`);
+    assert(hurt < standard * 0.92, `hurt ${hurt}, whole ${standard}`);
     assert(Math.abs(after(false, wholeHarm) - classic) < 0.05, 'classic feels no damage');
   });
 
@@ -141,7 +169,7 @@ export default async function (test) {
             }
             last = Math.abs(now.speed - last);
             const [push, rpm, gear, v, height] = [now.change, now.engine.rpm, now.engine.gear, now.speed, now.y];
-            const where = `${type} ${name}, to ${from ? 'classic' : 'new'}${harm ? ', hurt' : ''}`;
+            const where = `${type} ${name}, to ${from ? 'classic' : 'standard'}${harm ? ', hurt' : ''}`;
             now = y.step(controls, !from, harm);
             assert(now.change < push + 0.12, `${where}: a push of ${now.change.toFixed(2)} m/s, before ${push.toFixed(2)}`);
             assert(Math.abs(now.speed - v) < last + 0.3, `${where}: ${v.toFixed(1)} to ${now.speed.toFixed(1)} m/s`);
@@ -164,8 +192,8 @@ export default async function (test) {
     }
   });
 
-  await test('speed traps count only after ten seconds of classic driving, and say so', () => {
-    const { ctx, said, driving, values } = rules();
+  await test('speed traps count only after ten seconds of standard driving, and say so', () => {
+    const { ctx, said, driving, values } = rules({ drivingStyle: 'classic' });
     const spots = { trapA: { x: 0, z: 0, dirX: 1, dirZ: 0, half: 5 } };
     const plan = createCityPlan(1);
     const [lane] = plan.network.segments;
@@ -188,17 +216,17 @@ export default async function (test) {
     const wait = (seconds) => { for (let i = 0; i < steps(seconds); i++) driving.fixedUpdate(FIXED_DT); };
     wait(1);
     pass();
-    assert(sent.length === 0 && best.trapA === undefined && traps.result === null && said.length === 1, 'counted with the new driving');
-    values.driving = 'classic';
-    wait(TRAPS.classic - 1);
+    assert(sent.length === 0 && best.trapA === undefined && traps.result === null && said.length === 1, 'counted with classic driving');
+    values.drivingStyle = 'standard';
+    wait(TRAPS.standard - 1);
     pass();
     assert(sent.length === 0 && said.length === 2, 'counted too early');
     wait(1.1);
     pass();
     assert(sent.length === 1 && best.trapA === 108 && traps.result?.value === 108, 'does not count again');
-    values.driving = 'new';
+    values.drivingStyle = 'classic';
     wait(0.1);
-    values.driving = 'classic';
+    values.drivingStyle = 'standard';
     wait(1);
     pass();
     assert(sent.length === 1, 'a short change breaks the ten seconds');

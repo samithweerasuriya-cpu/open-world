@@ -141,7 +141,7 @@ export default async function (test) {
   });
 
   await test('every setting survives a save file, and older saves keep their choices', () => {
-    const chosen = { quality: 'low', fov: 61, sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, music: 0.35, muted: true, sprint: 'toggle', keys: { horn: 'KeyB' }, pad: { hook: 15 }, motion: 'less', textSize: 1.2, hudSize: 1.3, dayLength: 48, hours24: false, weather: 'fog', padVibrate: false, driving: 'new', gears: 'manual', damageDrives: false };
+    const chosen = { quality: 'low', fov: 61, sensitivity: 1.5, invertY: true, frameLimit: 30, limitSuggested: true, touch: { controls: 'off', size: 1.2, opacity: 0.5, left: true, gas: true, vibrate: false }, graphics: { shadows: 'ultra', edges: 'off' }, volume: 0.25, effects: 0, ambience: 0.7, music: 0.35, muted: true, sprint: 'toggle', keys: { horn: 'KeyB' }, pad: { hook: 15 }, motion: 'less', textSize: 1.2, hudSize: 1.3, dayLength: 48, hours24: false, weather: 'fog', padVibrate: false, drivingStyle: 'classic', gears: 'manual', damageDrives: false };
     const from = createSave(memory());
     const settings = createSettings(from);
     assert(Object.keys(settings.values).sort().join() === Object.keys(chosen).sort().join(), 'a new setting must be added to this test');

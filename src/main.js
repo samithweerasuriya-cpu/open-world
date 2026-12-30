@@ -648,7 +648,10 @@ async function createGame(physics, progress, sounds) {
   let photoOver = false; // so was photo mode
   ctx.resume = () => {
     ctx.photo.hide();
-    if (!overlay.hidden && ctx.menu.screen === 'main') ctx.hud.flash(); // the view jumps from the street to the player
+    if (!overlay.hidden && ctx.menu.screen === 'main') {
+      ctx.hud.flash(); // the view jumps from the street to the player
+      if (!params.has('bench') && settings.settleDriving()) ctx.hud.toast('Cars now have gears and weight you can feel. The driving you know is still there: Settings, Game, Driving: Classic', 9);
+    }
     overlay.hidden = true;
     delete document.body.dataset.screen;
     ctx.cityMap.hide();

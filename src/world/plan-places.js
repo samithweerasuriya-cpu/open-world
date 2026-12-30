@@ -1,6 +1,6 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
 import * as exact from '../core/exact-math.js';
-import { GRASS_HEIGHT } from './block-shapes.js';
+import { TARMAC_HEIGHT } from './block-shapes.js';
 import { planClockTower } from './clock-tower.js';
 import { cornersOf } from './footprint.js';
 import { yawAlong, yawFacing } from './plan-streets.js';
@@ -106,7 +106,7 @@ export function dressCarPark(rng, points, add) {
       const ends = [at(along, across - DEEP / 2), at(along, across + DEEP / 2)];
       if (!ends.every((p) => fits(p, 0.3))) continue;
       const line = at(along, across);
-      add.marking({ x: line.x, z: line.z, sx: DEEP, sz: 0.12, yaw: yawAlong(-dirZ, dirX), hex: WHITE, y: GRASS_HEIGHT + 0.012 });
+      add.marking({ x: line.x, z: line.z, sx: DEEP, sz: 0.12, yaw: yawAlong(-dirZ, dirX), hex: WHITE, y: TARMAC_HEIGHT + 0.012 });
       const bay = [-1, 1].map((k) => at(along + BAY / 2, across + (k * DEEP) / 2));
       if (parked < MOST_PARKED && rng.chance(0.38) && bay.every((p) => fits(p, 0.3))) {
         const spot = at(along + BAY / 2, across);

@@ -121,7 +121,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     if (!seated) return null;
     const { type, speed, car } = ctx.entities.get(state.vehicleId, 'vehicle');
     driven.type = type;
-    driven.engine = ctx.driving?.isNew(state.vehicleId) ? ctx.vehicles.engine : null;
+    driven.engine = ctx.driving?.isStandard(state.vehicleId) ? ctx.vehicles.engine : null;
     driven.speed = speed;
     driven.throttle = car?.throttle ?? 0;
     driven.grounded = car?.grounded ?? 0;

@@ -1,31 +1,32 @@
 /**
- * Which driving counts for a car now: the classic one, or the new one that is still being tried out (gears and revs, weight that moves,
- * damage that can be felt). The only place that decides it: physics, engine, damage, sound, speedometer and controls all ask here.
- * Only the car the player drives can have the new one. Races and small activities are always classic, so that results compare.
+ * Which driving counts for a car now: the standard one (gears and revs, weight that moves, damage that can be felt), or classic, the one
+ * until v0.3.6. The only place that decides it: physics, engine, damage, sound, speedometer and controls all ask here.
+ * Only the car the player drives has the standard one, traffic never. Races and small activities are always standard, whatever is chosen,
+ * and without damage that is felt, so that results compare.
  */
 export function createDrivingMode(ctx) {
-  let since = Infinity; // seconds without the new driving, Infinity when it has not been on yet
-  const chosen = () => ctx.settings?.values.driving === 'new';
+  let since = Infinity; // seconds of standard driving, Infinity when classic has not been on yet
+  const classic = () => ctx.settings?.values.drivingStyle === 'classic';
   const contest = () => Boolean(ctx.race?.active || ctx.runs?.active);
   const mode = {
     /** @param {number | null} id of a car */
-    isNew: (id) => id !== null && id === ctx.vehicles.drivenId && chosen() && !contest(),
-    /** Gears are changed by hand. */
+    isStandard: (id) => id !== null && id === ctx.vehicles.drivenId && (!classic() || contest()),
+    /** Gears are changed by hand, in races too. Whoever has chosen classic does not see that setting, so it counts for nothing then. */
     get byHand() {
-      return mode.isNew(ctx.vehicles.drivenId) && ctx.settings.values.gears === 'manual';
+      return !classic() && mode.isStandard(ctx.vehicles.drivenId) && ctx.settings?.values.gears === 'manual';
     },
     /** Hard hits change how this car drives. */
-    canHarm: (id) => mode.isNew(id) && ctx.settings.values.damageDrives,
-    /** Seconds that classic driving has been on without a break. */
-    get classicFor() {
+    canHarm: (id) => mode.isStandard(id) && !contest() && ctx.settings.values.damageDrives,
+    /** Seconds that standard driving has been on without a break. */
+    get standardFor() {
       return since;
     },
     fixedUpdate(dt) {
-      since = chosen() && !contest() ? 0 : since + dt;
+      since = classic() && !contest() ? 0 : since + dt;
     },
     dispose: () => stops.forEach((stop) => stop?.()),
   };
-  const tell = () => chosen() && ctx.hud?.toast('Classic driving counts here. Yours is back afterwards');
+  const tell = () => classic() && ctx.hud?.toast('Standard driving counts here. Yours is back afterwards');
   const stops = ['race_started', 'run_started'].map((name) => ctx.events.on(name, tell));
   return mode;
 }

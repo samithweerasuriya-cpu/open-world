@@ -3,22 +3,45 @@ const element = (id) => document.getElementById(id);
 /** Messages, the interaction prompt and the F3 performance overlay. */
 export function createHud(ctx) {
   const toastEl = element('toast');
+  const messagesEl = element('messages');
   const promptEl = element('prompt');
   const statsEl = element('stats');
   const fadeEl = element('fade');
   let toastTimer = 0;
+  let helping = 0; // until when a message that helps must stay, in milliseconds
+  let waiting = null; // the last other message that came meanwhile
   let promptText = '';
   let dark = false;
   const window1s = { time: 0, frames: 0, worst: 0 };
 
   const hud = {
-    /** @param {number} [seconds] how long it stays */
-    toast(text, seconds = 2.6) {
+    /**
+     * @param {number} [seconds] how long it stays
+     * @param {boolean} [help] about recovery, damage or health: larger, the first goal steps back for it, and only another one replaces it
+     */
+    toast(text, seconds = 2.6, help = false) {
+      const now = performance.now();
+      if (!help && now < helping) {
+        waiting = [text, seconds];
+        return;
+      }
+      helping = help ? now + seconds * 1000 : 0;
+      waiting = null;
       toastEl.textContent = text;
+      toastEl.classList.toggle('help', help);
+      messagesEl.classList.toggle('alone', help || Boolean(ctx.phone) || ctx.input?.source === 'touch'); // a phone has no room for both
       toastEl.classList.add('on');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('on'), seconds * 1000);
+      toastTimer = setTimeout(() => {
+        helping = 0;
+        toastEl.classList.remove('on');
+        if (waiting) return hud.toast(...waiting);
+        toastTimer = setTimeout(() => messagesEl.classList.remove('alone'), 200); // once it has faded, the goal comes back
+        return undefined;
+      }, seconds * 1000);
     },
+    /** A message that has to be seen: what happened to the player or the car, and what to do now. */
+    help: (text, seconds = 4) => hud.toast(text, seconds, true),
     /** Brief fade to cover a teleport. */
     flash() {
       fadeEl.style.transition = 'none';

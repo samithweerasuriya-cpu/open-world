@@ -67,8 +67,8 @@ export function createCarBody(physics, id) {
   }
   return {
     id, rigid, colliders, controller, steer: 0,
-    // Only for the new driving, see driving-mode.js.
-    trial: false, // the springs are set for it
+    // Only for standard driving, see driving-mode.js.
+    standard: false, // the springs are set for it
     load: [1, 1, 1, 1], // weight on each wheel, against that of the parked car
     flat: -1, // the wheel without air
     sunk: 0, // metres it has sunk so far
@@ -80,6 +80,22 @@ export function createCarBody(physics, id) {
     locked: false, // the handbrake holds the rear wheels
     loose: false, // on dirt, grass or gravel
   };
+}
+
+/** Put a body back as `createCarBody` made it, so that nothing of the car that had it is left. Place and speed are set by who takes it. */
+export function restoreCarBody(car) {
+  const { controller } = car;
+  const { compression, relaxation } = HANDLING[car.id].suspension;
+  for (let i = 0; i < 4; i++) {
+    controller.setWheelRadius(i, BODIES[car.id].wheel.radius);
+    controller.setWheelSuspensionCompression(i, compression);
+    controller.setWheelSuspensionRelaxation(i, relaxation);
+    controller.setWheelSteering(i, 0);
+    controller.setWheelEngineForce(i, 0);
+    controller.setWheelBrake(i, 0);
+  }
+  car.load.fill(1);
+  Object.assign(car, { steer: 0, standard: false, flat: -1, sunk: 0, grounded: 0, throttle: 0, slip: 0, pace: 0, locked: false, loose: false });
 }
 
 const scratch = { velocity: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
@@ -125,10 +141,10 @@ function level(rigid, q) {
 
 /**
  * Apply one step of driving.
- * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number, slow?: number, trial?: boolean, engine?: object, harm?: object }} controls
+ * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number, slow?: number, standard?: boolean, engine?: object, harm?: object }} controls
  *   throttle and steer are -1..1; steer > 0 is right. Pass null for a parked car.
  *   slow: only from traffic, how hard to slow down in m/s², in place of the brake pedal's all or nothing
- *   trial: the new driving counts, see driving-mode.js. engine: only the player's car, see engine.js, stepped here. harm: with the new driving, what hard hits have done to the car, see `harmOf` in damage.js
+ *   standard: standard driving counts, not classic, see driving-mode.js. engine: only the player's car, see engine.js, stepped here. harm: with standard driving, what hard hits have done to the car, see `harmOf` in damage.js
  * @returns {number} forward speed in m/s
  */
 export function driveCar(car, controls) {
@@ -143,10 +159,10 @@ export function driveCar(car, controls) {
   const speed = v.x * fx + v.y * fy + v.z * fz;
   const top = h.topSpeed * KMH;
   const parked = !controls;
-  const { throttle = 0, steer = 0, handbrake = false, offRoad = false, flooded = false, wet = 0, trial = false, engine: motor = null } = controls ?? {};
-  const harm = trial ? controls.harm : null;
+  const { throttle = 0, steer = 0, handbrake = false, offRoad = false, flooded = false, wet = 0, standard = false, engine: motor = null } = controls ?? {};
+  const harm = standard ? controls.harm : null;
   if (motor) motor.update(FIXED_DT, speed, flooded ? 0 : throttle, car.grounded > 0);
-  const give = trial ? motor.force * (harm ? harm.power : 1) : 1;
+  const give = standard ? motor.force * (harm ? harm.power : 1) : 1;
 
   let engine = 0;
   let brake = 0;
@@ -162,7 +178,7 @@ export function driveCar(car, controls) {
   } else if (throttle < 0) {
     if (speed > 0.8) brake = h.brake;
     else engine = h.acceleration * 0.7 * throttle * give * clamp01(1 + speed / (h.reverseSpeed * KMH));
-  } else brake = trial ? h.engineBraking * motor.drag : h.engineBraking;
+  } else brake = standard ? h.engineBraking * motor.drag : h.engineBraking;
   // Low gears: hold back part of the hill so a slope does not stall the car.
   if (engine !== 0 && Math.sign(fy) === Math.sign(engine)) engine += GRAVITY * fy * h.hillAssist;
   if (offRoad && Math.abs(speed) > 1) {
@@ -185,9 +201,9 @@ export function driveCar(car, controls) {
   const surface = (offRoad ? h.looseGrip : 1 - (1 - h.wetGrip) * wet) * WORLD.grip;
   const drivenWheels = h.drive === 'all' ? 4 : 2;
   if (!parked) sink(car, harm ? harm.burst : -1);
-  const resets = car.trial && !trial; // back to classic driving: the springs as they were
-  if (trial && !car.trial) car.load.fill(1);
-  car.trial = trial;
+  const resets = car.standard && !standard; // back to classic driving: the springs as they were
+  if (standard && !car.standard) car.load.fill(1);
+  car.standard = standard;
   let grounded = 0;
   for (let i = 0; i < 4; i++) {
     const isFront = i < 2;
@@ -198,7 +214,7 @@ export function driveCar(car, controls) {
     controller.setWheelBrake(i, ((brake / 4 + (rearBrake ? (h.handbrake / 2) * (1 - catching) : 0) + (harm?.burst === i ? HARM.flatDrag : 0)) * h.mass) * FIXED_DT);
     controller.setWheelSteering(i, isFront ? car.steer : 0);
     const rearGrip = rearBrake ? h.handbrakeGrip + (h.rearGrip * 1.2 - h.handbrakeGrip) * catching : h.rearGrip;
-    controller.setWheelFrictionSlip(i, (isFront ? h.frontGrip : rearGrip) * surface * (trial ? weigh(car, h, i, harm) : 1));
+    controller.setWheelFrictionSlip(i, (isFront ? h.frontGrip : rearGrip) * surface * (standard ? weigh(car, h, i, harm) : 1));
     if (resets) {
       controller.setWheelSuspensionCompression(i, h.suspension.compression);
       controller.setWheelSuspensionRelaxation(i, h.suspension.relaxation);
@@ -210,7 +226,7 @@ export function driveCar(car, controls) {
   if (!parked) rigid.wakeUp();
   controller.updateVehicle(FIXED_DT, undefined, COLLISION.castSolid);
 
-  if (trial && grounded === 0) level(rigid, q);
+  if (standard && grounded === 0) level(rigid, q);
   if (!parked && grounded > 0) {
     // Rapier applies tyre side forces near the centre of mass, which hides body roll.
     let side = 0;
@@ -220,12 +236,12 @@ export function driveCar(car, controls) {
       along += controller.wheelForwardImpulse(i) ?? 0;
     }
     const lever = rideHeight(car.id) + h.centreOfMass;
-    const lean = side * lever * (trial ? h.trial.bodyRoll : h.bodyRoll); // along the car's forward axis
+    const lean = side * lever * (standard ? h.standard.bodyRoll : h.bodyRoll); // along the car's forward axis
     // Stop the yaw that would carry a caught slide round into a spin.
     const w = rigid.angvel(scratch.spin);
     const inertia = (h.mass / 12) * (BODIES[car.id].width ** 2 + BODIES[car.id].length ** 2);
     const steady = -w.y * inertia * catching * 5 * FIXED_DT;
-    const nod = -along * lever * (trial ? h.trial.bodyPitch : h.bodyPitch); // about the car's right-hand axis
+    const nod = -along * lever * (standard ? h.standard.bodyPitch : h.bodyPitch); // about the car's right-hand axis
     const rx = 1 - 2 * (q.y * q.y + q.z * q.z);
     const ry = 2 * (q.x * q.y + q.w * q.z);
     const rz = 2 * (q.x * q.z - q.w * q.y);

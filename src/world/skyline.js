@@ -5,8 +5,8 @@ import { shared, SHARED_GLSL } from './shader-kit.js';
 
 /** Rows of far blocks behind the hills: distance from the middle of the map, how many, tallest, and how much haze takes away. */
 const ROWS = [
-  { away: 640, count: 34, low: 55, high: 125, haze: 0.62 },
-  { away: 780, count: 38, low: 70, high: 190, haze: 0.8 },
+  { away: 640, count: 34, low: 52, high: 88, haze: 0.62 },
+  { away: 780, count: 38, low: 74, high: 120, haze: 0.74 },
 ];
 const FROM = -120; // metres; further west is the sea
 
@@ -80,8 +80,8 @@ export function createSkyline(scene, seed) {
         vec3 slate = uHorizon * vec3(0.5, 0.56, 0.62) * (0.88 + 0.24 * abs(vOut.x));
         // Storeys, only as a hint.
         slate *= 0.94 + 0.06 * step(0.45, fract(vAt.y / 3.6)) * smoothstep(0.9, 0.3, fwidth(vAt.y / 3.6));
-        // The haze is thickest near the ground, and in bad weather everywhere.
-        float haze = clamp(vHaze + 0.3 * smoothstep(70.0, 10.0, vAt.y) + uMist * 1.6 + uRain * 0.25, 0.0, 1.0);
+        // Behind the hills (34 m high) towers rise out of the haze instead of standing on it. It is thickest near the ground, and in bad weather everywhere.
+        float haze = clamp(vHaze + 0.3 * smoothstep(100.0, 30.0, vAt.y) * step(-500.0, vAt.x) + 0.3 * smoothstep(70.0, 10.0, vAt.y) + uMist * 1.6 + uRain * 0.25, 0.0, 1.0);
         vec3 col = mix(slate, uHorizon, haze);
         if (uNight > 0.0) {
           vec2 room = vec2((vAt.x + vAt.z) / 4.5, vAt.y / 3.6);

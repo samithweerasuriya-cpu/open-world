@@ -1,3 +1,4 @@
+import { VERGE } from '../src/config.js';
 import { buildLayer } from '../src/world/chunk-builder.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { blockAt } from '../src/world/block-shapes.js';
@@ -41,6 +42,7 @@ export default async function (test) {
       const plan = createCityPlan(seed);
       const seen = new Set();
       let compared = 0;
+      let verges = 0;
       for (const chunk of flatten(plan)) {
         // Only the ground: buildings take long and are not walked on.
         const group = buildLayer('far', { ...chunk, buildings: [], structures: [], markings: [] }, plan, {});
@@ -74,7 +76,13 @@ export default async function (test) {
           const top = drawnAt(x, z);
           if (!top) continue;
           const found = groundAt(plan, x, z, top.y);
-          assert(DRAWN[top.kind].includes(found), `seed ${seed}: ${found} at ${x.toFixed(1)}, ${z.toFixed(1)}, but kind ${top.kind} is drawn`);
+          // Outside the city the ground shader draws a pavement beside the roads (VERGE), on the terrain itself.
+          const { cityRect, outerRects } = plan.network;
+          const wide = VERGE.pavement;
+          const paved = top.kind === GROUND.terrain && x > cityRect.x1
+            && outerRects.some((r) => x >= r.x0 - wide && x <= r.x1 + wide && z >= r.z0 - wide && z <= r.z1 + wide);
+          verges += paved;
+          assert(paved ? found === 'pavement' : DRAWN[top.kind].includes(found), `seed ${seed}: ${found} at ${x.toFixed(1)}, ${z.toFixed(1)}, but kind ${top.kind} is drawn`);
           if (top.kind === GROUND.terrain) assert((found === 'sand') === (x < plan.network.cityRect.x0 - 12), `seed ${seed}: ${found} at ${x.toFixed(1)}`);
           assert(groundAt(plan, x, z, top.y + (top.kind === GROUND.terrain ? 4 : 1.2)) === 'pavement', 'on top of something');
           seen.add(found);
@@ -82,6 +90,7 @@ export default async function (test) {
         }
       }
       assert(SURFACES.every((s) => seen.has(s)), `seed ${seed}: met only ${[...seen]}`);
+      assert(verges > 5, `seed ${seed}: only ${verges} points beside the outer roads`);
       assert(compared > 12000, `seed ${seed}: only ${compared} points`);
     }
   });

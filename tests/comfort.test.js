@@ -1,3 +1,4 @@
+import { createHud } from '../src/ui/hud.js';
 import { ACTIONS, actionsOf, bindingsOf, buttonList, keyMap, keyName, ownOf, rebind } from '../src/input/bindings.js';
 import { createGamepad } from '../src/input/gamepad.js';
 import { createInput } from '../src/input/input.js';
@@ -8,6 +9,34 @@ import { assert } from './run.js';
 const open = (stored) => createSettings({ get: (key, other) => (key === 'settings' ? stored : other), set: () => true });
 
 export default async function (test) {
+  await test('a message that helps stays its time, the first goal steps back for it, and another message waits', async () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<div id="messages"><div id="goal">Now follow the blue line</div><div id="toast"></div></div><div id="prompt"></div><div id="stats"></div><div id="fade"></div>';
+    const real = ['messages', 'goal', 'toast', 'prompt', 'stats', 'fade'].map((id) => document.getElementById(id)).filter(Boolean);
+    real.forEach((el) => (el.id = `real-${el.id}`)); // the page has its own
+    document.body.append(box);
+    try {
+      const hud = createHud({});
+      const toast = document.getElementById('toast');
+      const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+      hud.toast('Edge of the map', 9);
+      hud.help('Press R again', 0.3);
+      assert(toast.textContent === 'Press R again' && toast.matches('.help.on'), 'the help does not come at once');
+      hud.toast('Graphics: low', 0.2);
+      assert(toast.textContent === 'Press R again', 'another message takes its place');
+      hud.help('Back on the road', 0.3);
+      assert(toast.textContent === 'Back on the road', 'the next help has to wait');
+      hud.toast('Graphics: high', 0.2);
+      await pause(400);
+      assert(toast.textContent === 'Graphics: high' && toast.matches('.on:not(.help)'), 'the message that waited is lost');
+      await pause(300);
+      assert(!toast.matches('.on'), 'it stays');
+    } finally {
+      box.remove();
+      real.forEach((el) => (el.id = el.id.slice(5)));
+    }
+  });
+
   await test('at the start every key and button does one thing where it counts, and has a name', () => {
     for (const kind of ['key', 'pad']) assert(Object.keys(ownOf(kind, bindingsOf(kind, undefined))).length === 0);
     assert(new Set(Object.values(bindingsOf('key'))).size === actionsOf('key').length);

@@ -127,7 +127,9 @@ const MIRROR = `${VIEW_POSITION}
     // alpha says. Never remove more than the pixel has, or shadows on wet road turn black.
     vec3 has = sceneLight(here) / max(shown * (1.0 - texture2D(tScene, here).a) * clear, 1e-5);
     cover *= min(1.0, min(has.r, min(has.g, has.b)));
-    gl_FragColor.rgb = (sceneLight(uv) - shown) * cover;
+    // Lamps and their cones are added after the curve. Taken back to plain light their red alone grows many times over.
+    vec3 seen = min(sceneLight(uv), vec3(mix(1000.0, NIGHT_MOST, uNight)));
+    gl_FragColor.rgb = (seen - shown) * cover;
   }`;
 
 /** How much open sky lies between each pixel and the sun on screen: 0 behind a roof, 1 in a gap. */
@@ -270,7 +272,7 @@ export function createLastPass(renderer, scene, camera) {
   const blurDown = quad(BLUR, { ...view, tShade: { value: shadeB.texture }, across: { value: new THREE.Vector2() } });
   const tScene = { value: picture.texture };
   const makeMirror = quad(MIRROR, { ...shared, ...view, tScene, cameraWorld: { value: camera.matrixWorld }, haze: { value: new THREE.Vector2() } }, {
-    DETAIL: 2, REACH: mirror.reach.toFixed(1), STEPS: mirror.steps, EDGE: mirror.edge.toFixed(3),
+    DETAIL: 2, REACH: mirror.reach.toFixed(1), STEPS: mirror.steps, EDGE: mirror.edge.toFixed(3), NIGHT_MOST: mirror.nightMost.toFixed(2),
   });
   const makeShafts = quad(SHAFTS, { tDepth: view.tDepth, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } }, { SAMPLES: shafts.samples, REACH: shafts.reach.toFixed(2) });
   const join = quad(JOIN, {
