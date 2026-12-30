@@ -16,12 +16,12 @@ import { WORLD } from '../src/worlds/world.js';
 import { assert } from './run.js';
 
 /** The traffic of a city without the rest of the game: no car has a body, so ten minutes take a second or two. */
-export function createTown(seed, share = 1) {
+export function createTown(seed, share = 1, police = 0) {
   const plan = createCityPlan(seed);
   const entities = createEntityStore();
   const types = Object.keys(WORLD.vehicles);
-  const spare = Array.from({ length: TRAFFIC.most }, (_, i) => entities.create({
-    transform: createTransform(), vehicle: { type: types[i % types.length], slot: { hidden: true, matrix: new THREE.Matrix4() }, speed: 0, car: null, guided: true, occupied: false },
+  const spare = Array.from({ length: TRAFFIC.most + police }, (_, i) => entities.create({
+    transform: createTransform(), vehicle: { type: i < TRAFFIC.most ? types[i % types.length] : WORLD.patrol, slot: { hidden: true, matrix: new THREE.Matrix4() }, speed: 0, car: null, guided: true, occupied: false },
   }));
   const vehicles = {
     spare, drivenId: null, setDriver() {}, setGuided() {},

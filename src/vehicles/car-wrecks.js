@@ -54,15 +54,19 @@ export function pushIn(position, whole, count, at, strength, worn = null) {
   const flat = Math.hypot(at.x, at.z * 0.5) || 1;
   const way = [-at.x / flat, (-at.z * 0.5) / flat];
   let moved = false;
+  const { x: ax, y: ay, z: az } = at;
   for (let i = 0; i < count * 3; i += 3) {
-    if (Math.abs(whole[i + 2] - at.z) >= reach || Math.abs(whole[i] - at.x) >= reach) continue; // most of the car
-    const far = Math.hypot(whole[i] - at.x, (whole[i + 1] - at.y) * 0.8, whole[i + 2] - at.z);
-    if (far >= reach) continue;
+    const dz = whole[i + 2] - az;
+    const dx = whole[i] - ax;
+    if (dz >= reach || dz <= -reach || dx >= reach || dx <= -reach) continue; // most of the car
+    const dy = (whole[i + 1] - ay) * 0.8;
+    const far = dx * dx + dy * dy + dz * dz;
+    if (far >= reach * reach) continue;
     moved = true;
-    const share = (1 - (far / reach) ** 2) ** 2;
+    const share = (1 - far / (reach * reach)) ** 2;
     const push = deep * share * (0.82 + 0.36 * crumple(whole[i], whole[i + 1], whole[i + 2]));
     const [x, z] = [position[i] + way[0] * push - whole[i], position[i + 2] + way[1] * push - whole[i + 2]];
-    const scale = Math.min(1, DAMAGE.dent.most / (Math.hypot(x, z) || 1)); // however often it is hit
+    const scale = Math.min(1, DAMAGE.dent.most / (Math.sqrt(x * x + z * z) || 1)); // however often it is hit
     position[i] = whole[i] + x * scale;
     position[i + 1] = whole[i + 1] - push * 0.18;
     position[i + 2] = whole[i + 2] + z * scale;

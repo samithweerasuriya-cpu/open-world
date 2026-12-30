@@ -1,6 +1,6 @@
 import { cycleSeconds } from './loop-synth.js';
 import { ENGINES } from './loops.js';
-import { AUDIO, HORN, PASSING } from './spec.js';
+import { AUDIO, ENGINE, HORN, PASSING } from './spec.js';
 
 const TYPES = Object.keys(ENGINES);
 const IDS = [...TYPES.map((type) => `engine-${type}-0-coast`), 'roll-hard', 'horn'];
@@ -37,15 +37,16 @@ export function createTrafficSounds(ctx, mixer) {
         }
         const { loops } = voice;
         const { type } = car.vehicle;
+        const engine = ENGINE[type].recording ?? type;
         const p = car.transform.render.position;
         const distance = Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]);
         const carry = distance >= PASSING.far ? 0 : Math.min(1, PASSING.near / distance) * (1 - distance / PASSING.far);
         const side = ((p.x - e[12]) * e[0] + (p.y - e[13]) * e[1] + (p.z - e[14]) * e[2]) / (distance + 1.5);
         const speed = Math.abs(car.v);
-        const lowest = ENGINES[type].speeds[0];
+        const lowest = ENGINES[engine].speeds[0];
         const rpm = lowest * (0.85 + Math.min(1.5, (speed % 7) * 0.09 + speed * 0.035) + Math.max(0, car.push) * 0.08);
         const cutoff = 700 + 5000 * carry;
-        for (let i = 0; i < TYPES.length; i++) loops.set(i, TYPES[i] === type ? PASSING.engine * carry * (0.6 + Math.max(0, car.push) * 0.2) : 0, cycleSeconds(lowest) / cycleSeconds(rpm), cutoff);
+        for (let i = 0; i < TYPES.length; i++) loops.set(i, TYPES[i] === engine ? PASSING.engine * carry * (0.6 + Math.max(0, car.push) * 0.2) : 0, cycleSeconds(lowest) / cycleSeconds(rpm), cutoff);
         loops.set(ROLL, PASSING.roll * carry * Math.min(1.2, speed / 14), 0.8 + Math.min(0.5, speed / 40), cutoff * 1.3);
         const horn = HORN[type];
         const loud = distance >= PASSING.hornFar ? 0 : Math.min(1, PASSING.hornNear / distance) * (1 - distance / PASSING.hornFar);

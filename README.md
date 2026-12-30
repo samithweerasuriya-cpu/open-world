@@ -24,28 +24,25 @@ the people in the street take it when you drive on the pavement.
 | **Traffic and people** that react to what you do. | **Day, night and weather.** Rain, storms, fog and wet roads. |
 | ![A yellow tow truck pulls a white saloon, its front wheels off the ground, past a row of shops](docs/media/tow.jpg) | ![A dented red coupe in the rain at night, with a neon sign and lit shops along the street](docs/media/damage.jpg) |
 | **Tow any car** with the truck and its winch. | **Damage you can see:** dents, cracked glass and broken lamps. |
-| ![The towers of the city from above on a grey day, with roofs and the haze behind them](docs/media/city.jpg) | ![A man stands on the wooden boardwalk by shops with awnings, with a loading crane and a rusty shed across the water](docs/media/boardwalk.jpg) |
+| ![The towers of the city from above on a grey day, with roofs and the haze behind them](docs/media/city.jpg) | ![People walk along the wooden boardwalk, past shops with awnings and café tables, with containers and a rusty shed across the water](docs/media/boardwalk.jpg) |
 | **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, shops, beach and docks. |
 | ![An off-road car drives along the harbour road, between fences, rusty sheds and loading cranes](docs/media/harbour-road.jpg) | ![The city map with the names of streets and places, and the starts of races and activities](docs/media/map.jpg) |
 | **Drive out to the harbour** and the wasteland. | **Always something to do:** races, activities and speed traps on the map. |
 
-## New in 0.3.7
+## New in 0.4.0
 
-- **The new driving is the standard:** gears, weight you can feel in bends and when braking, and damage that slows the car or
-  pulls it to one side. The driving from before is still there under Settings, Game, "Driving: Classic", also in the middle of a drive.
-- **Races, activities and speed traps always use it,** without the damage, so that results compare. Speed traps count after ten
-  seconds of it. Your older results are kept but not compared, and older challenge links say so. Tin boats and photo tasks stay found.
-- **Gears by hand** are allowed in races too.
-- **Help is easier to see:** after a crash, a larger message says how to get back on the road, and the first goal steps back for it.
-- **A burst tyre stays with its car:** sometimes another parked car stood with one wheel too low.
-- **Nights with clearer light:** pools of light under the street lamps, lamps over front doors, windows that light up one by one behind
-  their blinds, and haze at the far end of a street.
-- **A finer city by day:** softer trees and planters, walls that show the weather, asphalt with grain, and a harbour road with kerbs,
-  cracks, worn yards and grass along the fences. More people walk near you, on the boardwalk too.
-- **Finer cars and people:** rounder roofs, new wheels and lamps, clearer glass, softer shadows and deeper folds in clothes.
-- **A calmer picture:** windows far away flicker less.
+![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg)
 
-**Earlier:** 0.3.6 made details, street furniture and trees come and go gradually and traffic clear its own knots, 0.3.5 brought two more races, three more activities, speed traps, tin boats and photo tasks, a page with all results,
+- **Police.** Hit somebody, ram a car or pull a driver out, and whoever saw it takes out a phone. Once the call is through, or a
+  police car has seen it, five bars beside the small map show how badly they want you: from one car that follows you up to roadblocks.
+- **Ways to get away.** Get out of their sight. The blue circle on both maps is where they look for you: leave it, stand still where
+  they do not see you, or change cars unseen. The auto parts shop paints your car in a new colour. Police only know what they have seen.
+- **Caught?** Stand still beside them for three seconds and they take you away. You are let go at once and lose nothing but the way.
+- **Take a police car** yourself, and the horn (<kbd>H</kbd>) turns the siren on and off.
+- **Rather without?** Settings, Game, "Police" switches them off, also in the middle of a chase. Races and activities never have any.
+- **Crashed cars no longer stay in the street:** traffic drives on after a crash, or is gone once you look away. Before, some cars stood there for good.
+
+**Earlier:** 0.3.7 made the new driving the standard and brought finer nights, streets, trees, cars and people, 0.3.6 made details, street furniture and trees come and go gradually and traffic clear its own knots, 0.3.5 brought two more races, three more activities, speed traps, tin boats and photo tasks, a page with all results,
 the first music, own keys and gamepad buttons, a finer city and milder crashes, 0.3.0 traffic and people who react, the tow
 truck, new car bodies and a calmer view, 0.1.6 photographed surfaces, visible damage, two small activities and the same city in
 every browser, 0.1.5 day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds, 0.1.2 the
@@ -72,7 +69,7 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 | <kbd>Shift</kbd> | Left stick pressed | Sprint |
 | <kbd>Space</kbd> | A | Jump, or handbrake |
 | <kbd>E</kbd> | Y | Enter or exit a car |
-| <kbd>H</kbd> | Left stick pressed | Horn |
+| <kbd>H</kbd> | Left stick pressed | Horn, or the siren in a police car |
 | <kbd>V</kbd> | RB, or right stick pressed | First or third person |
 | <kbd>G</kbd> | LB | In the tow truck: hook up the car behind it, or let it go |
 | <kbd>C</kbd> <kbd>X</kbd> | D-pad up, left | In the tow truck: winch in, winch out |
@@ -90,12 +87,11 @@ button with its name. Hold the phone sideways.
 
 What is planned, in this order. Plans can change, and there are no dates.
 
-1. **Police:** a wanted level, chases and ways to get away.
-2. **Better looks, bit by bit:** finer buildings, shops, harbour and water.
-3. **Earning and owning:** a garage, cars to keep, repair and respray, and money from the activities.
-4. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
-5. **Combat:** stylised, with no gore.
-6. **Missions and a story:** side jobs and a safehouse.
+1. **Earning and owning:** money from the activities, and a garage with cars to keep, repair and respray.
+2. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+3. **Better looks, bit by bit:** finer buildings, shops, harbour and water.
+4. **Combat:** stylised, with no gore.
+5. **Missions and a story:** side jobs and a safehouse.
 
 ## How it is made
 

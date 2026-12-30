@@ -1,6 +1,6 @@
 import { MAP } from '../config.js';
 import { damp } from '../core/transform.js';
-import { drawDot, drawPlayer, iconOf, MAP_COLORS, paintCity, strokeRoute } from './map-art.js';
+import { drawDot, drawPlayer, drawSearch, iconOf, MAP_COLORS, paintCity, strokeRoute } from './map-art.js';
 import { createMarkerSpread } from './map-markers.js';
 
 const ICON = 18;
@@ -66,6 +66,16 @@ export function createMinimap(ctx, city) {
       if (race.active) strokeRoute(g, race.course.points, raceProgress(race), MAP_COLORS.race, scale, 3);
       if (navigation.waypoint) strokeRoute(g, navigation.route, navigation.progress, MAP_COLORS.route, scale, 3.5);
       g.restore();
+      const { area } = ctx.police;
+      if (area) {
+        const [dx, dz] = [(area.x - centre.x) * scale, (area.z - centre.z) * scale];
+        g.save();
+        g.beginPath();
+        g.arc(half, half, half - 2, 0, Math.PI * 2);
+        g.clip();
+        drawSearch(g, half + dx * Math.cos(yaw) - dz * Math.sin(yaw), half + dx * Math.sin(yaw) + dz * Math.cos(yaw), area.r * scale);
+        g.restore();
+      }
 
       const shown = markers.at(locations, ICON / (vehicleId === null ? MAP.footScale : MAP.carScale));
       for (let i = 0; i < locations.length; i++) {

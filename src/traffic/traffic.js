@@ -3,12 +3,14 @@ import { TRAFFIC } from '../config.js';
 import * as exact from '../core/exact-math.js';
 import { createRng } from '../core/rng.js';
 import { yawOf } from '../core/transform.js';
+import { nearestLanePoint } from '../roads/lane-graph.js';
 import { createJunctionRules } from '../roads/junction-rules.js';
 import { closestOn, lengthsOf, pointAlong } from '../roads/polyline.js';
 import { BODIES } from '../vehicles/car-models.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 import { HANDLING } from '../vehicles/handling.js';
 import { DRIVERS, follow, pickDriver, secondsFor, speedBefore } from './driver.js';
+import { WORLD } from '../worlds/world.js';
 import { createRoutes } from './routes.js';
 import { createWay } from './way.js';
 
@@ -22,6 +24,7 @@ const LET_IN = 45; // seconds somebody has given way before the others let them 
 const HOLD = 5; // seconds that whoever backed up out of a knot leaves the room to the others
 const STOP_SHORT = 1.2; // metres before the end of a lane, behind the stop line
 const LANE = 3.5;
+const SIREN = { heard: 42, aside: 0.9, past: -2.2, slow: 5 }; // metres round it, metres to the kerb and to the middle, m/s of those who let it pass
 /** The same people coming to a stop line: they roll up to it instead of keeping a distance in seconds. */
 const STOPPING = Object.fromEntries(Object.entries(DRIVERS).map(([id, spec]) => [id, { ...spec, follow: 0.5 }]));
 const clamp = (v, least, most) => Math.max(least, Math.min(most, v));
@@ -61,7 +64,7 @@ export function createTraffic(ctx, { sight, signals }) {
       v: 0, push: 0, steer: 0, yaw: 0, body: false,
       gap: Infinity, lead: 0, blocker: null, stop: Infinity, limit: 0, why: '',
       turn: null, turnIn: Infinity, committed: false, blink: 0, blinkFor: 0, changing: 0,
-      waited: 0, stuck: 0, honk: 0, quiet: 0, ignore: null, ignoreFor: 0, tried: 0, reverse: 0, waits: false, hold: 0, wait: 0, odd: 0, taste: 0, spare: 0,
+      failed: 0, hunt: null, urgent: null, aside: false, waited: 0, stuck: 0, honk: 0, quiet: 0, ignore: null, ignoreFor: 0, tried: 0, reverse: 0, waits: false, hold: 0, wait: 0, odd: 0, taste: 0, spare: 0,
       controls: { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, slow: 0 },
     };
   });
@@ -78,6 +81,8 @@ export function createTraffic(ctx, { sight, signals }) {
   let amount = 0; // cars of this level
   let share = null; // fixed share of them, for measuring; null follows the clock
   let started = false;
+  let patrols = 0; // police cars that should be out
+  let called = null; // and where they are called to
   const p = {};
   const q = {};
   const from = new THREE.Vector3();
@@ -201,8 +206,60 @@ export function createTraffic(ctx, { sight, signals }) {
     for (let i = car.way.at; i >= 0; i--) if (car.way.pieces[i].kind === 'lane') return routes.wayOf(car.way.pieces[i]);
     return null;
   };
+  /** The street nearest to a place. */
+  const streetAt = (x, z) => {
+    let best = null;
+    for (const segment of segments) {
+      const { distance } = closestOn(segment, x, z, q);
+      if (!best || distance < best.distance) best = { distance, id: segment.id };
+    }
+    return best.id * 2;
+  };
+  /** The route of a police car: the quicker way to the street where somebody was seen, from either end; to search round it, any street near by. */
+  const hurryTo = (car, start) => {
+    const { x, z, around } = car.urgent;
+    let list = null;
+    if (!around) {
+      const street = streetAt(x, z);
+      let least = Infinity;
+      for (const goal of [street, street + 1]) {
+        const lane = routes.lanes[goal][0];
+        if (!lane) continue;
+        if (goal === start) {
+          if (car.way.piece.kind === 'lane' && routes.wayOf(car.way.piece) === start && closestOn(lane, x, z, q).along < car.way.s - 5) continue; // it is behind
+          list = null;
+          break; // on this street already
+        }
+        const found = routes.find(start, goal, isOpen);
+        const metres = found?.reduce((sum, way) => sum + routes.lanes[way][0].length, 0) ?? Infinity;
+        if (metres < least) [least, list] = [metres, found];
+      }
+    }
+    if (!list) {
+      const near = [];
+      for (const [lane] of routes.lanes) {
+        if (!lane || !isOpen(routes.wayOf(lane)) || routes.wayOf(lane) === start) continue;
+        const middle = lane.points[Math.floor(lane.points.length / 2)];
+        if (Math.hypot(middle.x - x, middle.z - z) < Math.max(90, around)) near.push(routes.wayOf(lane));
+      }
+      if (near.length) list = routes.find(start, rng.pick(near), isOpen);
+    }
+    if (!list) return false;
+    if (car.goal) car.goal.taken = false;
+    car.goal = null;
+    car.route = list;
+    return true;
+  };
+  /** Forget what was planned beyond the next junction. */
+  const forgetPlan = (car) => {
+    const keep = car.way.piece.kind === 'lane' && !car.committed ? car.way.at + 1 : car.way.at + 2;
+    if (car.way.pieces.length > keep) car.way.pieces.length = keep;
+    if (car.way.pieces.at(-1).kind !== 'lane') car.way.pieces.push(routes.laneAfter(car.way.pieces.at(-1)));
+    car.route = [];
+  };
   /** A place further on, on the other side of the player if possible, so that trips lead past. */
   const chooseTrip = (car, start) => {
+    if (car.urgent) return hurryTo(car, start);
     const { x, z } = ctx.focus.position;
     let best = null;
     const wantsSpot = car.spot === null && rng.chance(TRAFFIC.park.share);
@@ -302,9 +359,10 @@ export function createTraffic(ctx, { sight, signals }) {
     if (closedJunctions.has(turn.junction) || !isOpen(routes.wayOf(routes.laneAfter(turn.edge)))) return 'street closed';
     const lamp = rules.lamp(turn, signals.time);
     const distance = car.turnIn - car.length / 2 - STOP_SHORT;
-    if (lamp === 'red') return 'red light';
+    const { urgent } = car; // the police with their siren on: through at red, but behind everybody who has green
+    if (lamp === 'red' && !urgent) return 'red light';
     // At amber: on, when it is too late to stop, or for a left turn that has waited for the others all through green.
-    if (lamp === 'amber' && distance > (car.v * car.v) / (2 * driver.amber) && !(car.waited > 6 && turn.edge.turn === 'left')) return 'amber light';
+    if (lamp === 'amber' && !urgent && distance > (car.v * car.v) / (2 * driver.amber) && !(car.waited > 6 && turn.edge.turn === 'left')) return 'amber light';
     // The street behind the junction has to have room for the whole car.
     const exit = routes.laneAfter(turn.edge);
     const end = exit.points[0];
@@ -323,7 +381,7 @@ export function createTraffic(ctx, { sight, signals }) {
         if (!c.committed) {
           // It has given way for very long, and this car can still stop: let it in.
           if (c.why === 'giving way' && c.waited > LET_IN && c.waited > car.waited && c.turnIn < 10 && distance > (car.v * car.v) / (2 * driver.brake) && rules.lamp(other, signals.time) !== 'red') return 'giving way';
-          if (!rules.yields(turn, other) || rules.lamp(other, signals.time) === 'red' || c.turnIn > 70) continue;
+          if (!(rules.yields(turn, other) || (urgent && lamp === 'red')) || rules.lamp(other, signals.time) === 'red' || c.turnIn > 70) continue;
           if (c.v < 0.5 && c.waited > 1) continue; // it waits itself
         }
         const u0 = span(c, c.turnIn + b0 - c.length / 2);
@@ -513,6 +571,53 @@ export function createTraffic(ctx, { sight, signals }) {
     events.emit('horn_sounded', { vehicleId: car.id, reason, seconds, position: { x, y, z } });
   };
 
+  const sirens = []; // cars with their siren on
+  /** Is anybody in this lane between two places along it? */
+  const isBusy = (car, lane, s0, s1) => {
+    const mine = bodyOf.get(car.id);
+    return others.some((body) => {
+      if (body === mine || body.person || Math.abs(body.x - mine.x) > 50 || Math.abs(body.z - mine.z) > 50) return false;
+      closestOn(lane, body.x, body.z, q);
+      return q.across > -1.2 && q.across < 2 && q.distance < 3 && q.along > s0 && q.along < s1;
+    });
+  };
+  /** Room for a siren: the others keep to the kerb and slow down, and whoever has it on passes them over the middle of the street. */
+  const makeWay = (car) => {
+    const { way } = car;
+    const { piece } = way;
+    if (car.urgent) {
+      if (piece.kind !== 'lane') return;
+      const busy = isBusy(car, piece, way.s, way.s + 14 + car.v * 1.5);
+      // Too close behind somebody to steer out: back a little first.
+      if (busy && car.v < 0.3 && car.gap < 4.5 && car.gap < car.stop && !car.reverse && Math.abs(way.across() - SIREN.past) > 0.3) {
+        const behind = rearBlocked(car);
+        if (!behind || behind.car?.state === 'drive') {
+          backUp(car, 5.5 - car.gap);
+          car.hold = 0;
+          car.aside = false;
+          way.shifts.length = Math.min(way.shifts.length, 1);
+          return;
+        }
+      }
+      if (car.reverse > 0) return;
+      if (busy === car.aside || (busy && way.shifts.length > 1)) return;
+      car.aside = busy;
+      way.shift(busy ? SIREN.past : 0, Math.max(busy && car.gap < 9 ? 5.5 : 9, car.v * 0.9));
+      return;
+    }
+    const mine = bodyOf.get(car.id);
+    const near = sirens.some(({ id }) => {
+      const body = bodyOf.get(id);
+      if (!body) return false;
+      const [dx, dz] = [body.x - mine.x, body.z - mine.z];
+      return Math.hypot(dx, dz) < SIREN.heard && Math.abs(dz * mine.dirX - dx * mine.dirZ) < 9;
+    });
+    if (near) car.limit = Math.min(car.limit, SIREN.slow);
+    if (near === car.aside || piece.kind !== 'lane' || (near && (way.shifts.length > 1 || piece.laneIndex < routes.lanes[routes.wayOf(piece)].length - 1))) return;
+    car.aside = near;
+    way.shift(near ? SIREN.aside : 0, 9);
+  };
+
   /** Everything a driver decides ten times a second. */
   const think = (car) => {
     const { way, driver } = car;
@@ -530,6 +635,7 @@ export function createTraffic(ctx, { sight, signals }) {
       ahead += way.pieces[i].length;
     }
     car.limit = limit;
+    if (car.urgent || sirens.length || car.aside) makeWay(car);
 
     car.gap = search(car, reach);
     car.blocker = seen.body;
@@ -809,6 +915,7 @@ export function createTraffic(ctx, { sight, signals }) {
   };
   const stun = (car, seconds) => {
     car.state = 'stunned';
+    car.failed = 0; // times it could not find back
     car.wait = seconds;
     car.odd = 0;
     car.reverse = 0;
@@ -817,11 +924,12 @@ export function createTraffic(ctx, { sight, signals }) {
     vehicles.setDriver(car.id, null);
   };
   /** After a knock: back on the way if the car stands so that it can, else it stays until nobody looks. */
-  const recover = (car) => {
+  const recover = (car, [wide, straight] = [9, 0.35]) => {
     const { position, rotation: r } = car.transform.current;
     const fx = -2 * (r.x * r.z + r.w * r.y);
     const fz = -(1 - 2 * (r.x * r.x + r.y * r.y));
     car.wait = 2.5;
+    car.failed += 1;
     if (1 - 2 * (r.x * r.x + r.z * r.z) < 0.7) return;
     let best = null;
     for (const lanes of routes.lanes) {
@@ -829,12 +937,13 @@ export function createTraffic(ctx, { sight, signals }) {
         const [a, b] = [lane.points[0], lane.points[lane.points.length - 1]];
         if (Math.min(a.x, b.x) - 40 > position.x || Math.max(a.x, b.x) + 40 < position.x || Math.min(a.z, b.z) - 40 > position.z || Math.max(a.z, b.z) + 40 < position.z) continue;
         const found = closestOn(lane, position.x, position.z);
-        if (found.distance > 9 || found.along > lane.length - 9 || found.dirX * fx + found.dirZ * fz < 0.35) continue;
+        if (found.distance > wide || found.along > lane.length - 9 || found.dirX * fx + found.dirZ * fz < straight) continue;
         if (!best || found.distance < best.distance) best = { ...found, lane };
       }
     }
     if (!best) return;
     car.way.begin(best.lane, best.along);
+    car.aside = false;
     car.way.shifts.push({ from: best.across, to: best.across, start: car.way.driven - 1, length: 0.5 });
     car.way.shift(0, 12);
     car.route = [];
@@ -843,6 +952,21 @@ export function createTraffic(ctx, { sight, signals }) {
     car.stuck = 0;
     car.turn = null;
   };
+  /** A police car that stood across the street, far off and without a body: it comes round into the lane, and does not jump there. */
+  const comeRound = (car, dt) => {
+    const { position, rotation: r } = car.transform.current;
+    const [fx, fz] = [-2 * (r.x * r.z + r.w * r.y), -(1 - 2 * (r.x * r.x + r.y * r.y))];
+    const lane = nearestLanePoint(network.graph, position.x, position.z)?.edge;
+    if (!lane || 1 - 2 * (r.x * r.x + r.z * r.z) < 0.7) return true;
+    const { dirX, dirZ } = closestOn(lane, position.x, position.z);
+    const side = dirX * fx + dirZ * fz < 0 ? -1 : 1; // the lanes of both directions are near
+    const off = angle(yawOf(dirX * side, dirZ * side) - yawOf(fx, fz));
+    if (Math.abs(off) < 0.35) return true;
+    spin.setFromAxisAngle(UP, yawOf(fx, fz) + clamp(off, -0.8 * dt, 0.8 * dt));
+    vehicles.guide(car.id, from.copy(position), spin, Math.sign(off) * 0.4, 0);
+    return false;
+  };
+  let hunter = null; // police/chase.js drives a car that follows somebody by eye
   const giveUp = (car) => {
     if (car.goal) car.goal.taken = false;
     if (car.spot) car.spot.taken = false;
@@ -888,7 +1012,7 @@ export function createTraffic(ctx, { sight, signals }) {
     stats.recycled += 1;
   };
   const place = (car, lane, s) => {
-    Object.assign(car, { kind: pickDriver(rng.next), taste: rng.range(0, 100), route: [], goal: null, spot: null, reverse: 0, hold: 0, tried: 0, stuck: 0, waited: 0, ignore: null, honk: 0, quiet: rng.range(2, 6), blink: 0, blinkFor: 0, changing: 0, odd: 0, turn: null, committed: false, gap: Infinity, stop: Infinity, why: '', wait: 0 });
+    Object.assign(car, { kind: pickDriver(rng.next), taste: rng.range(0, 100), route: [], goal: null, spot: null, reverse: 0, hold: 0, tried: 0, stuck: 0, waited: 0, ignore: null, honk: 0, quiet: rng.range(2, 6), blink: 0, blinkFor: 0, changing: 0, odd: 0, aside: false, turn: null, committed: false, gap: Infinity, stop: Infinity, why: '', wait: 0 });
     car.driver = DRIVERS[car.kind];
     car.vehicle.passenger = (car.id * 7 + Math.floor(car.taste)) % 4 === 0;
     car.way.begin(lane, s);
@@ -910,17 +1034,26 @@ export function createTraffic(ctx, { sight, signals }) {
     stats.spawned += 1;
   };
   /** @param {boolean} anywhere at the start of the game nobody has looked yet */
+  const isPatrol = (car) => car.vehicle.type === WORLD.patrol;
+  /** Police cars there should be now: all that are called, else at most one in four, or a quiet street would hold little else. */
+  const patrolsNow = () => called ? patrols : Math.min(patrols, Math.floor(wanted() / 4));
   const spawn = (anywhere) => {
-    const pool = cars.filter((car) => car.state === 'away');
+    // Police cars take the place of others: first, until enough of them are out.
+    const away = cars.filter((car) => car.state === 'away');
+    const missing = active.filter(isPatrol).length < patrolsNow();
+    const theirs = missing ? away.filter(isPatrol) : [];
+    const pool = theirs.length ? theirs : away.filter((car) => !isPatrol(car));
     if (!pool.length) return false;
     const centre = ctx.focus.position;
-    for (let i = 0; i < (anywhere ? 40 : 8); i++) {
+    const near = theirs.length && !anywhere ? called : null; // where it is needed: it comes from near by, and towards it
+    for (let i = 0; i < (anywhere || near ? 40 : 8); i++) {
       const lane = network.graph.edges[rng.int(0, network.graph.edges.length - 1)];
       const s = rng.range(9, lane.length - 14);
       if (lane.kind !== 'lane' || lane.length < 26 || !isOpen(routes.wayOf(lane)) || !rng.chance(Math.min(1, lane.length / 90))) continue;
       const at = pointAlong(lane, s, 0, {});
       const far = Math.hypot(at.x - centre.x, at.z - centre.z);
       if (far > reachNow() || far < (anywhere ? 16 : TRAFFIC.close)) continue;
+      if (near && (Math.hypot(at.x - near.x, at.z - near.z) > TRAFFIC.called || (near.x - at.x) * at.dirX + (near.z - at.z) * at.dirZ < 0)) continue;
       if (!anywhere && !sight.hidden(at.x, at.z)) continue;
       if (others.some((body) => Math.hypot(body.x - at.x, body.z - at.z) < 16 && (body.car ? body.car.state !== 'parked' : closestOn(lane, body.x, body.z).distance < 2.4))) continue;
       place(rng.pick(pool), lane, s);
@@ -930,18 +1063,23 @@ export function createTraffic(ctx, { sight, signals }) {
   };
   const reachNow = () => Math.min(TRAFFIC.reach, (ctx.quality?.viewDistance ?? 400) * 0.85);
   let emptied = false; // while one of the small activities runs, nobody new comes
-  const wanted = () => emptied ? 0 : Math.round(amount * (share ?? busyAt(ctx.clock.minutes)));
+  // Police that are called come at any hour, also when hardly anybody else is out.
+  const wanted = () => emptied || !amount ? 0 : Math.max(called ? patrols : 0, Math.round(amount * (share ?? busyAt(ctx.clock.minutes))));
 
   const population = () => {
     sight.aim(ctx.camera, ctx.quality.viewDistance);
     const centre = ctx.focus.position;
     let extra = active.length - wanted();
+    // A police car that is called in takes the place of another one.
+    let makeRoom = extra >= 0 && active.filter(isPatrol).length < patrolsNow() && cars.some((car) => isPatrol(car) && car.state === 'away');
     for (let i = active.length - 1; i >= 0; i--) {
       const car = active[i];
       const { x, z } = car.transform.current.position;
       const far = Math.hypot(x - centre.x, z - centre.z);
-      const lost = far > reachNow() + 25 || (car.state === 'stunned' && car.wait < 0) || car.stuck > 28;
-      if (car.id === vehicles.drivenId || !(lost || extra > 0) || !sight.hidden(x, z)) continue;
+      const lost = far > reachNow() + 25 || (car.state === 'stunned' && car.failed > 0) || car.stuck > 28
+        || (called && isPatrol(car) && Math.hypot(x - called.x, z - called.z) > TRAFFIC.called + 20); // another one is nearer
+      if (car.id === vehicles.drivenId || car.hunt || car.state === 'block' || !(lost || extra > 0 || (makeRoom && !isPatrol(car))) || !sight.hidden(x, z)) continue;
+      makeRoom = false;
       vanish(car);
       extra -= 1;
     }
@@ -975,6 +1113,8 @@ export function createTraffic(ctx, { sight, signals }) {
     due -= dt;
     if (due <= 0) {
       due = 0.25;
+      sirens.length = 0;
+      for (const car of cars) if (car.vehicle.siren && !car.vehicle.slot.hidden) sirens.push(car);
       population();
       // Cars the player took and left come back to the traffic when nobody looks.
       for (const car of cars) {
@@ -1007,12 +1147,19 @@ export function createTraffic(ctx, { sight, signals }) {
         else guide(car, dt);
         // Somebody jumps out in front of it.
         if (car.push < -6.5 && car.v > 4 && car.blocker && !car.blocker.car) sound(car, 0.7, 'close');
+      } else if (car.state === 'hunt') {
+        if (car.body) hunter(car, dt);
+        else if (!traffic.rejoin(car)) stun(car, 4);
       } else {
         car.wait -= dt;
         car.v = 0;
         if (car.wait <= 0 && car.state === 'parked') setOff(car);
-        else if (car.wait <= 0 && car.state === 'stunned' && car.wait > -60) recover(car);
-        if (!car.body) vehicles.guide(car.id, car.transform.current.position, car.transform.current.rotation, 0, 0);
+        else if (car.wait <= 0 && car.state === 'stunned') {
+          if (!isPatrol(car)) recover(car);
+          else if (car.body || comeRound(car, dt)) recover(car, [13, 0.1]);
+          else continue;
+        }
+        if (car.state !== 'hunt' && !car.body) vehicles.guide(car.id, car.transform.current.position, car.transform.current.rotation, 0, 0);
       }
       car.honk = Math.max(0, car.honk - dt);
       car.quiet = Math.max(0, car.quiet - dt);
@@ -1045,6 +1192,59 @@ export function createTraffic(ctx, { sight, signals }) {
       amount = Math.min(TRAFFIC.most, most);
       if (!amount) this.clear();
       else if (!started) this.fill();
+    },
+    /** @param {(car: object, dt: number) => void} drive one step of a car that is in the state `hunt` */
+    setHunter(drive) {
+      hunter = drive;
+    },
+    /** Off the lanes: from now on the hunter drives it. It needs a body. */
+    pursue(car) {
+      giveUp(car);
+      Object.assign(car, { state: 'hunt', reverse: 0, hold: 0, ignore: null, odd: 0, turn: null, committed: false, blink: 0 });
+    },
+    /**
+     * Stands cars across a street, where nobody can see them come: neither where they are now nor where they will be.
+     * @param {object[]} chosen police cars @param {{ x: number, z: number, yaw: number }[]} places @returns {boolean} whether they stand there
+     */
+    block(chosen, places) {
+      const room = ({ x, z }) => sight.hidden(x, z) && !others.some((body) => !chosen.some((car) => car.id === body.id) && Math.hypot(body.x - x, body.z - z) < (body.person ? 4 : 7));
+      if (!places.every(room) || !chosen.every((car) => car.state === 'away' || (active.includes(car) && sight.hidden(car.transform.current.position.x, car.transform.current.position.z)))) return false;
+      chosen.forEach((car, i) => {
+        if (car.state !== 'away') vanish(car);
+        const { x, z, yaw } = places[i];
+        Object.assign(car, { kind: 'normal', driver: DRIVERS.normal, route: [], v: 0, stuck: 0, reverse: 0, hold: 0, odd: 0, turn: null, committed: false, blink: 0, blocker: null, why: '', wait: 0, yaw, state: 'block', body: false });
+        car.vehicle.occupied = car.vehicle.guided = true;
+        vehicles.visuals.setHidden(car.vehicle.slot, false, rng.pick(BODIES[car.vehicle.type].colors));
+        active.push(car);
+        vehicles.placeCar(car.id, x, rideHeight(car.vehicle.type), z, yaw);
+        vehicles.guide(car.id, car.transform.current.position, car.transform.current.rotation, 0, 0);
+        noteCars();
+      });
+      return true;
+    },
+    /** Back to the lanes from wherever it is. @returns {boolean} false when no lane is near that goes its way */
+    rejoin(car) {
+      recover(car, [13, 0.1]);
+      if (car.state === 'drive') return true;
+      car.wait = 0;
+      if (!car.hunt) stun(car, 2);
+      return false;
+    },
+    stun,
+    /**
+     * A police car on its way to somebody: faster, and through red lights. null: an ordinary one again.
+     * @param {{ x: number, z: number, dirX: number, dirZ: number } | null} to @param {number} [around] metres to search round it
+     */
+    setUrgent(car, to, around = 0) {
+      car.urgent = to && { x: to.x, z: to.z, dirX: to.dirX, dirZ: to.dirZ, around };
+      car.kind = to ? 'police' : 'normal';
+      car.driver = DRIVERS[car.kind];
+      if (to && car.state === 'drive' && car.way.piece.kind !== 'around') forgetPlan(car);
+    },
+    /** @param {number} count police cars among the others, never on top of them @param {{ x: number, z: number } | null} [at] where they are called to */
+    setPatrols(count, at = null) {
+      patrols = count;
+      called = at;
     },
     /** All of them out at once, whatever the hour: for measuring. null: by the clock again. */
     setShare(value) {

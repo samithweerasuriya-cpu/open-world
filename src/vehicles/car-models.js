@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GeoBuilder } from '../world/geo-builder.js';
 import { createSkin, lineArches, loftCabin, loftSkin, STYLES } from './car-body.js';
 import { addDeck, addEnds, addSides, addTop, beam, BLACK, DARK } from './car-parts.js';
+import { addLivery } from './car-livery.js';
 
 export { buildWheelGeometry } from './car-parts.js';
 
@@ -44,6 +45,8 @@ export const BODIES = {
     colors: [0xc4922c],
   },
 };
+/** The police drive the saloon in their own paint: the same shape, `like` it wherever a table goes by type. bar: how far back on the roof the lights stand. */
+BODIES.patrol = { ...BODIES.saloon, like: 'saloon', bar: 0.34, colors: [0xc9c4b2] };
 const SEAT = 0x4a4238;
 const WHITE = 0xffffff;
 
@@ -52,6 +55,8 @@ const GLASS_GAP = 0.036; // metres kept between the interior and the glass
 
 const mix = (a, b, t) => a + (b - a) * t;
 const boxy = (id) => id === 'offroader' || id === 'towtruck';
+/** Whose shape a type has. */
+const shapeOf = (id) => BODIES[id].like ?? id;
 const DOOR_LIFT = 0.08; // of the hull: the middle of the front doors above the middle of the car
 
 /**
@@ -60,6 +65,7 @@ const DOOR_LIFT = 0.08; // of the hull: the middle of the front doors above the 
  */
 export function buildCarGeometry(id) {
   const body = BODIES[id];
+  const shape = shapeOf(id);
   const skin = createSkin(body, STYLES[id]);
   const { W, L, H, c, wheel, belt } = skin;
   const paint = new GeoBuilder();
@@ -86,10 +92,11 @@ export function buildCarGeometry(id) {
   ], 0x2a3134, { top: null });
 
   addInterior(trim, { c, belt, W, boxy: boxy(id), cards: [wheel.back - skin.arch - 0.02, skin.hub + skin.arch + 0.03], between: W - 0.94 }, body.eye);
-  const lamps = addEnds(paint, trim, skin, id);
+  const lamps = addEnds(paint, trim, skin, shape);
   const handle = doorPoint(new THREE.Vector3(), id, 1, 0, 'handle').toArray();
-  addSides(paint, trim, skin, id, handle);
-  addTop(paint, trim, skin, id);
+  addSides(paint, trim, skin, shape, handle);
+  addTop(paint, trim, skin, shape);
+  if (body.bar !== undefined) addLivery(trim, skin, body.bar);
   if (body.boom) addDeck(paint, trim, skin, body.boom);
   return {
     paint: paint.smooth(58).merge(cabin.smooth(60)).build(), trim: trim.build(), glass: glass.build(), far: buildFar(id, 1), low: buildFar(id, 0),
@@ -233,6 +240,7 @@ function buildFar(id, detail) {
     spare.transform(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 0.1, L / 2));
     g.merge(spare);
   }
+  if (body.bar !== undefined) addLivery(g, skin, body.bar, detail > 0 ? 1 : 0);
   if (body.boom) {
     const [y, z] = body.boom;
     for (const side of [-1, 1]) beam(g, [side * 0.34, belt, L / 2 - 1.95], [side * 0.05, y - 0.05, z - 0.08], 0.14, 0x24282a);

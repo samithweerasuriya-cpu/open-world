@@ -1,7 +1,7 @@
 import { MAP } from '../config.js';
 import { LOCATION_TYPES, streetName } from '../names.js';
 import { pointAlong } from '../roads/polyline.js';
-import { drawDot, drawPlayer, iconOf, MAP_COLORS, paintCity, strokeRoute } from './map-art.js';
+import { drawDot, drawPlayer, drawSearch, iconOf, MAP_COLORS, paintCity, strokeRoute } from './map-art.js';
 import { createMarkerSpread } from './map-markers.js';
 import { headingOf, raceProgress } from './minimap.js';
 
@@ -125,6 +125,8 @@ export function createCityMap(ctx, city) {
     if (race.active) strokeRoute(g, race.course.points, raceProgress(race), MAP_COLORS.race, view.zoom);
     if (navigation.waypoint) strokeRoute(g, navigation.route, navigation.progress, MAP_COLORS.route, view.zoom, 5);
     g.restore();
+    const { area } = ctx.police;
+    if (area) drawSearch(g, screenX(area.x), screenY(area.z), area.r * view.zoom);
 
     taken.length = 0;
     lastLabel.clear();

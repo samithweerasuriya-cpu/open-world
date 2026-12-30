@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GHOST } from '../config.js';
 import { CAR_NAMES } from '../names.js';
+import { WORLD } from '../worlds/world.js';
 import { buildCarGeometry } from '../vehicles/car-models.js';
 import { shared } from '../world/shader-kit.js';
 import { createPath, GHOST_RATE, LONGEST_GHOST, placeAt, readPath, samplesFor } from './ghost-path.js';
@@ -17,7 +18,7 @@ export function createGhostSystem(ctx) {
   const { race, events, entities, plan, scene } = ctx;
   const store = ctx.save.ghosts;
   const path = createPath();
-  const meshes = Object.fromEntries(Object.keys(CAR_NAMES).map((car) => [car, createMesh(car)]));
+  const meshes = Object.fromEntries(Object.keys(CAR_NAMES).filter((car) => car !== WORLD.patrol).map((car) => [car, createMesh(car)]));
   let run = 0;
   let recording = false;
   let shown = null; // { path, time, mesh }

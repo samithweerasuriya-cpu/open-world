@@ -52,9 +52,10 @@ export function createReactions(ctx, walkers, { traffic }) {
     if (person.active && person.act !== 'sit') walkers.goOn(person);
   };
   const act = (person, kind, x, z) => {
+    if (person.react === 'call' && kind !== 'flee') return; // on the phone: only fear ends that
     if (!person.active || person.act === 'down' || person.react === 'flee' || person.react === 'dodge' || person.react === 'help') return;
     const onRoad = walkers.onRoad(person);
-    if (person.act === 'sit' && kind !== 'flee' && kind !== 'film' && kind !== 'help') {
+    if (person.act === 'sit' && kind !== 'flee' && kind !== 'film' && kind !== 'help' && kind !== 'call') {
       if (kind === 'shout') say(person, voice(person, 'shout'), 0.8);
       return; // from the chair
     }
@@ -318,7 +319,7 @@ export function createReactions(ctx, walkers, { traffic }) {
         }
       }
       face(person, person.reactX, person.reactZ, dt);
-      if (react !== 'help') person.why = { look: 'looks what happened', back: 'steps back', shout: 'shouts', film: 'films it' }[react] ?? react;
+      if (react !== 'help') person.why = { look: 'looks what happened', back: 'steps back', shout: 'shouts', film: 'films it', call: 'calls the police' }[react] ?? react;
       return true;
     },
     /** Somebody is gone. */

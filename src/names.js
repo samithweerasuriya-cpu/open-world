@@ -6,7 +6,12 @@ export const CAR_NAMES = {
   coupe: 'Corvane S',
   offroader: 'Brant X',
   towtruck: 'Haskin Tow',
+  patrol: 'Calder Watch car',
 };
+
+/** The police, and the word on their doors. vehicles/car-livery.js has the letters C E I L O P only. */
+export const POLICE_NAME = 'Calder City Watch';
+export const POLICE_WORD = 'POLICE';
 
 export const SHOP_NAMES = [
   'Harbor Lane Grocery', 'Tidewash Laundry', 'Pell & Daughters Hardware', 'Copper Ladle Diner',

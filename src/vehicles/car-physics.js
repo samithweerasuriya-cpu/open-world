@@ -170,7 +170,7 @@ export function driveCar(car, controls) {
   else if (flooded) brake = h.engineBraking * 3;
   else if (controls.slow !== undefined && throttle >= 0) {
     brake = Math.min(h.brake, controls.slow);
-    engine = h.acceleration * throttle * clamp01(1 - (speed / top) ** 2);
+    engine = h.acceleration * throttle * give * clamp01(1 - (speed / top) ** 2);
   }
   else if (throttle > 0) {
     if (speed < -0.5) brake = h.brake;

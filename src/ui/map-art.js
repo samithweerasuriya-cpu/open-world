@@ -4,7 +4,7 @@ import { cornersOf } from '../world/footprint.js';
 /** Colours shared by the minimap, the city map and its legend. */
 export const MAP_COLORS = {
   sea: '#2f4049', land: '#4c4b42', sand: '#6d6656', road: '#a9a89f', block: '#5f615d', park: '#52603f',
-  building: '#77776f', deck: '#7d7364', works: '#6a675e', route: '#6fb4ea', race: '#f0b04a', player: '#ffffff',
+  building: '#77776f', deck: '#7d7364', works: '#6a675e', route: '#6fb4ea', race: '#f0b04a', police: '90, 190, 235', player: '#ffffff',
 };
 
 const shapeOf = (g, points) => {
@@ -252,6 +252,17 @@ export function drawPlayer(g, x, y, turn, size = 9) {
   g.stroke();
   g.fill();
   g.restore();
+}
+
+/** Where the police look for the player. In pixels of the picture. */
+export function drawSearch(g, x, y, radius) {
+  g.beginPath();
+  g.arc(x, y, radius, 0, Math.PI * 2);
+  g.fillStyle = `rgba(${MAP_COLORS.police}, 0.2)`;
+  g.strokeStyle = `rgba(${MAP_COLORS.police}, 0.9)`;
+  g.lineWidth = 2;
+  g.fill();
+  g.stroke();
 }
 
 /** Round marker for a checkpoint or waypoint. */

@@ -80,13 +80,17 @@ export const ENGINE = {
   coupe: { ...HANDLING.coupe.engine, level: { pull: 0.18, coast: 0.105 }, low: 0.45, bright: [1200, 9500] },
   offroader: { ...HANDLING.offroader.engine, level: { pull: 0.34, coast: 0.19 }, low: 0.6, bright: [700, 5000] },
   towtruck: { recording: 'offroader', ...HANDLING.towtruck.engine, level: { pull: 0.36, coast: 0.16 }, low: 0.62, bright: [500, 4600] },
+  patrol: { recording: 'saloon', ...HANDLING.patrol.engine, level: { pull: 0.36, coast: 0.2 }, low: 0.4, bright: [900, 6900] },
 };
 
 /** The horn of each car: pitch against the recording, level, and Hz of the low-pass. on, off: seconds. */
 export const HORN = {
-  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 },
+  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 }, patrol: { rate: 0.94, level: 0.22, cutoff: 5600 },
   on: 0.015, off: 0.06,
 };
+
+/** The siren: rises and falls in `cycle` seconds between two pitches against the recording. level: of the player's own; far: metres it carries, near: full up to there. */
+export const SIREN = { cycle: 2.6, pitch: [0.8, 1.22], level: 0.14, near: 14, far: 260, cutoff: 4200 };
 
 /** The winch of the tow truck, from the whine of the reverse gear. in, out: pitch, level, and Hz of the low-pass. hook: strengths of taking hold and letting go. */
 export const WINCH = {

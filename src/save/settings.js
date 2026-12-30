@@ -13,6 +13,7 @@ import { WEATHER_KINDS } from '../core/weather.js';
  * sprint: held down, or one press to start and one to stop. keys, pad: only what the player changed, see input/bindings.js.
  * drivingStyle: 'standard' or 'classic', see vehicles/driving-mode.js. gears, damageDrives count only with the first: changed by the car or by hand, and hard hits change how a car drives.
  * Until v0.3.6 it was called `driving` and every save held 'classic', chosen or not, so that one is not read any more.
+ * police: whether there are any, see police/duty.js.
  * motion: 'auto' does what the computer is set to. textSize, hudSize: against the normal size.
  * padVibrate: a gamepad shakes in a crash.
  * volume: everything, 0 to 1, moderate at first because many people wear headphones. effects, ambience, music: shares of it.
@@ -23,7 +24,7 @@ const DEFAULTS = {
   touch: {},
   dayLength: 24, hours24: true, weather: 'auto',
   padVibrate: true, sprint: 'hold', keys: {}, pad: {},
-  drivingStyle: 'standard', gears: 'auto', damageDrives: true,
+  drivingStyle: 'standard', gears: 'auto', damageDrives: true, police: true,
   motion: 'auto', textSize: 1, hudSize: 1,
   volume: 0.5, effects: 1, ambience: 1, music: 0.5, muted: false,
 };
@@ -79,6 +80,7 @@ export function createSettings(save) {
   if (hasStyle) values.drivingStyle = stored.drivingStyle;
   if (GEAR_CHOICES.includes(stored?.gears)) values.gears = stored.gears;
   if (typeof stored?.damageDrives === 'boolean') values.damageDrives = stored.damageDrives;
+  if (typeof stored?.police === 'boolean') values.police = stored.police;
   values.graphics = readSingles(stored?.graphics);
   values.touch = readTouch(stored?.touch);
   for (const key of VOLUMES) if (Number.isFinite(stored?.[key])) values[key] = Math.min(1, Math.max(0, stored[key]));

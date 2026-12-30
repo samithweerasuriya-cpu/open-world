@@ -149,7 +149,7 @@ const GAP = 0.4; // seconds between frames that mean the window was hidden
  *   turns=5                   look behind quickly this many times on the way
  *   load=1                    add stand-ins for v0.3: 30 awake cars and 40 people
  */
-export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fast = false, turns = 0 }) {
+export function createBenchmark(ctx, { qualities, seconds = 20, load = null, chase = null, fast = false, turns = 0 }) {
   const { results } = readProgress();
   const queue = qualities.slice(results.length);
   let run = null;
@@ -218,6 +218,7 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, fas
         if (ctx.entities.get(vehicleId, 'transform').current.position.z < route.to + FAST_BRAKING) restartRoute();
       }
       load?.fixedUpdate?.(dt);
+      chase?.fixedUpdate(dt);
     },
     update(rawDt) {
       if (this.done || !run) return;

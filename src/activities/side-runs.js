@@ -1,3 +1,4 @@
+import { HUNTED } from '../police/duty.js';
 import { RUNS } from '../config.js';
 import { streetAt } from '../ui/street-sign.js';
 import { WORLD } from '../worlds/world.js';
@@ -156,6 +157,7 @@ export function createSideRuns(ctx, plans) {
     },
     /** Why this car will not do, or ''. */
     refusal(kind) {
+      if (ctx.police?.hunting) return HUNTED;
       const { car, not } = RUN_KINDS[kind];
       const { type } = entities.get(player.state.vehicleId, 'vehicle');
       if (car && type !== car) return `${PLACE_NAMES[kind]} needs the ${CAR_NAMES[car]}${where(car)}`;
@@ -246,6 +248,7 @@ export function createSideRuns(ctx, plans) {
     prompt() {
       const { atStart: kind } = runs;
       if (!kind || runs.active) return '';
+      if (ctx.police?.hunting) return HUNTED;
       const { car } = RUN_KINDS[kind];
       if (player.state.vehicleId === null) return `Bring ${car ? `the ${CAR_NAMES[car]}${where(car)}` : 'a car'} here: ${PLACE_NAMES[kind].toLowerCase()}`;
       const refusal = runs.refusal(kind);

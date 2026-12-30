@@ -550,3 +550,33 @@ The new driving and the finer look together. Measured as for v0.3.6.
 Two runs missed a limit once: ultra without load (one frame of 50.1 ms) and medium with load (four, within half a second, while the chip itself
 took up to 66 ms). The game's own work in them was at most 11 ms of the processor. Repeated nine times each, in turn with the version before the
 look round: no frame over 18.3 ms in either. Night, nine runs each in turn: high 0 slow, low 1 (33.2 ms); the version before had none.
+
+### The police (v0.4)
+
+Measured on 2026-12-30 as above; "chase" is `load=1&chase=1`: the police after the player at the highest level all the time. Median of three runs, the others one run each. GPU p95 / CPU p95, worst frame.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Chase, day | Chase, night and storm | Fast route |
+|---|---|---|---|---|---|---|
+| low | 7.06 / 3.2, 16.9 | 6.64 / 3.9, 16.9 | 7.48 / 4.5, 83.3 | 6.72 / 4.2, 17.0 | 7.45 / 4.2, 16.9 | 7.56 / 4.9, 17.3 |
+| medium | 9.66 / 3.7, 16.9 | 9.27 / 4.8, 16.9 | 8.82 / 4.7, 17.0 | 9.47 / 4.9, 17.5 | 8.84 / 5.0, 16.9 | 9.81 / 5.7, 16.9 |
+| high | 10.02 / 4.0, 16.9 | 9.82 / 4.8, 17.4 | 9.11 / 5.2, 16.9 | 10.08 / 5.4, 17.5 | 9.26 / 5.3, 17.2 | 10.15 / 5.8, 16.9 |
+| ultra | 15.34 / 5.1, 16.9 | 15.25 / 6.3, 17.4 | 12.66 / 5.9, 16.9 | 15.87 / 7.7, 17.9 | 12.82 / 5.2, 17.1 | 15.70 / 6.9, 17.3 |
+
+A chase keeps every limit. Without one, a single run on low at night had four slow frames (up to 83.3 ms); nine repeats had none over 17.1 ms. The graphics cost
+of the worst view on high is the same as before the police (2.77 and 2.70 ms, five loads each in turn).
+
+### Release check for v0.4.0
+
+Measured on 2026-12-31 as above, on the released code. A police car now comes when it is called however few cars are out, so there are more of them at night on low.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Chase, day | Chase, night and storm | Fast route |
+|---|---|---|---|---|---|---|
+| low | 7.16 / 3.8, 16.9 | 6.76 / 3.9, 17.0 | 7.37 / 4.4, 24.7 | 6.72 / 4.3, 17.6 | 7.45 / 4.4, 16.9 | 7.60 / 5.0, 16.8 |
+| medium | 9.58 / 3.9, 16.9 | 9.59 / 5.3, 16.9 | 8.70 / 5.2, 17.1 | 9.49 / 5.4, 16.9 | 8.95 / 5.0, 18.1 | 9.93 / 5.9, 16.9 |
+| high | 10.01 / 4.5, 16.9 | 10.09 / 5.3, 17.0 | 9.05 / 5.3, 16.9 | 10.29 / 5.4, 16.9 | 9.29 / 5.7, 17.0 | 10.95 / 6.3, 22.3 |
+| ultra | 16.14 / 5.6, 17.0 | 16.08 / 6.9, 17.1 | 13.56 / 5.2, 16.9 | 16.23 / 8.3, 17.0 | 13.66 / 5.4, 17.0 | 16.37 / 7.3, 17.4 |
+
+Every limit is met but one: of nine runs on low at night, one had a single frame of 24.7 ms. The game's own work in it was under 7 ms of the processor. The heaviest
+frame of each of those runs took 11.5 to 20.7 ms of the processor, against 9.8 to 13.9 in v0.3.7, and all but that one came in time. Cause of the slow frame unknown.
+
+A chase in the phone mode of desktop Chrome, driven with the touch buttons: 59.6 fps, 95th percentile 16.8 ms, worst frame 66.7 ms. Not measured on a real phone.

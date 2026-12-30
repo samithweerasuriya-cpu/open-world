@@ -7,6 +7,8 @@
 export const DRIVERS = {
   careful: { share: 0.3, pace: 0.82, follow: 1.9, push: 1.5, brake: 2, gap: 1.8, patience: 9, amber: 3 },
   normal: { share: 0.5, pace: 0.95, follow: 1.4, push: 2.1, brake: 2.6, gap: 1.2, patience: 5, amber: 4 },
+  // The police on their way to somebody; nobody else, so it has no share.
+  police: { share: 0, pace: 1.75, follow: 0.7, push: 4.6, brake: 5, gap: 0.5, patience: 1.5, amber: 9 },
   impatient: { share: 0.2, pace: 1.1, follow: 0.95, push: 2.9, brake: 3.4, gap: 0.7, patience: 2.5, amber: 6 },
 };
 

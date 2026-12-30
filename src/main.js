@@ -22,6 +22,7 @@ import { pixelRatioFor } from './core/pixel-ratio.js';
 import { levelOf, PHONE_CHOICES, withParam } from './core/reload.js';
 import { singleOfLevel, singlesFor, smoothsEdges, withSingles } from './core/single-settings.js';
 import { createBenchmark, readProgress } from './debug/benchmark.js';
+import { createChaseLoad } from './debug/chase-load.js';
 import { createCrowdLoad } from './debug/crowd-load.js';
 import { createCrowdView } from './debug/crowd-view.js';
 import { createProfiler } from './debug/profiler.js';
@@ -31,6 +32,15 @@ import { createInput } from './input/input.js';
 import { createPlayerSystem } from './player/player.js';
 import { createSafetySystem } from './player/safety.js';
 import { createVitalsSystem } from './player/vitals.js';
+import { createAdvice } from './police/advice.js';
+import { createChase } from './police/chase.js';
+import { createArrest } from './police/arrest.js';
+import { createDuty } from './police/duty.js';
+import { createOfficer } from './police/officer.js';
+import { createRespray } from './police/respray.js';
+import { createPatrols } from './police/patrols.js';
+import { createPolice } from './police/police.js';
+import { createWitnesses } from './police/witnesses.js';
 import { createLastPass } from './render/last-pass.js';
 import { createSave } from './save/save.js';
 import { createSettings, FRAME_LIMITS, QUALITY_CHOICES } from './save/settings.js';
@@ -51,6 +61,7 @@ import { createSaveMenu } from './ui/save-menu.js';
 import { createSpeedometer } from './ui/speedometer.js';
 import { createStreetSign } from './ui/street-sign.js';
 import { createVitalsBars } from './ui/vitals-bars.js';
+import { createWantedView } from './ui/wanted-view.js';
 import { HANDLING } from './vehicles/handling.js';
 import { createTowing } from './vehicles/towing.js';
 import { createCarLights } from './vehicles/car-lights.js';
@@ -316,10 +327,19 @@ async function createGame(physics, progress, sounds) {
   createSaveMenu(ctx);
   window.addEventListener('storage', () => save.sync()); // sent only by other tabs
   ctx.vitals = createVitalsSystem(ctx);
+  ctx.police = createPolice(ctx);
+  ctx.patrols = createPatrols(ctx, { traffic: ctx.traffic });
+  ctx.witnesses = createWitnesses(ctx, { walkers: ctx.walkers, reactions: ctx.reactions, police: ctx.police, patrols: () => ctx.patrols.out });
+  ctx.chase = createChase(ctx, { traffic: ctx.traffic, police: ctx.police, patrols: ctx.patrols, freeView: ctx.witnesses.freeView });
+  const duty = createDuty(ctx, { police: ctx.police });
+  ctx.respray = createRespray(ctx);
+  ctx.arrest = createArrest(ctx, { police: ctx.police, chase: ctx.chase });
+  const officer = createOfficer(ctx, { arrest: ctx.arrest });
   if (params.has('bench')) ctx.vitals.health.least = 1;
   const firstGoal = params.has('goal') || (save.fresh && !challenge && !runChallenge && !params.has('bench') && !params.has('debug'));
   ctx.firstGoal = createFirstGoal(ctx, firstGoal);
-  const panels = [ctx.firstGoal, createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx)];
+  const panels = [ctx.firstGoal, createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx), createWantedView(ctx)];
+  if (!params.has('bench')) panels.push(createAdvice(ctx));
   ctx.safety = createSafetySystem(ctx);
   ctx.audio = createAudioSystem(ctx, undefined, sounds?.buffers);
   ctx.weather.onFlash = (near) => ctx.audio.lightning(near);
@@ -327,6 +347,7 @@ async function createGame(physics, progress, sounds) {
     qualities: requested?.split(',') ?? [ctx.qualityName],
     seconds: Number(params.get('seconds') ?? 20),
     load: params.has('load') ? createCrowdLoad(ctx) : null,
+    chase: params.has('chase') ? createChaseLoad(ctx) : null,
     fast: params.get('route') === 'fast',
     turns: Number(params.get('turns') ?? 0),
   }) : null;
@@ -568,6 +589,13 @@ async function createGame(physics, progress, sounds) {
     ctx.signals.advance(dt);
     ctx.traffic.fixedUpdate(dt);
     ctx.walkers.fixedUpdate(dt);
+    duty.fixedUpdate();
+    ctx.patrols.fixedUpdate(dt);
+    ctx.witnesses.fixedUpdate(dt);
+    ctx.chase.fixedUpdate(dt);
+    ctx.respray.fixedUpdate(dt);
+    ctx.arrest.fixedUpdate(dt);
+    ctx.police.fixedUpdate(dt);
     walkerLooks.fixedUpdate();
     ctx.player.fixedUpdate(dt);
     ctx.towing.fixedUpdate(dt);
@@ -594,6 +622,7 @@ async function createGame(physics, progress, sounds) {
       ctx.traffic.idle(dt);
       ctx.walkers.idle(dt);
     }
+    if (!ctx.loop.paused) ctx.damage.update();
     ctx.player.update(dt, alpha);
     ctx.vehicles.update(dt, atStart ? 1 : alpha);
     ctx.towing.update(dt);
@@ -601,6 +630,7 @@ async function createGame(physics, progress, sounds) {
     ctx.traps.update();
     ctx.finds.update(dt);
     passengers.update(dt);
+    officer.update(ctx.loop.paused ? 0 : dt);
     ctx.ghosts.update(alpha);
     if (atStart) menuCamera.update(dt, ctx.quality.shadow === null || ctx.comfort.calm);
     else if (ctx.photo.open) ctx.photo.update(dt);
@@ -613,6 +643,7 @@ async function createGame(physics, progress, sounds) {
     const { vehicleId } = ctx.player.state;
     const shown = vehicleId === null ? ctx.player.transform : ctx.entities.get(vehicleId, 'transform');
     carLights.update();
+    ctx.patrols.update();
     ctx.towing.draw();
     trafficLooks.update(ctx.loop.paused && !atStart ? 0 : dt);
     walkerLooks.update(ctx.loop.paused && !atStart ? 0 : dt, atStart ? 1 : alpha);

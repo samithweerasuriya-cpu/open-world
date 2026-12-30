@@ -20,6 +20,8 @@ export const STYLES = {
   },
 };
 
+STYLES.patrol = STYLES.saloon;
+
 /** Share of a wheel's size in the physics that is drawn. The drawn wheel stands lower by the rest, so it touches the road. */
 export const DRAWN_WHEEL = 0.93;
 

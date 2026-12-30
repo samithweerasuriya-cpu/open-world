@@ -1,3 +1,4 @@
+import { HUNTED } from '../police/duty.js';
 import { RACE } from '../config.js';
 import { yawOf } from '../core/transform.js';
 import { CAR_NAMES, COURSE_NAMES } from '../names.js';
@@ -105,6 +106,7 @@ export function createRace(ctx, courses) {
 
     /** Take the car of the challenge, wherever one stands, and start. */
     accept() {
+      if (ctx.police?.hunting) return void ctx.hud.toast(HUNTED);
       const { course, car } = race.challenge;
       race.courseId = course;
       const own = player.state.vehicleId;
@@ -114,6 +116,7 @@ export function createRace(ctx, courses) {
       race.begin();
     },
     begin() {
+      if (ctx.police?.hunting) return void ctx.hud.toast(HUNTED);
       ctx.runs?.stop();
       const { start, points } = race.course;
       const id = race.active || race.phase === 'finished' ? race.vehicleId : player.state.vehicleId;
@@ -163,7 +166,7 @@ export function createRace(ctx, courses) {
       const { start, checkpoints } = race.course;
       if (race.phase !== 'idle' && input.wasPressed('restart_race')) return race.begin();
       if (race.atStart && vehicleId !== null && input.wasPressed('start_race')) {
-        race.phase = 'idle';
+        if (!ctx.police?.hunting) race.phase = 'idle';
         return race.begin();
       }
       if (race.phase === 'finished' && Math.hypot(x - start.x, z - start.z) > 60) race.phase = 'idle';
@@ -203,6 +206,7 @@ export function createRace(ctx, courses) {
     /** What the prompt at the bottom of the screen should say, or ''. */
     prompt() {
       if (!race.atStart || race.phase === 'finished') return '';
+      if (ctx.police?.hunting) return HUNTED;
       if (player.state.vehicleId === null) return `Bring a car here to start ${COURSE_NAMES[race.courseId]}`;
       const { type } = entities.get(player.state.vehicleId, 'vehicle');
       const best = race.bestOf(type);

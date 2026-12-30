@@ -5,6 +5,7 @@ Usage: python tools/bench.py [result.json] [--levels low,medium,high,ultra] [--r
 
 plain: normal route, once. load: with load=1, --loads times, judged by the median.
 night: the same at 22:00 in a storm. moon: at 22:00 under a clear sky, with shadows. fast: route=fast, once.
+chase, chasenight: as load and night with the police after the player at the highest level; only when asked for.
 Every run is a fresh page, one after another, levels in turn. --size window renders what a player with a
 maximised window gets, display scaling included; the limits are for 1920x1080, so nothing is judged then.
 Leave the laptop alone while it runs: it stops when the window is covered or the power changes.
@@ -28,9 +29,9 @@ import serve
 from time_light import CHROME, keep_screen_on, power, raise_window
 
 LEVELS = ("phone", "low", "medium", "high", "ultra")
-RUNS = {"plain": "", "load": "&load=1", "night": "&load=1&time=22&weather=storm", "moon": "&load=1&time=22&weather=clear", "fast": "&route=fast"}
+RUNS = {"plain": "", "load": "&load=1", "night": "&load=1&time=22&weather=storm", "moon": "&load=1&time=22&weather=clear", "chase": "&load=1&chase=1", "chasenight": "&load=1&chase=1&time=22&weather=storm", "fast": "&route=fast"}
 FULL_RATE = 59.5  # fps that count as 60
-LOADED = ("load", "night", "moon")
+LOADED = ("load", "night", "moon", "chase", "chasenight")
 COUNTS = ("maxDrawCalls", "maxTriangles")
 COUNT_CHANGE = 0.05  # share that is worth a warning
 SETTLE = 15  # seconds on an empty page first: Chrome is still busy with its own start and drops frames
@@ -234,7 +235,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path, nargs="?", default=serve.ROOT / "bench-last.json")
     parser.add_argument("--levels", default=",".join(LEVELS[1:]))
-    parser.add_argument("--runs", default=",".join(RUNS))
+    parser.add_argument("--runs", default="plain,load,night,moon,fast")
     parser.add_argument("--loads", type=int, default=3)
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--seconds", type=int, default=20)

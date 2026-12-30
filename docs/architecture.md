@@ -54,6 +54,7 @@ src/
   render/           last-pass.js: contact shade, reflections and bloom for ultra
   roads/            street-plan.js draws the streets of a seed, road-network.js turns them into junctions, segments and
                     blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street
+  police/           police.js is the one state of the police, wanted.js the level, witnesses.js who tells them, patrols.js their cars, chase.js and roadblock.js what those do, arrest.js, officer.js, advice.js and respray.js the ends of a chase, duty.js when there are any (v0.4)
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
                     health and stamina (vitals.js applies damage)
     character/      reusable animated person: people.js loads the recorded ones, motion.js their clips, people-material.js
@@ -134,7 +135,8 @@ tree turns into the coarse one before they change places (`morph`); the coarse o
 **Out of view.** `core/view-cone.js` lets props and cars skip what is behind the camera; the lists
 are sorted again after a turn of 6 degrees or, for props, a move of 7 m. The cone allows for that
 distance in every direction, so nothing in view goes missing in between. Whole chunks outside the
-cone are skipped before their props are looked at. Distant cars cast shadows through a separate mesh that
+cone are skipped before their props are looked at. The bodies of cars are open below, so they cast their
+shadow by the sides turned to the sun (`shadowSide`); by the others light would fall through onto the road. Distant cars cast shadows through a separate mesh that
 only the sun sees (`farShadow`).
 
 **Shadows.** One square map, mostly ahead of the camera; `shadow` in `QUALITY` sets its size and reach
@@ -417,11 +419,12 @@ the wall shader lights the door and the stone around it. By night haze begins ne
 sand, soil and grass. One mesh with a ring of 1600 quads: the oldest is overwritten, and each fades after two minutes. The end of a line
 follows its wheel at every step; only the quads that changed are sent to the graphics chip.
 
-**Damage.** `vehicles/damage.js`. Looks only: a dented car drives as before. `vehicle_collided` says where a car was
+**Damage.** `vehicles/damage.js`. With standard driving it also changes how the car drives (`harmOf`). `vehicle_collided` says where a car was
 hit (`point`); `takeHit` keeps for each side how hard it was hit in all, and from that follow cracked and missing
 panes and dark lamps. `car-wrecks.js` lends a dented car meshes of its own, with more points than the shared ones, and pushes
 them in around the hit. There are six; the car damaged longest ago becomes whole when a seventh is needed. A second R
-and returning a car home repair it.
+and returning a car home repair it. Everything about a hit happens in its physics step, except the bending of the bodywork: `update()` does
+one car in each drawn frame, as one takes 3 to 5 ms and a late frame has up to five steps.
 
 **Broken hydrants.** `world/water-jets.js` answers `prop_hit` with a jet of drops from the shared particles, at most
 three at once, each running dry after a while.
@@ -531,6 +534,17 @@ one backs up, and whoever stands close behind it does so first.
 How many there are is `quality.crowd` (`TRAFFIC` in `config.js` has the share for each hour). Races close their streets (`traffic.close`), small activities
 ask for an empty city (`traffic.empty`). Anything else drivers should see goes in with `traffic.addOther`. `?crowd=off` leaves traffic and people out, and so does `bench=1` without
 `load=1`. With `?debug=1`, F4 writes over every car what it does and why.
+
+**Police** (v0.4). `police/police.js` goes through six phases: clear, report (somebody is on the phone), chase (a police car sees the player),
+search (they know where the player was), cooling (the level falls step by step) and arrest. `PHASES` says what may follow what; `end` ends everything at once.
+It moves on in `fixedUpdate` only, so it stands still with the game. `police/witnesses.js` listens to what happens: a police car that sees a crime knows at once, somebody in the street has to be near, have a free view and stay on
+the phone until the call is through (`react: 'call'`); fear, a fall or leaving ends it. `police/patrols.js` has their cars: the type `patrol`, a saloon with its own paint (`vehicles/car-livery.js`), made last so that other cars
+keep their numbers, and taken into the traffic in place of others (`traffic.setPatrols`). `vehicle.siren` starts the siren (`audio/siren.js`) and the roof lights, which change at most twice a second.
+`police/chase.js` sends them after the player: far off along the lanes (`traffic.setUrgent`; the others make way for a siren), within 60 m by eye (`traffic.pursue`, state `hunt`), with
+standard driving. All it knows of the player goes through `watch` and `police.lastSeen`; never read the player's place anywhere else in it. `police/roadblock.js` puts two cars across a street from level 4. `ui/wanted-view.js` shows the level. The level comes from points for each crime (`POLICE` in `config.js`), kept in `police/wanted.js`.
+Getting away: `police.area` is the circle in which they look, drawn on both maps; it shrinks, and time passes twice as fast for a player outside it. A change of car or colour that nobody saw is not known to them (`watch`), and somebody
+who does not move is seen from less far. `police/respray.js` paints the car at the auto parts shop. `police/arrest.js` catches who stands still for three seconds beside a police car, and `police/officer.js` draws the officer who gets out; the player then stands before the
+offices and nothing is lost. `police/duty.js` says when there are police at all. `police/advice.js` explains the first call, chase and search, once for each player (`told` in the save). Every observation carries the time when it was made (`police.now`): an older one raises the level and changes nothing else. Whoever keeps knowledge of a crime apart drops it through `police.whenEnded`. A car that crashed, or stood across the street, finds back into a lane or leaves once nobody looks (`recover`, `comeRound`). `?bench=1&load=1&chase=1` times a full chase.
 
 **People in the street.** `walkers/pavements.js` makes a line along every pavement and one along the boardwalk, joined at the crossings and by straight ways past the houses; `CROWD.beside`: of those who appear, half do so in the street the player is in; `places.js` lists real benches, tables, shop
 windows, stalls and bus stops beside them. `walkers.js` is data only: each person has a role (`CROWD.roles`), picks a place that suits the hour, the weather

@@ -1,7 +1,7 @@
 /**
  * Which driving counts for a car now: the standard one (gears and revs, weight that moves, damage that can be felt), or classic, the one
  * until v0.3.6. The only place that decides it: physics, engine, damage, sound, speedometer and controls all ask here.
- * Only the car the player drives has the standard one, traffic never. Races and small activities are always standard, whatever is chosen,
+ * Only the car the player drives has the standard one, and police cars that follow somebody by eye (police/chase.js says so itself); the rest of the traffic never. Races and small activities are always standard, whatever is chosen,
  * and without damage that is felt, so that results compare.
  */
 export function createDrivingMode(ctx) {

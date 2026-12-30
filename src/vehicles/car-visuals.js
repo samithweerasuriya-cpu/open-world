@@ -28,7 +28,8 @@ const SHINE = `
 
 function createCarMaterials() {
   const lambert = (options) => new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
-  const paint = (key, worn = '', more = {}) => extend(lambert(), { key, ...more, color: `${SHINE}
+  // The skin is open below. By the sides turned away from the sun, as is usual, light would fall through onto the road.
+  const paint = (key, worn = '', more = {}) => extend(lambert({ shadowSide: THREE.FrontSide }), { key, ...more, color: `${SHINE}
         ${worn}
         float dust = texture2D(uNoise, vWorld.xz * 0.6 + vWorld.y).g;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.08), 0.3 * dust * smoothstep(0.7, 0.2, vWorld.y));

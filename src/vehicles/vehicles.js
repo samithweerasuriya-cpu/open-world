@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER, SAFETY, TRAFFIC } from '../config.js';
+import { PLAYER, POLICE, SAFETY, TRAFFIC } from '../config.js';
 import { createPool } from '../core/pool.js';
 import { createRng } from '../core/rng.js';
 import { createTransform, interpolateTransform, shiftTransform, snapTransform, yawOf } from '../core/transform.js';
@@ -13,7 +13,7 @@ import { createCarVisuals } from './car-visuals.js';
 import { distanceToEdge } from '../world/polygon.js';
 import { pickShare, WORLD } from '../worlds/world.js';
 
-const TYPES = [...Object.keys(WORLD.vehicles), WORLD.workhorse];
+const TYPES = [...Object.keys(WORLD.vehicles), WORLD.workhorse, WORLD.patrol];
 const UP = new THREE.Vector3(0, 1, 0);
 /** Seconds from dry grip back to a wet road, after a race. */
 const WET_AGAIN = 4;
@@ -57,6 +57,8 @@ export function createVehicleSystem(ctx) {
   // Cars for the traffic, kept out of sight until it needs them. Their own random stream: parked cars stay as they were.
   const extra = createRng(plan.seed, 'traffic-cars');
   const spare = Array.from({ length: TRAFFIC.most }, (_, i) => ({ x: 0, z: 5000 + i * 10, dirX: 0, dirZ: 1, type: pickShare(WORLD.vehicles, extra.next()), spare: true }));
+  // Those of the police come last, so that every other car keeps its number.
+  for (let i = 0; i < POLICE.cars; i++) spare.push({ x: 0, z: 5000 + (TRAFFIC.most + i) * 10, dirX: 0, dirZ: 1, type: WORLD.patrol, spare: true });
   spots.push(...spare);
   const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length]));
   const visuals = createCarVisuals(scene, counts, world.materials.decals);
@@ -72,11 +74,12 @@ export function createVehicleSystem(ctx) {
         current: { drop: [0, 0, 0, 0], spin: [0, 0, 0, 0], steer: 0 },
       },
       stale: true,
-      unsettled: false, // stands as it did on a flat tyre that is whole again, until its springs have lifted it
+      unsettled: false, // not at rest: set down a little above a road, or on a flat tyre that is whole again
       placements: 0, // times the game has put it somewhere, so that is not taken for a crash
       driver: null, // controls from something other than the player
       guided: false, // moved along its way by the traffic, without a body
       occupied: false, // somebody of the traffic sits at the wheel
+      siren: false, // of a police car: sounds, and its roof lights turn
     };
     const id = entities.create({ transform, vehicle });
     if (spot.spare) {
@@ -114,7 +117,8 @@ export function createVehicleSystem(ctx) {
     car.rigid.setRotation(t.rotation, false);
     car.rigid.setLinvel({ x: 0, y: 0, z: 0 }, false);
     car.rigid.setAngvel({ x: 0, y: 0, z: 0 }, false);
-    if (id !== drivenId && !vehicle.unsettled) car.rigid.sleep();
+    if (vehicle.unsettled) car.rigid.wakeUp();
+    else if (id !== drivenId) car.rigid.sleep();
     vehicle.unsettled = false;
     for (const collider of car.colliders) byCollider.set(collider.handle, id);
   };
@@ -302,6 +306,7 @@ export function createVehicleSystem(ctx) {
       }
       world.preload(spot.x, spot.z);
       system.placeCar(id, spot.x, rideHeight(cars.get(id).type) + 0.15, spot.z, yawOf(spot.dirX, spot.dirZ));
+      if (!cars.get(id).car) cars.get(id).unsettled = true; // else it would sleep up there once it gets its body
     },
     returnHome(id) {
       ctx.damage?.mend(id);

@@ -9,6 +9,7 @@ import { createDoors } from './doors.js';
 import { createFootsteps } from './footsteps.js';
 import { createTrafficSounds } from './traffic-sounds.js';
 import { createHorn } from './horn.js';
+import { createSiren } from './siren.js';
 import { createWinch } from './winch.js';
 import { createImpacts } from './impacts.js';
 import { createSignals } from './signals.js';
@@ -42,6 +43,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let mixer = null;
   let carSounds = null;
   let horn = null;
+  let siren = null;
   let winch = null;
   let passing = null;
   let beds = null;
@@ -83,6 +85,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
         mixer = createMixer(context, SOUNDS, buffers);
         carSounds = createCarSounds(mixer);
         horn = createHorn(mixer);
+        siren = createSiren(ctx, mixer);
         winch = createWinch(mixer);
         passing = createTrafficSounds(ctx, mixer);
         places = createPlaces(ctx.plan);
@@ -218,7 +221,8 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
       const car = drivenCar();
       if (context.state === 'running') {
         carSounds.update(dt, car);
-        horn.update(car && ctx.input.isHeld('horn') ? car.type : null);
+        horn.update(car && ctx.input.isHeld('horn') && car.type !== 'patrol' ? car.type : null);
+        siren.update(dt);
         winch.update(ctx.towing?.state.winding ?? 0);
         if (ctx.traffic) passing.update(dt);
       }

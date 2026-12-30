@@ -49,7 +49,7 @@ body:has(#race:not([hidden])) #messages #toast { margin-top: calc(8rem - 16px); 
   background: rgba(24, 27, 31, .82); border-radius: 6px; font: 13px/1.5 Consolas, monospace;
 }
 
-:is(#minimap, #clock, #street, #speed, #vitals, #race) { zoom: var(--hud, 1); }
+:is(#minimap, #clock, #street, #speed, #vitals, #wanted, #race) { zoom: var(--hud, 1); }
 body[data-calm] *, body[data-calm] *::before, body[data-calm] *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 /* Smaller in a small window. */
 :root { --map: clamp(132px, min(29vh, 24vw), 208px); }
@@ -82,6 +82,15 @@ body[data-screen="main"] #menu-time { display: none; }
 #gearbox .track { margin-top: 0; }
 #rev-bar.high { background: #d9604a; }
 #vitals { position: fixed; left: calc(var(--map) + 30px); bottom: 22px; width: 128px; display: grid; gap: 6px; pointer-events: none; }
+/* How badly the police want the player: the rungs of a ladder beside the small map. */
+#wanted {
+  position: fixed; left: calc(var(--map) + 30px); bottom: 118px; display: flex; flex-direction: column-reverse; gap: 4px; padding: 7px 8px; border-radius: 4px;
+  background: #14171acc; opacity: 0; transition: opacity .3s; pointer-events: none;
+}
+#wanted.on { opacity: 1; }
+#wanted i { width: 26px; height: 5px; border-radius: 2px; background: #5a6166; }
+#wanted i.full { background: #7fb2e6; }
+#wanted[data-phase="chase"] i.full, #wanted[data-phase="arrest"] i.full { background: #f0a23c; }
 #vitals > div {
   padding: 4px 10px 8px; background: rgba(24, 27, 31, .72); border-radius: 6px; font-size: .82rem;
   opacity: 0; transition: opacity .3s;
@@ -180,7 +189,7 @@ nav button:hover, nav button:focus { background: linear-gradient(90deg, rgba(216
 #save-note { min-height: 1.4rem; margin: .6rem 0 0; }
 .back, #graphics-defaults { margin-top: 1rem; }
 #version { margin-top: .6rem; color: #a6abae; font-size: .82rem; }
-#invert-y, #pad-vibrate, #show-stats, #damage-drives, #touch-left, #touch-gas, #touch-vibrate { width: 1.15rem; height: 1.15rem; justify-self: start; margin: 0; }
+#invert-y, #pad-vibrate, #show-stats, #damage-drives, #police, #touch-left, #touch-gas, #touch-vibrate { width: 1.15rem; height: 1.15rem; justify-self: start; margin: 0; }
 input { accent-color: var(--amber); }
 input[type="range"] { width: 100%; }
 [data-page] dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1.4rem; margin: 0; }
@@ -189,7 +198,7 @@ input[type="range"] { width: 100%; }
 [data-page] a { color: #e2c58f; }
 body[data-screen] #prompt { visibility: hidden; }
 /* Nothing of the game over the start screen. */
-body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock, #street, #vitals, #speed, #race, #race-count) { visibility: hidden; }
+body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock, #street, #vitals, #wanted, #speed, #race, #race-count) { visibility: hidden; }
 @media (max-height: 800px) {
   .panel { padding-top: 5vh; }
   .panel h1 { font-size: 3.6rem; }
@@ -259,12 +268,14 @@ body[data-touch] .panel input[type="checkbox"] { width: 28px; height: 28px; marg
 :is(body[data-touch], body[data-phone]) #minimap { left: max(12px, env(safe-area-inset-left)); top: 12px; bottom: auto; width: 116px; height: 116px; }
 :is(body[data-touch], body[data-phone]) #clock { left: max(12px, env(safe-area-inset-left)); top: 120px; bottom: auto; width: 116px; }
 :is(body[data-touch], body[data-phone]) #street { left: max(12px, env(safe-area-inset-left)); top: 144px; bottom: auto; width: 116px; font-size: .95rem; }
+:is(body[data-touch], body[data-phone]) #wanted { left: calc(max(12px, env(safe-area-inset-left)) + 230px); top: 12px; bottom: auto; padding: 5px 6px; } /* right of the bars, above the messages */
 :is(body[data-touch], body[data-phone]) #vitals { left: calc(max(12px, env(safe-area-inset-left)) + 126px); top: 12px; bottom: auto; width: 96px; }
 :is(body[data-touch], body[data-phone]) #speed { right: auto; left: 50%; transform: translateX(-50%); bottom: 12px; min-width: 110px; padding: 4px 12px 8px; }
 :is(body[data-touch], body[data-phone]) #speed:has(#gearbox:not([hidden])) { min-width: 138px; }
 :is(body[data-touch], body[data-phone]) #gearbox { left: 10px; bottom: 19px; }
 :is(body[data-touch], body[data-phone]) #speed-value { font-size: 2.1rem; }
 :is(body[data-touch], body[data-phone]) #prompt { bottom: 26%; }
+:is(body[data-touch], body[data-phone]):has(#speed[hidden]) #messages:has(#toast.on) ~ #prompt { bottom: 12%; } /* on foot there is room below for a long message */
 :is(body[data-touch], body[data-phone]) #race { top: 8px; padding: 2px 14px 6px; max-width: 29vw; }
 /* Below the bars and buttons along the top, between the map and the buttons on the right. */
 :is(body[data-touch], body[data-phone]) #messages {

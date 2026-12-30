@@ -138,6 +138,7 @@ export function createSettingsMenu(ctx) {
   addChoices(element('driving-choices'), DRIVING_CHOICES, (kind) => (kind === 'classic' ? 'Classic' : 'Standard'), (kind) => setClock('drivingStyle', kind));
   addChoices(element('gears-choices'), GEAR_CHOICES, (kind) => (kind === 'auto' ? 'Automatic' : 'By hand'), (kind) => setClock('gears', kind));
   element('damage-drives').addEventListener('change', (event) => settings.set('damageDrives', event.target.checked));
+  element('police').addEventListener('change', (event) => settings.set('police', event.target.checked));
   addChoices(element('hours-choices'), [true, false], (hours24) => (hours24 ? '24 hours' : '12 hours'), (hours24) => setClock('hours24', hours24));
   const setTouch = (key, value) => {
     settings.set('touch', { ...settings.values.touch, [key]: value });
@@ -199,6 +200,7 @@ export function createSettingsMenu(ctx) {
       showChoice(element('driving-choices'), drivingStyle);
       showChoice(element('gears-choices'), gears);
       element('damage-drives').checked = damageDrives;
+      element('police').checked = settings.values.police;
       element('gears-row').hidden = element('damage-drives-row').hidden = drivingStyle === 'classic';
       showChoice(element('hours-choices'), settings.values.hours24);
       showChoice(element('motion-choices'), settings.values.motion);

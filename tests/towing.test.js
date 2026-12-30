@@ -160,6 +160,25 @@ export default async function towingTests(test) {
     }
   });
 
+  await test('a car put back on a road far away stands on its wheels when somebody comes near', async () => {
+    const { vehicles, idOf, pose, run, setSolid, ctx } = await createYard();
+    ctx.plan.network = { graph: { edges: [{ kind: 'lane', points: [{ x: 100, z: 60 }, { x: 100, z: -60 }], lengths: [0, 120], length: 120 }] } };
+    vehicles.exit(1);
+    for (const type of ['saloon', 'towtruck']) {
+      const id = idOf(type);
+      run(1);
+      setSolid(() => false);
+      run(0.1);
+      assert(!ctx.entities.get(id, 'vehicle').car, `${type} still has a body`);
+      vehicles.returnToRoad(id);
+      setSolid(() => true);
+      vehicles.ensureBody(id);
+      run(3);
+      const above = pose(id).position.y - (ctx.physics.groundBelow(pose(id).position.x, pose(id).position.y, pose(id).position.z) ?? NaN) - rideHeight(type);
+      assert(Math.abs(above) < 0.05, `${type} hangs ${above} m up`);
+    }
+  });
+
   await test('the tow truck has everything a car needs, and the other three keep their values', () => {
     for (const table of [BODIES, HANDLING, CAR_NAMES, ENGINE, HORN]) assert('towtruck' in table);
     assert(!(WORLD.workhorse in WORLD.vehicles), 'it is not one of the common cars');

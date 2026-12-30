@@ -4,6 +4,7 @@ import { isRecordKey } from '../activities/race.js';
 import { isResult, RUN_KINDS } from '../activities/side-runs.js';
 import { DAY_MINUTES } from '../core/clock.js';
 import { WEATHER_KINDS } from '../core/weather.js';
+import { readTold } from '../police/advice.js';
 import { isGhost, MOST_GHOST_BYTES, MOST_GHOSTS } from './ghosts.js';
 
 const FORMAT = 'open-world-save';
@@ -62,8 +63,8 @@ export function readSaveFile(text) {
   const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives } = file.settings;
-    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives };
+    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives, police } = file.settings;
+    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives, police };
   }
   if (file.world !== undefined) {
     if (!isObject(file.world)) return damaged;
@@ -72,6 +73,8 @@ export function readSaveFile(text) {
     if (Number.isFinite(time) && time >= 0 && time < DAY_MINUTES) data.world.time = time;
     if (WEATHER_KINDS.includes(weather)) data.world.weather = weather;
   }
+  const told = readTold(file.told);
+  if (Object.keys(told).length) data.told = told; // anything else in it is left out: at worst a message comes twice
   let times = 0;
   if (file.races !== undefined) {
     if (!isObject(file.races)) return damaged;

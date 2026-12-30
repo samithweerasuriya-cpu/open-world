@@ -209,7 +209,7 @@ export function createTouch(ctx) {
       const { race } = ctx;
       const car = vehicleId !== null;
       const near = !car && ctx.vehicles.nearest(ctx.player.transform.current.position) !== null;
-      line = race.phase === 'finished' ? 'finish' : (race.atStart || ctx.runs?.atStart) && car ? 'start' : ctx.runs?.active ? 'stop' : '';
+      line = race.phase === 'finished' ? 'finish' : (race.atStart || ctx.runs?.atStart) && car && !ctx.police?.hunting ? 'start' : ctx.runs?.active ? 'stop' : '';
       const photo = Boolean(ctx.photo?.open);
       const { state: tow } = ctx.towing ?? NO_TOW;
       const winch = !car ? '' : tow.vehicleId !== null && tow.truckId === vehicleId ? 'towing' : tow.offered !== null ? 'hook' : '';

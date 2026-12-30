@@ -1,4 +1,5 @@
 import { CAR_NAMES, COURSE_NAMES } from '../names.js';
+import { WORLD } from '../worlds/world.js';
 import { RACE_RULES, recordKey } from './race.js';
 import { isTimed, RUN_KINDS, RUN_RULES } from './side-runs.js';
 
@@ -30,7 +31,7 @@ export function readChallenge(search) {
   const params = new URLSearchParams(search);
   const [, course = 'loop', car, ms, layout, handling] = FORM.exec(params.get('race') ?? '') ?? [];
   const seed = params.get('seed') ?? '1';
-  if (!car || !SEED.test(seed) || Number(seed) === 0 || !Object.hasOwn(CAR_NAMES, car) || !Object.hasOwn(COURSE_NAMES, course)) return null;
+  if (!car || !SEED.test(seed) || Number(seed) === 0 || !Object.hasOwn(CAR_NAMES, car) || car === WORLD.patrol || !Object.hasOwn(COURSE_NAMES, course)) return null;
   if (Number(ms) < TIME.least || Number(ms) > TIME.most) return null;
   return { course, car, time: Number(ms) / 1000, seed: Number(seed), current: `${Number(layout)}.${Number(handling)}` === RACE_RULES };
 }

@@ -47,26 +47,43 @@ export default async function drivingTests(test) {
     }]));
     const events = createEventBus();
     const puffs = [];
+    const made = []; // the slot of every dent
     const damage = createDamage({
-      events, camera: { position: new THREE.Vector3() }, world: { particles: { emit: (...what) => puffs.push(what) } }, vehicles: { visuals: { dent: wrecks.dent, mend: wrecks.mend } },
+      events, camera: { position: new THREE.Vector3() }, world: { particles: { emit: (...what) => puffs.push(what) } }, vehicles: { visuals: { dent: (slot, ...hit) => { made.push(slot); return wrecks.dent(slot, ...hit); }, mend: wrecks.mend } },
       entities: { get: (id, name) => cars.get(id)[name], all: (name) => new Map([...cars].map(([id, parts]) => [id, parts[name]])) },
     });
     const crash = (vehicleId, lost, x = 0) => {
       const { position } = cars.get(vehicleId).transform.current;
       events.emit('vehicle_collided', { vehicleId, otherId: null, impulse: lost * HANDLING.saloon.mass, position, point: { x: position.x + x, y: 0.6, z: -BODIES.saloon.length / 2 } });
     };
-    const wait = (seconds) => { for (let i = 0; i < seconds * 60; i++) damage.fixedUpdate(1 / 60); };
-    return { cars, events, damage, crash, wait, puffs, of: (id) => cars.get(id).vehicle };
+    /** One drawn frame, with as many physics steps as given. */
+    const frame = (steps = 1) => { for (let i = 0; i < steps; i++) damage.fixedUpdate(1 / 60); damage.update(); };
+    const wait = (seconds) => { for (let i = 0; i < seconds * 60; i++) frame(); };
+    return { cars, events, damage, crash, frame, wait, puffs, made, of: (id) => cars.get(id).vehicle };
   };
 
-  await test('two cars that meet are both dented, but not in the same step', () => {
-    const { damage, wait, of, events, cars } = garage();
-    const { position } = cars.get(0).transform.current;
-    events.emit('vehicle_collided', { vehicleId: 0, otherId: 1, impulse: 10 * HANDLING.saloon.mass, position, point: { x: position.x, y: 0.6, z: position.z - 2 } });
-    assert(of(0).slot.wreck && !of(1).slot.wreck && of(1).damage, 'both at once, or the second one is not hurt');
-    damage.fixedUpdate(1 / 60);
-    assert(of(1).slot.wreck, 'the second one was forgotten');
-    wait(1);
+  await test('two cars that meet are both dented, one in each drawn frame, however many steps it has', () => {
+    for (const steps of [1, 2, 5]) { // 60 fps, 30 fps, and after a slow frame
+      const { damage, frame, of, events, cars, made } = garage();
+      const { position } = cars.get(0).transform.current;
+      events.emit('vehicle_collided', { vehicleId: 0, otherId: 1, impulse: 10 * HANDLING.saloon.mass, position, point: { x: position.x, y: 0.6, z: position.z - 2 } });
+      assert(of(0).damage && of(1).damage, 'hurt only later');
+      for (let i = 0; i < steps; i++) damage.fixedUpdate(1 / 60);
+      equal(made.length, 0, `${steps} steps: dents made in a physics step`);
+      for (const [n, wanted] of [1, 2, 2, 2].entries()) {
+        if (n) frame(steps);
+        else damage.update();
+        equal(made.length, wanted, `${steps} steps in a frame: dents after frame ${n + 1}`);
+      }
+      assert(of(0).slot.wreck && of(1).slot.wreck && made[0] !== made[1], 'one was forgotten, or one was made twice');
+    }
+  });
+
+  await test('a dent is as deep as before when it had to wait, and a car repaired in between gets none', () => {
+    const { damage, wait, of, events, cars, made, crash } = garage();
+    for (const lost of [4, 7, 10]) crash(0, lost); // three hits before the next picture
+    wait(0.2);
+    equal(made.length, 3, 'dents of three hits');
     events.emit('vehicle_collided', { vehicleId: 2, otherId: 3, impulse: 10 * HANDLING.saloon.mass, position: cars.get(2).transform.current.position });
     damage.mend(3);
     wait(0.1);

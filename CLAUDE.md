@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.3.7 is released. Build only what the current round lists.
+v0.4.0 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -132,6 +132,13 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `car_hooked` | `{ truckId, vehicleId, position }` | v0.3, the tow truck takes a car on its hook |
 | `car_unhooked` | `{ truckId, vehicleId, reason, position }` | v0.3, reason is `player`, `snapped`, or `gone`: set elsewhere, driven by the player, or without ground |
 | `player_hit` | `{ vehicleId, speed, position }` | v0.3, a car of the traffic hits the player on foot |
+| `police_phase_changed` | `{ phase, before, level, reason }` | v0.4, phase is `clear`, `report`, `chase`, `search`, `cooling` or `arrest` |
+| `wanted_level_changed` | `{ level, before, reason }` | v0.4, level 0 to 5; reason is a crime, `time`, or why it ended |
+| `crime_committed` | `{ crime, position }` | v0.4, the player did something that counts, seen or not; crime is `person`, `theft`, `ramming` or `police` |
+| `crime_reported` | `{ crime, byPolice, position }` | v0.4, the police know of it now, from a caller or with their own eyes |
+| `player_arrested` | `{ playerId, vehicleId, position }` | v0.4, before the player is taken to the offices |
+| `roadblock_set`, `roadblock_ended` | `{ vehicleIds, position }`, `{ position }` | v0.4 |
+| `car_resprayed` | `{ vehicleId, color, position }` | v0.4, at the auto parts shop |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
 order and the browser. Never use `Math.random()` for world generation, nor `Math.sin`, `hypot`, `**` and the like:
@@ -167,6 +174,11 @@ only it can spin on the handbrake.
 before either body goes back to its pool.
 
 **Damage.** Changes how a car looks, and with standard driving also how it drives (`harmOf`).
+
+**Police.** `police/police.js` is their one state; `police/wanted.js` holds the level apart from it. Read them, or send `hear`, `see`, `calls` and
+`end`; nothing else changes them. They know only `lastSeen`: never give them the place of the player.
+There are none during races and small activities, or with the setting off (`police/duty.js`); no activity starts while `police.hunting`. The level is not saved.
+After changing them also run `situations()` and `long()` from `tests/chase-check.js`.
 
 **Health.** Hurt anyone through `health.damage(amount, cause)`. Whatever moves the player or a car by
 hand must raise its `placements` (`teleport` and `placeCar` do), or it counts as a crash.
@@ -277,7 +289,7 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.3.6** the new driving as a trial (gears, weight transfer, damage that slows the car), nothing pops up, calmer traffic
 - **v0.3.7** the new driving is the standard, Classic stays as a setting; finer nights, streets, trees, cars and people
 - **Look rounds** finer view, light, cars, buildings, trees and water
-- **v0.4** wanted level and police
+- **v0.4.0** wanted level and police
 - **v0.4.5** earning and owning: one garage, keeping and repairing cars, respray, money from the activities, small arrest costs
 - **v0.5** a bigger map with more regions, and wildlife
 - **v0.6** combat, stylised with no gore

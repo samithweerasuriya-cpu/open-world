@@ -196,3 +196,9 @@ export const HANDLING = {
     suspension: { stiffness: 24, compression: 2.3, relaxation: 3, restLength: 0.56, travel: 0.42 },
   },
 };
+
+/** The saloon with a stronger engine and brakes. Every car can get away from it: the coupe on the straight, the others off the road and round corners. */
+HANDLING.patrol = {
+  ...HANDLING.saloon, mass: 1520, acceleration: 6.2, topSpeed: 160, brake: 10,
+  engine: { ...HANDLING.saloon.engine, gears: [50, 86, 124, 158, 240] },
+};

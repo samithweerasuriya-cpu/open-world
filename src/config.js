@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.3.7';
+export const GAME_VERSION = '0.4.0';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -278,13 +278,13 @@ const PHOTOS = {
 
 export const QUALITY = {
   // Phones and tablets only: no live shadows, a short view, and about 1280 x 600 pixels.
-  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 22, mid: 60, fine: 16, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, crowd: { cars: 5, people: 6 }, people: { color: 256, relief: 0 } },
-  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 30, mid: 80, fine: 22, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, crowd: { cars: 14, people: 16 }, people: { color: 256, relief: 0 } },
-  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 60, mid: 140, fine: 45, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, crowd: { cars: 22, people: 28 }, people: { color: 512, relief: 0 } },
-  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 70, mid: 150, fine: 55, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
+  phone: { pixelRatio: 1.5, fullPixels: 800_000, shadow: null, viewDistance: 210, shaderDetail: 0, near: 22, mid: 60, fine: 16, props: 0.4, cars: 12, life: 0.25, cover: false, cones: false, frameLimit: 30, photos: null, crowd: { cars: 5, people: 6 }, police: 2, people: { color: 256, relief: 0 } },
+  low: { pixelRatio: 0.8, shadow: null, viewDistance: 260, shaderDetail: 0, near: 30, mid: 80, fine: 22, props: 0.55, cars: 18, life: 0.35, cover: true, cones: false, photos: PHOTOS.low, crowd: { cars: 14, people: 16 }, police: 3, people: { color: 256, relief: 0 } },
+  medium: { pixelRatio: 1.25, fullPixels: 1920 * 1080, shadow: { size: 768, ...SHADOW_AREA }, viewDistance: 380, shaderDetail: 1, near: 60, mid: 140, fine: 45, props: 0.8, cars: 32, life: 0.7, cover: true, cones: true, photos: PHOTOS.medium, crowd: { cars: 22, people: 28 }, police: 3, people: { color: 512, relief: 0 } },
+  high: { pixelRatio: 1.5, shadow: { size: 1536, ...SHADOW_AREA }, viewDistance: 540, shaderDetail: 2, near: 70, mid: 150, fine: 55, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.high, crowd: { cars: 30, people: 40 }, police: 5, people: { color: 1024, relief: 512 } },
   // Only when picked in the menu or the address, never by auto or F2; changing to or from it needs a reload.
   // Draws through render/last-pass.js, which smooths edges itself.
-  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 120, mid: 220, fine: 80, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, crowd: { cars: 30, people: 40 }, people: { color: 1024, relief: 512 } },
+  ultra: { pixelRatio: 1.5, shadow: { size: 4096, reach: 100, ahead: 61, cars: 205, trees: true }, viewDistance: 540, lastPass: true, frameLimit: 60, shaderDetail: 2, near: 120, mid: 220, fine: 80, props: 1, cars: 50, life: 1, cover: true, cones: true, photos: PHOTOS.ultra, crowd: { cars: 30, people: 40 }, police: 5, people: { color: 1024, relief: 512 } },
 };
 
 /**
@@ -509,10 +509,10 @@ export const ATMOSPHERE = WORLD.sky;
 /**
  * Cars on the move, see traffic/traffic.js. most: made when the game loads. reach: metres round the player they keep to. body: metres
  * within which they have a body, and the distance at which they lose it again. think: steps between two decisions of one car.
- * busy: share of the cars out at each hour, from midnight; the values between are blended. close: never closer than this when they come or go.
+ * busy: share of the cars out at each hour, from midnight; the values between are blended. close: never closer than this when they come or go. called: metres within which police cars come that are called.
  */
 export const TRAFFIC = {
-  most: 30, reach: 190, body: [68, 80], think: 6, close: 45,
+  most: 30, reach: 190, body: [68, 80], think: 6, close: 45, called: 150,
   busy: [0.22, 0.14, 0.1, 0.1, 0.14, 0.3, 0.6, 0.95, 1, 0.8, 0.65, 0.68, 0.78, 0.74, 0.7, 0.8, 0.95, 1, 0.92, 0.72, 0.58, 0.5, 0.4, 0.3],
   park: { share: 0.3, seconds: [20, 75] },
   horn: { least: 5, seconds: [0.25, 0.9] },
@@ -556,6 +556,7 @@ export const REACT = {
   memory: { horn: 0.05, near: 0.4, reckless: 0.2, crash: 0.25, theft: 0.35, hit: 0.5 },
   forget: 150,
   crash: 2500,
+  call: { seconds: [12, 12] }, // ended by police/witnesses.js before that
   look: { seconds: [1.5, 4] }, back: { seconds: [1.6, 3] }, shout: { seconds: [2, 3.5] }, film: { seconds: [7, 16] }, help: { seconds: [14, 24] },
   flee: { seconds: [7, 13], speed: 4.4 },
   dodge: { seconds: 0.7, speed: 4.2 },
@@ -563,4 +564,54 @@ export const REACT = {
   touch: { room: 0.18, speed: 2.2, apart: 1 },
   fall: { most: 4, seconds: 0.7, least: 2.4, push: 7, lies: [2, 5], sits: [2, 6], hurt: 60 },
   player: { least: 2.5, each: 6 },
+};
+
+/**
+ * The police, see police/police.js. levels: points from which each level counts. crimes: points of each, and the least level it brings.
+ * lost: seconds without a view until a chase becomes a search; search: seconds a search lasts, by level; cool: seconds for each level to fall.
+ */
+export const POLICE = {
+  levels: [1, 3, 6, 10, 15],
+  crimes: {
+    theft: { points: 1, least: 1 },
+    ramming: { points: 1, least: 1 },
+    person: { points: 2, least: 1 },
+    police: { points: 2, least: 2 },
+  },
+  // Who saw it. reach: metres; asked: of the nearest people, how many may have seen it; notice: seconds until somebody takes out a phone; phone: seconds a call takes;
+  // same: seconds in which the same thing with the same car or person is one crime; ram, blow: smallest m/s and push that count; patrol: metres a police car sees.
+  witness: { reach: 32, asked: 6, notice: 1.4, phone: [5, 8], same: 6, ram: 3, blow: 168, patrol: 60 },
+  cars: 5, // of the police, made when the game loads
+  calm: 2, // of them on patrol while nothing is wrong, in place of other cars
+  // Roof lights: seconds each of the two is on, so at most two changes a second; edge: seconds a change takes. Steady with the calm setting.
+  lights: { on: 0.6, edge: 0.18, glow: 1.5, colors: [[1.2, 0.55, 0.08], [0.2, 0.75, 1.1]], steady: 0.55 },
+  /**
+   * Cars after the player, see police/chase.js. cars: by level. sight: metres an officer sees; change: seconds after which a new car is not known any more; face: metres within which they know somebody in another car or on foot. near: metres within
+   * which they follow by eye. kerb: metres beside a street that still count as on it; beside: that they drive along for. crumb, crumbs: metres between places of the trail, and how many. look, route, blind, stuck, out: seconds
+   * between two looks, between two routes, without a way until back to the streets, against something, and out of the chase after a crash. lose: metres at which one gives up; idle: seconds that one stands before another comes; pavement: m/s beside the street; fresh: seconds between two cars that are called in; reckon: seconds for which
+   * they think that somebody went on as last seen; moved: metres until a new route is worth it; enter: m/s at the last known place; there: metres
+   * at which it is reached. keep: metres kept at level 1. eager: m/s for each
+   * metre left. boxed: m/s below which they get in front. bump: m/s faster than the player at most when they touch. room: metres beside people and cars. grip: m/s² in bends. still: part of
+   * the sight that is left for somebody who hides: who does not move while they search.
+   */
+  chase: {
+    cars: [0, 1, 2, 3, 4, 5], sight: 90, change: 1.2, face: { car: 14, foot: 30 }, near: 60, kerb: 1.5, beside: 16, crumb: 4, crumbs: 60, look: 0.2, route: 2, blind: 1.4, stuck: 1.6, tries: 3, out: 12, lose: 170, idle: 7, pavement: 6, fresh: 4, reckon: 8, moved: 18, enter: 11, there: 12,
+    keep: 9, eager: 0.55, boxed: 9, bump: 2.5, room: { person: 1.2, car: 0.35 }, grip: 7, still: 0.4,
+  },
+  /**
+   * Two cars across a street ahead of the player, see police/roadblock.js. level: from which on; every: seconds between two; ahead: metres before the place where the player was last seen;
+   * cone: how straight ahead; stays: seconds; past: metres behind the player at which it is over; apart: metres between the two; tries: places looked at each time.
+   */
+  block: { level: 4, every: 18, ahead: [85, 175], cone: 0.75, stays: 28, past: 40, apart: 5.4, tries: 14 },
+  lost: 4,
+  search: [25, 35, 45, 60, 75], // seconds, by level; they pass twice as fast for a player outside the area
+  area: { from: [90, 110, 130, 150, 170], least: 0.4 }, // metres round the last known place where they look, by level, and the part of it that is left at the end
+  /**
+   * Caught, see police/arrest.js. seconds: standing still with the police beside; near: metres to their car; still: m/s that count as standing; out: seconds after which an officer gets out,
+   * walk, back: their m/s to the player and to the car; reach: metres they keep. place: where the player stands afterwards, kerb: metres from the kerb there.
+   */
+  arrest: { seconds: 3, near: 14, still: 0.6, out: 0.4, walk: 3.4, back: 3.8, reach: 1.5, place: 'tower', kerb: 1.8 },
+  respray: { reach: 15, seconds: 2.5 }, // metres from the auto parts shop, and how long the car has to stand there
+  cool: 12,
+  advice: { seconds: 6, read: 5 }, // how long a message about the police stays, and after how many seconds it counts as read
 };

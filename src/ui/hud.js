@@ -15,6 +15,10 @@ export function createHud(ctx) {
   const window1s = { time: 0, frames: 0, worst: 0 };
 
   const hud = {
+    /** The message on the screen now, or ''. */
+    get message() {
+      return toastEl.classList.contains('on') ? toastEl.textContent : '';
+    },
     /**
      * @param {number} [seconds] how long it stays
      * @param {boolean} [help] about recovery, damage or health: larger, the first goal steps back for it, and only another one replaces it
@@ -39,6 +43,15 @@ export function createHud(ctx) {
         toastTimer = setTimeout(() => messagesEl.classList.remove('alone'), 200); // once it has faded, the goal comes back
         return undefined;
       }, seconds * 1000);
+    },
+    /** Take a message away that is not true any more, if it is still there. */
+    withdraw(text) {
+      if (hud.message !== text) return;
+      clearTimeout(toastTimer);
+      helping = 0;
+      toastEl.classList.remove('on');
+      if (waiting) hud.toast(...waiting);
+      else messagesEl.classList.remove('alone');
     },
     /** A message that has to be seen: what happened to the player or the car, and what to do now. */
     help: (text, seconds = 4) => hud.toast(text, seconds, true),
@@ -66,7 +79,7 @@ export function createHud(ctx) {
         const nearby = vehicles.nearest(player.transform.current.position);
         if (nearby !== null) text = ctx.input.source === 'touch' ? vehicles.label(nearby) : `${ctx.input.label('interact')}  ${ctx.entities.get(nearby, 'vehicle').occupied ? 'Take' : 'Drive'} ${vehicles.label(nearby)}`;
       }
-      text ||= ctx.race.prompt() || ctx.runs.prompt() || ctx.towing.prompt();
+      text ||= ctx.respray.prompt() || ctx.race.prompt() || ctx.runs.prompt() || ctx.towing.prompt();
       if (text !== promptText) {
         promptText = text;
         if (text) promptEl.textContent = text;

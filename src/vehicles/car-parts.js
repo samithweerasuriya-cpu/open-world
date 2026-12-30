@@ -370,6 +370,7 @@ const RIMS = {
   coupe: { spokes: 5, hub: 0.17, rim: 0.23, hex: 0x92989a, tyre: 0.67 },
   offroader: { spokes: 6, hub: 0.2, rim: 0.2, hex: 0x7c8385, tyre: 0.56 },
   towtruck: { spokes: 8, hub: 0.17, rim: 0.17, hex: 0x8f9493, tyre: 0.6 },
+  patrol: { spokes: 8, hub: 0.24, rim: 0.24, hex: 0x4c5254, tyre: 0.6 },
 };
 
 /**

@@ -392,7 +392,7 @@ const startDrive = (type) => {
   live = false;
   play((going) => drive(type, going));
 };
-const ABOUT = { saloon: 'four cylinders, smooth', coupe: 'six cylinders, bright', offroader: 'eight cylinders, deep and uneven', towtruck: 'the same eight cylinders, slower and heavier' };
+const ABOUT = { saloon: 'four cylinders, smooth', coupe: 'six cylinders, bright', offroader: 'eight cylinders, deep and uneven', towtruck: 'the same eight cylinders, slower and heavier', patrol: 'the four cylinders of the saloon, geared a little longer' };
 for (const type of Object.keys(HANDLING)) {
   const { made, small } = row(CAR_NAMES[type], ABOUT[type],
     slider(type, 'Throttle', 'throttle', [0, 100, 1], '%'),

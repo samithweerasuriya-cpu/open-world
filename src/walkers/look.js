@@ -174,7 +174,7 @@ export function createWalkerLooks(ctx, walkers) {
         root.visible = far < reach && (far < 12 || dx * forward.x + dz * forward.z > -4);
         const wet = rain > 0.12 && person.hasUmbrella && person.act !== 'stop' && person.act !== 'down' && person.react !== 'film' && person.react !== 'shout' && person.react !== 'dodge' && person.react !== 'flee';
         entry.umbrella = near01(entry.umbrella, wet ? 1 : 0, 1.6, dt);
-        entry.phone = near01(entry.phone, person.act === 'phone' ? 1 : 0, 1.8, dt);
+        entry.phone = near01(entry.phone, person.act === 'phone' || person.react === 'call' ? 1 : 0, 1.8, dt);
         entry.film = near01(entry.film, person.react === 'film' && !(person.seated > 0) ? 1 : 0, 2, dt);
         entry.shout = near01(entry.shout, person.react === 'shout' ? 1 : 0, 4, dt);
         entry.talk = near01(entry.talk, person.act === 'talk' ? 1 : 0, 1.5, dt);
