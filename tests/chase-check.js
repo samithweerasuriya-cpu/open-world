@@ -86,7 +86,7 @@ function count({ game }) {
 }
 
 /** What can go wrong around a chase. @returns {Promise<string[]>} one line each, beginning with `ok` or `FAILED` */
-export async function situations(game) {
+export async function situations(game, type = 'saloon') {
   const s = createScene(game);
   const { police, chase, traffic, vehicles, player, towing, plan } = s.game;
   const lines = [];
@@ -110,7 +110,7 @@ export async function situations(game) {
     must(!chase.hunters.length && !chase.roadblock.now, 'somebody still hunts');
     must(!traffic.cars.some((car) => car.vehicle.siren || car.state === 'hunt' || car.state === 'block'), 'a car still acts as in a chase');
   };
-  const id = s.own();
+  const id = s.own(type);
 
   await check('in and out again and again', () => {
     s.drive(id);
@@ -353,9 +353,9 @@ export async function beside(game, places = 6) {
 
 /**
  * Chases one after another: the car drives round the streets by itself, is caught now and then, and starts again.
- * @param {{ minutes?: number, level?: number, each?: number }} options each: minutes of one chase; what is left behind is counted before and after
+ * @param {{ minutes?: number, level?: number, each?: number, type?: string }} options type: of the car; each: minutes of one chase; what is left behind is counted before and after
  */
-export async function long({ minutes = 30, level = 5, each = 30, game } = {}) {
+export async function long({ minutes = 30, level = 5, each = 30, type = 'saloon', game } = {}) {
   const s = createScene(game);
   const { police, chase, traffic, events } = s.game;
   let listeners = 0;
@@ -368,7 +368,7 @@ export async function long({ minutes = 30, level = 5, each = 30, game } = {}) {
       off();
     };
   };
-  const id = s.own();
+  const id = s.own(type);
   const stats = { minutes, chases: 0, arrests: 0, hit: 0, hard: 0, roadblocks: 0, near: 0, hunted: 0, stoodMost: 0, stood: '', gaveUp: 0, long: [], calls: 0, old: 0, wrong: [], speeds: [], touched: [] };
   // Reports from the street: none from before an end, and an old one changes nothing that was seen since.
   let ended = 0;

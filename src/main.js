@@ -30,6 +30,7 @@ import { createGamepad } from './input/gamepad.js';
 import { createTouch, fillScreen } from './input/touch.js';
 import { createInput } from './input/input.js';
 import { createEarning } from './owning/earning.js';
+import { createDeeds } from './owning/deeds.js';
 import { createGoals } from './owning/goals.js';
 import { createGarage } from './owning/garage.js';
 import { createLedger } from './owning/ledger.js';
@@ -83,6 +84,7 @@ import { createSight } from './world/sight.js';
 import { shared } from './world/shader-kit.js';
 import { createWipers } from './vehicles/wipers.js';
 import { createDrivingMode } from './vehicles/driving-mode.js';
+import { createExtras } from './vehicles/extras.js';
 import { createVehicleSystem } from './vehicles/vehicles.js';
 import { createCityPlan } from './world/city-plan.js';
 import { createShoreGulls } from './world/shore-gulls.js';
@@ -272,6 +274,11 @@ async function createGame(physics, progress, sounds) {
   ctx.world.showTime();
   await progress.reach(0.2);
   ctx.course = planCourse(ctx.plan);
+  ctx.locations = planLocations(ctx.plan, ctx.course);
+  const courses = planCourses(ctx.plan, ctx.course, runStarts(ctx.locations));
+  ctx.locations.push(...courseStarts(courses));
+  const moreRuns = planMoreRuns(ctx.plan, ctx.locations);
+  ctx.haulCars = moreRuns.tow.cars; // the city keeps these as they are
   ctx.driving = createDrivingMode(ctx);
   ctx.vehicles = createVehicleSystem(ctx);
   ctx.player = createPlayerSystem(ctx);
@@ -284,6 +291,7 @@ async function createGame(physics, progress, sounds) {
   ctx.walkers.setMind(ctx.reactions);
   const walkerLooks = (ctx.walkerLooks = createWalkerLooks(ctx, ctx.walkers));
   ctx.towing = createTowing(ctx);
+  ctx.extras = createExtras(ctx);
   const carLights = createCarLights(ctx);
   const wipers = createWipers(ctx);
   ctx.marks = createGroundMarks(ctx);
@@ -300,10 +308,6 @@ async function createGame(physics, progress, sounds) {
   ctx.cameraRig = createCameraRig(ctx);
   ctx.photo = createPhotoMode(ctx);
   ctx.hud = createHud(ctx);
-  ctx.locations = planLocations(ctx.plan, ctx.course);
-  const courses = planCourses(ctx.plan, ctx.course, runStarts(ctx.locations));
-  ctx.locations.push(...courseStarts(courses));
-  const moreRuns = planMoreRuns(ctx.plan, ctx.locations);
   const trapSpots = planTraps(ctx.plan);
   ctx.navigation = createNavigation(ctx);
   ctx.race = createRace(ctx, courses);
@@ -346,6 +350,7 @@ async function createGame(physics, progress, sounds) {
   const duty = createDuty(ctx, { police: ctx.police });
   ctx.respray = createRespray(ctx);
   ctx.owned = createOwnedCars(ctx);
+  ctx.deeds = createDeeds(ctx, { ledger: ctx.ledger });
   ctx.garage = createGarage(ctx);
   ctx.foot = createFoot(ctx, { traffic: ctx.traffic, police: ctx.police, chase: ctx.chase, freeView: ctx.witnesses.freeView });
   ctx.chase.setWalking(ctx.foot.officers);
@@ -633,6 +638,7 @@ async function createGame(physics, progress, sounds) {
     walkerLooks.fixedUpdate();
     ctx.player.fixedUpdate(dt);
     ctx.towing.fixedUpdate(dt);
+    ctx.extras.fixedUpdate(dt);
     ctx.vehicles.fixedUpdate(dt);
     ctx.world.propBodies.fixedUpdate();
     physics.step();

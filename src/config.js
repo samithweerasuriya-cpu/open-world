@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.4.5';
+export const GAME_VERSION = '0.4.6';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -64,7 +64,7 @@ export const BOARDING = {
   exit: { length: 1.75, doorOpen: [0.08, 0.42], stand: [0.3, 1.05], leave: [0.95, 1.6], grab: [1, 1.15], doorClose: [1.1, 1.42], letGo: [1.4, 1.55] },
   firstFoot: [0.05, 0.6], lastFoot: [0.5, 1], stepOver: 0.16,
   handle: [1.05, 0.7], atWheel: 0.12, // heights at which nobody and everybody bends down to it; how far the driver leans forward
-  pedals: 0.52, reach: 0.95, handTurn: 0.4, // hands move with the wheel, but less than it turns
+  pedals: 0.52, reach: 0.95, handTurn: 0.4, bars: 1.6, onBike: 0.3, // hands move with the wheel, but less than it turns
 };
 
 export const PLAYER = {
@@ -206,7 +206,7 @@ export const MENU_CAMERA = { height: 11, travel: 0.32, period: 150, swing: 0.32,
 export const TOWING = {
   reach: 5.5, behind: 0.5, still: 1.5, low: 0.3, look: 0.15,
   lift: 0.65, longest: 12, speed: 0.75, strain: 0.25, snaps: 1.6, drag: 0.15, standing: 2.5,
-  thick: 0.017, sag: 0.9, idle: 0.6, seen: 90, blink: 0.9, camera: 4.5,
+  bar: 0.25, thick: 0.017, sag: 0.9, idle: 0.6, seen: 90, blink: 0.9, camera: 4.5,
 };
 
 /**
@@ -220,6 +220,7 @@ export const CAMERA = {
   mouseSensitivity: 0.0022,
   probeRadius: 0.28,
   foot: { distance: 4.2, height: 0.75, shoulder: 0.35 },
+  bike: { near: 0.7, lean: 0.45, down: 0.17 }, // of the distance to a car, how much of its lean the eyes of the rider see, and radians they look down, at the road and the bars
   car: { distance: 6.8, height: 1.5, pitch: -0.17, recentreDelay: 1.6 },
   hidePlayerBelow: 1,
 };
@@ -372,6 +373,8 @@ export const PARTICLES = {
     dust: { shape: 'puff', color: 0xa8987a, size: [0.4, 2.8], life: [0.9, 2.1], strength: 0.75, falls: 0.3, air: 1.5 },
     mist: { shape: 'puff', color: 0xb4bbbe, size: [4, 7], life: [6, 10], strength: 0.16, falls: 0, air: 0.05 },
     water: { shape: 'puff', color: 0xb9c4c9, size: [0.22, 1.3], life: [1, 1.7], strength: 0.8, falls: 9.8, air: 0.35 },
+    jet: { shape: 'puff', color: 0xc3ced3, size: [0.13, 0.75], life: [0.95, 1.15], strength: 0.75, falls: 9.8, air: 0.02 },
+    flame: { shape: 'glow', color: 0xff8a30, size: [0.42, 0.12], life: [0.25, 0.55], strength: 0.85, falls: -2, air: 1.5 },
     soot: { shape: 'puff', color: 0x4c4a48, size: [0.3, 2.2], life: [1.2, 2.4], strength: 0.6, falls: -0.9, air: 1.2 },
     spark: { shape: 'glow', color: 0xffb45a, size: [0.05, 0.02], life: [0.2, 0.6], strength: 1, falls: 9.8, air: 0.9 },
     glass: { shape: 'flat', color: 0xb8c6ca, size: [0.05, 0.05], life: [0.6, 1.4], strength: 0.9, falls: 9.8, air: 0.6 },
@@ -557,7 +560,7 @@ export const REACT = {
   forget: 150,
   crash: 2500,
   call: { seconds: [12, 12] }, // ended by police/witnesses.js before that
-  look: { seconds: [1.5, 4] }, back: { seconds: [1.6, 3] }, shout: { seconds: [2, 3.5] }, film: { seconds: [7, 16] }, help: { seconds: [14, 24] },
+  look: { seconds: [1.5, 4] }, back: { seconds: [1.6, 3] }, shout: { seconds: [2, 3.5] }, film: { seconds: [7, 16] }, help: { seconds: [14, 24] }, treat: { seconds: [18, 24], room: 0.7, speed: 1.7 },
   flee: { seconds: [7, 13], speed: 4.4 },
   dodge: { seconds: 0.7, speed: 4.2 },
   // room: metres round a car that count as touching; speed: m/s somebody is pushed aside at; apart: seconds until it can touch the same person again.
@@ -567,7 +570,7 @@ export const REACT = {
 };
 
 /**
- * Earning and owning, see owning/ledger.js. places: cars the player can keep. giveUp: share of the price that is paid back. repair: shares of the price of the car, for each full dent, lamp and so on, least dollars and most share in all; paint: a colour. arrest: what it costs, a share of the money within limits. start: money for who asks for it in the settings, once. left: a car goes home by itself once the player has been further off than `far` metres for that long.
+ * Earning and owning, see owning/ledger.js. places: cars the player can keep, more: what each further place costs, in this order. giveUp: share of the price that is paid back. repair: shares of the price of the car, for each full dent, lamp and so on, least dollars and most share in all; paint: a colour. arrest: what it costs, a share of the money within limits. start: money for who asks for it in the settings, once. left: a car goes home by itself once the player has been further off than `far` metres for that long.
  * reward: money for the first finish of each kind; race for each course, trap for each speed trap, boat and photo for each one found. best: share of it for a new best,
  * again: for any other finish. fade: what every payment of a kind leaves for the next of it on the same day; least: never less than this for a finish. cities: in how many cities a
  * first finish of a kind counts as one. shown: seconds the money stays on the screen after a change.
@@ -578,14 +581,48 @@ export const REACT = {
  * settle: milliseconds until every tab has seen what another one wrote, with locks and without; rounds: how often it is written and read again.
  */
 export const OWNING = {
-  places: 4,
+  places: 4, more: [500, 700, 1000, 1400],
   reward: { race: { loop: 380, short: 180, harbour: 320 }, delivery: 250, smash: 180, drift: 220, tow: 380, taxi: 280, trap: 80, boat: 120, photo: 130 },
-  best: 0.6, again: 0.3, fade: 0.85, least: 10, cities: 3, shown: 5, enough: { smash: 8, drift: 300 },
-  price: { saloon: 750, offroader: 2000, coupe: 4200, towtruck: 2800 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
-  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150 },
+  best: 0.7, again: 0.5, fade: 0.92, least: 10, cities: 3, shown: 5, enough: { smash: 8, drift: 300 },
+  price: { saloon: 750, offroader: 1700, coupe: 3000, towtruck: 2100, rear: 3300, estate: 3600, wedge: 6500, firetruck: 2600, icecream: 1700, sweeper: 1200, buggy: 1100, bike: 1400 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
+  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150, rear: 150, estate: 160, wedge: 200, firetruck: 180, icecream: 110, sweeper: 110, buggy: 70, bike: 60 },
   arrest: { share: 0.05, least: 20, most: 250 }, start: 1000,
-  save: { most: 1e9, fold: 48, visits: 40, folded: 40, cars: 24, gone: 20, claims: 400, deals: 20, recent: 10, settle: [40, 120], rounds: 2 },
+  save: { most: 1e9, fold: 48, visits: 40, folded: 40, cars: 24, gone: 20, claims: 1000, deals: 20, recent: 10, settle: [40, 120], rounds: 2 },
 };
+
+/** Falling off a motorbike: above: metres over it where the fall begins; hurt: health a crash must cost to throw the rider off, most: health it costs at most; share: of the speed the rider keeps, fastest: m/s, up: m/s;
+ * drag: how quickly somebody slides to a stop; lies, rises: seconds; over: seconds lying on its side with somebody on it, tips: radians/s with which the bike falls over. */
+export const THROWN = { above: 1, hurt: 5, most: 45, share: 0.6, fastest: 9, up: 2.6, drag: 1.8, falls: 0.4, lies: 0.7, rises: 0.9, over: 0.6, tips: 7 };
+
+/** Deeds that open the papers of a special, see owning/deeds.js: what each pays, once. */
+export const DEEDS = { reward: 200 };
+
+/**
+ * Burning bins and the water of the fire engine, see vehicles/fire-engine.js. count: in a city, apart: metres between them, beside: at most this far from a kerb; seconds: of water until one is out; again: seconds
+ * until it burns again, out of sight; seen: metres; every: seconds between two flames; jet: m/s ahead and up, and how it falls; drops: in a step; wide: metres it covers where it
+ * comes down; push: m/s it gives light things, and people. hiss: seconds between two sounds.
+ */
+export const FIRES = {
+  count: 9, apart: 110, beside: 3.5, seconds: 2.2, again: 240, seen: 130, every: 0.05, hiss: 0.45,
+  jet: { ahead: 16, up: 3.4, falls: 9.8 }, drops: 2, wide: 2.2, push: { things: 2.6, people: 0.9 },
+};
+
+/**
+ * The chime of the ice cream van, see vehicles/ice-cream-van.js. tune: beats and note of each stroke, notes as in CHIME.notes (Hz); beat: seconds; every: seconds until it begins again.
+ * reach: metres it draws people from; slow: m/s the van may still roll; close: metres from its side where somebody is served; takes: seconds; look: seconds between two looks round it;
+ * left: metres its driver may walk away.
+ */
+export const CHIME = {
+  notes: { g: 784, a: 880, c: 1047, d: 1175, e: 1319, f: 1397, g2: 1568, a2: 1760 },
+  tune: [[0, 'c'], [1, 'e'], [1.5, 'd'], [2, 'g'], [3, 'a'], [3.5, 'c'], [4, 'e'], [5, 'd'], [6, 'f'], [6.5, 'e'], [7, 'a2'], [8, 'g2'], [9, 'e'], [9.5, 'c'], [10, 'd'], [10.5, 'a'], [11, 'c']],
+  beat: 0.36, every: 8, reach: 28, slow: 0.6, close: 2.4, takes: 2, look: 0.25, left: 30,
+};
+
+/** Jumps of the scrap buggy: kick: m/s its springs throw it up with, rest: seconds until they can again, calm: share of its turning that is left after a second in the air; seconds in the air and metres until one is told, metres until it is a long one; upright: 1 is level. */
+export const JUMPS = { kick: 7.6, rest: 1.2, calm: 0.12, seconds: 0.35, told: 5, long: 20, upright: 0.4 };
+
+/** The brushes of the street sweeper, see vehicles/street-sweeper.js. every: seconds between two drops; hum: between two sounds; step: metres between two wet marks; fast: km/h at which they still clean; square: metres of a piece of street; stretch: new pieces for one that counts. */
+export const SWEEPER = { every: 0.06, hum: 0.4, step: 0.9, fast: 40, square: 6, stretch: 8 };
 
 /**
  * Small goals, see owning/goals.js. speed in km/h, drift in points, level in badges; photos and boats: how many a city has. shown: seconds a message about one stays.
@@ -606,7 +643,7 @@ export const INDOORS = 1;
  */
 export const GARAGE = {
   kerb: 12, wall: 9, seconds: 1.5, still: 0.4, door: 3.2, dark: 0.35, near: 1.7, below: 90,
-  room: { width: 22, depth: 16, height: 4.4 },
+  room: { width: 22, depth: 16, height: 4.4, more: 14.8 }, // more: metres it goes on to the left, for the places that have to be bought
   sky: { sunElevation: 74, sunAzimuth: 215, sunIntensity: 0.9, haze: 0 },
 };
 

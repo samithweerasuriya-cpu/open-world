@@ -72,6 +72,14 @@ function newest(a, b) {
   return JSON.stringify(a) > JSON.stringify(b) ? a : b; // the same for every tab
 }
 
+/** The steps of a deed, see deeds.js, are claims too, and are forgotten once it is done. Of the others, papers and places are the last to go when there are too many. */
+const STEP = /^did:-?\d+:([a-z]+)-/;
+function readClaims(first) {
+  const good = entries(first).filter(([id, v]) => CLAIM.test(id) && v === 1 && !(STEP.test(id) && first[`deed:0:${STEP.exec(id)[1]}`] === 1));
+  const rank = ([id]) => (/^(place|deed):/.test(id) ? 0 : STEP.test(id) ? 1 : 2);
+  return Object.fromEntries((good.length > S.claims ? good.sort((a, b) => rank(a) - rank(b)) : good).slice(0, S.claims));
+}
+
 /** Takes what makes sense and leaves out the rest, each part by itself. */
 export function readOwning(value) {
   const from = isObject(value) ? value : {};
@@ -94,7 +102,7 @@ export function readOwning(value) {
     deals: last(entries(from.deals).filter(([id, d]) => VISIT.test(id) && isObject(d) && isTime(d.at) && isSum(d.sum)).map(([id, d]) => [id, { at: d.at, sum: d.sum, ...(d.car ? { car: 1 } : {}) }]), S.deals, (d) => d.at),
     cars: { ...last(cars.filter(([, c]) => c.gone), S.gone, (c) => c.at), ...last(cars.filter(([, c]) => !c.gone), S.cars, (c) => c.at) },
     paid: {
-      first: Object.fromEntries(entries(paid.first).filter(([id, v]) => CLAIM.test(id) && v === 1).slice(0, S.claims)),
+      first: readClaims(paid.first),
       again: Object.fromEntries(entries(paid.again).filter(([kind, v]) => KIND.test(kind) && Array.isArray(v) && Number.isInteger(v[0]) && v[0] >= 0 && Number.isInteger(v[1]) && v[1] >= 0 && v[1] < 1e6).map(([kind, v]) => [kind, [v[0], v[1]]])),
     },
   };
@@ -109,10 +117,14 @@ function balance({ base, visits }) {
 /** The money there is, never less than none. */
 export const moneyIn = (owning) => Math.min(S.most, Math.max(0, balance(owning)));
 
+/** How many cars there is room for. Each further place is a claim of its own, so that two tabs never lose one. */
+const placeClaim = (n) => `place:0:${n}`;
+const placesIn = ({ paid }) => OWNING.places + OWNING.more.filter((_, i) => paid.first[placeClaim(i)]).length;
+
 /** The deals of the last seconds that do not fit together with the others: the latest of them, until money and places are enough. */
 function tooMuch(owning, now) {
   let debt = -balance(owning);
-  let crowd = Object.values(owning.cars).filter((car) => !car.gone).length - OWNING.places;
+  let crowd = Object.values(owning.cars).filter((car) => !car.gone).length - placesIn(owning);
   const over = new Set();
   const recent = Object.entries(owning.deals).filter(([, deal]) => (deal.sum || deal.car) && Math.abs(now - deal.at) < S.recent * 1000);
   recent.sort((a, b) => b[1].at - a[1].at || (a[0] < b[0] ? 1 : -1));
@@ -209,9 +221,9 @@ export function createLedger(save, { now = Date.now, random = Math.random, locks
   /**
    * Something that costs money. Whether there is enough, and whether it fits, is asked when it is this tab's turn; afterwards all of it is looked at again. If another
    * tab has paid at the same instant all the same, and both are too much, the later one takes its own back.
-   * @param {number | (() => number)} cost @param {{ car?: boolean, fits?: () => boolean, apply?: () => void, undo?: () => void }} what
+   * @param {number | (() => number)} cost @param {{ car?: boolean, fits?: () => boolean, clash?: () => boolean, apply?: () => void, undo?: () => void }} what
    */
-  const deal = (cost, { car = false, fits = () => true, apply = () => {}, undo = () => {} }) => alone(async (wait) => {
+  const deal = (cost, { car = false, fits = () => true, clash = () => false, apply = () => {}, undo = () => {} }) => alone(async (wait) => {
     save.sync();
     const sum = typeof cost === 'function' ? cost() : cost;
     if (!isSum(sum) || balance(all) < sum || !fits()) return false;
@@ -222,7 +234,7 @@ export function createLedger(save, { now = Date.now, random = Math.random, locks
     apply();
     if (!store() || save.held) return true;
     await wait();
-    if (!tooMuch(all, now()).has(key)) return true;
+    if (!tooMuch(all, now()).has(key) && !clash()) return true;
     mine.out -= sum;
     mine.deals[key] = { at: mine.at, sum: 0 };
     stamp();
@@ -240,6 +252,14 @@ export function createLedger(save, { now = Date.now, random = Math.random, locks
     /** The cars of the player: [id, car], the oldest first. */
     get cars() {
       return Object.entries(all.cars).filter(([, car]) => !car.gone).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    },
+    /** Cars there is room for. */
+    get places() {
+      return placesIn(all);
+    },
+    /** What the next place costs, null: there is no more. */
+    get nextPlace() {
+      return OWNING.more[OWNING.more.findIndex((_, i) => !all.paid.first[placeClaim(i)])] ?? null;
     },
     get paid() {
       return all.paid;
@@ -262,16 +282,37 @@ export function createLedger(save, { now = Date.now, random = Math.random, locks
       const done = await deal(() => (sum = Math.max(0, Math.min(moneyIn(all), Math.round(part(moneyIn(all)))))), { fits: () => sum > 0 });
       return done ? sum : 0;
     },
+    /** Is there one of this type? */
+    owns: (type) => ledger.cars.some(([, car]) => car.type === type),
+    /** Remember steps of a deed, in every tab and for later visits. @param {string[]} ids @param {number} seed of the city */
+    step(ids, seed) {
+      for (const one of ids) mine.first[`did:${seed}:${one}`] = 1;
+      stamp();
+      store();
+    },
+    /** The steps made so far. @returns {[seed: number, id: string][]} */
+    stepsOf: (type) => Object.keys(all.paid.first).filter((id) => STEP.exec(id)?.[1] === type).map((id) => id.split(':')).map(([, seed, one]) => [Number(seed), one]),
     /** Buy a car: money, place and car in one step, or nothing at all. @returns {Promise<string | null>} its id */
     async buy(car, price) {
       let key = null;
+      const single = WORLD.specials.includes(car.type); // there is only one, whichever tab asks
       const done = await deal(price, {
         car: true,
-        fits: () => Boolean(readCar({ ...car, at: now() })) && !car.gone && ledger.cars.length < OWNING.places,
+        fits: () => Boolean(readCar({ ...car, at: now() })) && !car.gone && ledger.cars.length < ledger.places && !(single && ledger.owns(car.type)),
+        clash: () => single && ledger.cars.some(([other, { type }]) => type === car.type && other < key),
         apply: () => (mine.cars[(key = newId())] = readCar({ ...car, at: mine.at, paid: mine.at })),
         undo: () => (mine.cars[key] = { gone: 1, at: stamp(mine.cars[key].at) }),
       });
       return done ? key : null;
+    },
+    /** One more place in the garage. @param {number} price asked for @returns {Promise<boolean>} */
+    async addPlace(price) {
+      let n = -1;
+      return deal(price, {
+        fits: () => (n = OWNING.more.findIndex((_, i) => !all.paid.first[placeClaim(i)])) >= 0,
+        apply: () => (mine.first[placeClaim(n)] = 1),
+        undo: () => delete mine.first[placeClaim(n)], // another tab has paid for the same one, or it stays as a gift
+      });
     },
     /** Work of the garage on a car: paid for and done in one step. @param {{ color?: number, wear?: object | null }} what @returns {Promise<boolean>} */
     async work(key, what, price) {

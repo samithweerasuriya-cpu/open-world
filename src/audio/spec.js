@@ -80,12 +80,20 @@ export const ENGINE = {
   coupe: { ...HANDLING.coupe.engine, level: { pull: 0.18, coast: 0.105 }, low: 0.45, bright: [1200, 9500] },
   offroader: { ...HANDLING.offroader.engine, level: { pull: 0.34, coast: 0.19 }, low: 0.6, bright: [700, 5000] },
   towtruck: { recording: 'offroader', ...HANDLING.towtruck.engine, level: { pull: 0.36, coast: 0.16 }, low: 0.62, bright: [500, 4600] },
+  rear: { recording: 'saloon', ...HANDLING.rear.engine, level: { pull: 0.3, coast: 0.17 }, low: 0.5, bright: [1300, 8800] },
+  wedge: { recording: 'coupe', ...HANDLING.wedge.engine, level: { pull: 0.19, coast: 0.11 }, low: 0.5, bright: [1500, 9500] },
+  firetruck: { recording: 'offroader', ...HANDLING.firetruck.engine, level: { pull: 0.34, coast: 0.16 }, low: 0.62, bright: [450, 3200] },
+  bike: { recording: 'coupe', ...HANDLING.bike.engine, level: { pull: 0.18, coast: 0.09 }, low: 0.4, bright: [1500, 9000] },
+  buggy: { recording: 'saloon', ...HANDLING.buggy.engine, level: { pull: 0.32, coast: 0.15 }, low: 0.34, bright: [1300, 7800] },
+  icecream: { recording: 'saloon', ...HANDLING.icecream.engine, level: { pull: 0.38, coast: 0.16 }, low: 0.34, bright: [700, 4600] },
+  sweeper: { recording: 'offroader', ...HANDLING.sweeper.engine, level: { pull: 0.36, coast: 0.15 }, low: 0.44, bright: [450, 3400] },
+  estate: { recording: 'offroader', ...HANDLING.estate.engine, level: { pull: 0.25, coast: 0.13 }, low: 0.5, bright: [600, 3800] },
   patrol: { recording: 'saloon', ...HANDLING.patrol.engine, level: { pull: 0.36, coast: 0.2 }, low: 0.4, bright: [900, 6900] },
 };
 
 /** The horn of each car: pitch against the recording, level, and Hz of the low-pass. on, off: seconds. */
 export const HORN = {
-  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 }, patrol: { rate: 0.94, level: 0.22, cutoff: 5600 },
+  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 }, bike: { rate: 1.55, level: 0.14, cutoff: 7000 }, buggy: { rate: 1.4, level: 0.16, cutoff: 6000 }, icecream: { rate: 1.08, level: 0.18, cutoff: 5600 }, sweeper: { rate: 0.92, level: 0.2, cutoff: 4000 }, firetruck: { rate: 0.58, level: 0.28, cutoff: 2800 }, wedge: { rate: 1.3, level: 0.18, cutoff: 7000 }, estate: { rate: 0.86, level: 0.22, cutoff: 4200 }, rear: { rate: 1.22, level: 0.17, cutoff: 6000 }, patrol: { rate: 0.94, level: 0.22, cutoff: 5600 },
   on: 0.015, off: 0.06,
 };
 

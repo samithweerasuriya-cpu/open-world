@@ -75,6 +75,7 @@ export function createReactions(ctx, walkers, { traffic }) {
     if (kind === 'shout') say(person, voice(person, 'shout'));
     if (kind === 'back' && rng.chance(0.4)) say(person, voice(person, 'gasp'), 0.7);
     begin(person, kind, x, z, rng.range(...(REACT[kind]?.seconds ?? REACT.look.seconds)));
+    if (kind === 'treat') walkers.leave(person);
     if (kind === 'help') {
       person.hurry = 1.7;
       walkers.leave(person);
@@ -319,6 +320,17 @@ export function createReactions(ctx, walkers, { traffic }) {
         person.why = 'helps';
         for (const other of walkers.active) if (other.act === 'down' && other.stage === 'sits' && Math.hypot(other.x - person.x, other.z - person.z) < 2.2 && time - person.reactAt > 6) other.helped = true;
       }
+      if (react === 'treat' && far > 1) {
+        // Over to the van, but never into the street, into it or into one another.
+        const [ux, uz] = [(person.reactX - person.x) / far, (person.reactZ - person.z) / far];
+        const step = Math.min(REACT.treat.speed, person.v + 6 * dt);
+        const [nx, nz] = [person.x + ux * REACT.treat.room, person.z + uz * REACT.treat.room];
+        let free = walkers.isPavement(nx, nz) && !person.close && !(traffic?.others ?? []).some((car) => car.listed && inside({ x: nx, z: nz }, car, 0.2));
+        for (const other of free ? walkers.active : []) if (other !== person && Math.hypot(other.x - nx, other.z - nz) < 0.55) free = false;
+        person.v = free ? step : 0;
+        person.x += ux * person.v * dt;
+        person.z += uz * person.v * dt;
+      }
       if (react === 'back' && time - person.reactAt < 0.7) {
         // Two steps away from it, the eyes on it.
         const [ux, uz] = [(person.x - person.reactX) / Math.max(0.1, far), (person.z - person.reactZ) / Math.max(0.1, far)];
@@ -328,7 +340,7 @@ export function createReactions(ctx, walkers, { traffic }) {
         }
       }
       face(person, person.reactX, person.reactZ, dt);
-      if (react !== 'help') person.why = { look: 'looks what happened', back: 'steps back', shout: 'shouts', film: 'films it', call: 'calls the police' }[react] ?? react;
+      if (react !== 'help') person.why = { look: 'looks what happened', back: 'steps back', shout: 'shouts', film: 'films it', call: 'calls the police', treat: 'wants an ice cream' }[react] ?? react;
       return true;
     },
     /** Somebody is gone. */

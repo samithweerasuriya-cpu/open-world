@@ -22,6 +22,24 @@ The game's own work in them was 5 to 8 ms. An empty page also drops a frame of 3
 
 `gpu-cost.js` on high, mean of ten views: calmer view 5.82 to 5.69 ms, new bodies 5.59 to 5.70 (three loads each). A first dent takes 3 to 5 ms, before 5 to 10.
 
+## v0.4.6, new vehicles
+
+2026-12-31, plugged in, 1920x1080, visible window. GPU per frame, 95th percentile in ms (median of three where there were three), then the slowest frame.
+
+| Level | No load | Load | Storm at night | Fast route | Load and a chase |
+|---|---|---|---|---|---|
+| low | 8.7, 16.9 | 8.8, 16.9 | 9.0, 17.5 | 8.7, 17.0 | 8.1, 19.2 |
+| medium | 9.9, 16.9 | 9.4, 33.4 | 8.3, 17.0 | 9.6, 16.9 | 9.3, see below |
+| high | 9.8, 16.9 | 9.3, 17.7 | 8.7, 17.0 | 9.7, 17.0 | 9.4, 17.4 |
+| ultra | 17.1, 17.0 | 18.3, 33.4 | 13.3, 17.1 | 17.6, 17.2 | 18.5, 33.4 |
+
+**Slow frames in a chase on medium.** 40 runs each of v0.4.0 and v0.4.6, in turn: 2 runs with a frame over 20 ms in each (at most 50 and 66.6 ms), GPU and CPU the same. The game's own work in them was under 9 ms.
+So the rare hitch is older than v0.4.5. Cause unknown.
+
+**Medium with load:** one of three runs had one frame of 33.4 ms, own work 7.9 ms. In nine more runs of each version, in turn, there was none.
+
+**Ultra with load:** six runs each in turn, v0.4.0 17.8 ms and v0.4.6 18.2 ms; three of six runs of each dropped single frames to 33 ms. On another day v0.4.0 had 16.1 ms: compare only runs in turn.
+
 ## Benchmark options
 
 `quality=low,medium,high` runs the levels in turn, `size=1920x1080` fixes

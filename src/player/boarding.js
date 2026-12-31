@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BOARDING } from '../config.js';
-import { BODIES, cabinFloor, doorPoint, wheelPoint } from '../vehicles/car-models.js';
+import { BODIES, barPoint, cabinFloor, doorPoint, wheelPoint } from '../vehicles/car-models.js';
 import { ease } from './character/pose.js';
 import { createLimbs, grip } from './character/limbs.js';
 import { JOINT } from './character/rig.js';
@@ -70,6 +70,12 @@ export function createBoarding() {
     return it;
   };
   const onWheel = (k, steer, weight) => {
+    if (BODIES[type].bike) {
+      barPoint(hands[k].at, type, k, -steer / BOARDING.bars);
+      fingers.set(k ? -0.1 : 0.1, -0.15, -1);
+      palm.set(0, -1, 0.15);
+      return void hand(k, weight);
+    }
     wheelPoint(hands[k].at, type, (k ? -0.45 : Math.PI + 0.45) + steer * BOARDING.handTurn);
     fingers.set(k ? -0.35 : 0.35, 0.85, -0.4);
     palm.set(0, -0.43, -0.9);
@@ -85,7 +91,7 @@ export function createBoarding() {
     feet[k].weight = 1;
     feet[k].at.lerpVectors(from, to, ease(t)).y += lift * Math.sin(Math.PI * Math.max(0, Math.min(1, t)));
   };
-  const pedal = (out, k) => out.set(BODIES[type].eye[0] + (k ? 0.11 : -0.11), cabinFloor(type), BODIES[type].eye[2] - BOARDING.pedals + (k ? 0 : 0.03));
+  const pedal = (out, k) => (BODIES[type].bike ? out.set((k ? 1 : -1) * BODIES[type].bike.pegs[0], BODIES[type].bike.pegs[1], BODIES[type].bike.pegs[2]) : out.set(BODIES[type].eye[0] + (k ? 0.11 : -0.11), cabinFloor(type), BODIES[type].eye[2] - BOARDING.pedals + (k ? 0 : 0.03)));
   const ground = (out, k, p) => out.set(p.x + (k ? 0.11 : -0.11), p.y + JOINT.footL[1], p.z + (k ? -0.04 : 0.05));
   const none = () => {
     for (const it of [...hands, ...feet]) it.weight = 0;
@@ -146,6 +152,7 @@ export function createBoarding() {
     if (next === 'enter' && door && !room[side < 0 ? 0 : 1]) side = -side;
     view.side = side;
     measure(vehicle.type ?? type);
+    if (BODIES[type].bike) door = false; // a leg over the seat is all
     if (next === 'enter') planPath();
   };
 
@@ -177,7 +184,7 @@ export function createBoarding() {
       root.quaternion.copy(pose.rotation);
       view.seated = 1;
       view.crouch = 0;
-      view.bend = BOARDING.atWheel;
+      view.bend = BODIES[id].bike ? BOARDING.onBike : BOARDING.atWheel;
       view.speed = 0;
       for (const k of [0, 1]) {
         onWheel(k, steer, 1);

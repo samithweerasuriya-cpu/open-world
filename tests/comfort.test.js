@@ -55,7 +55,7 @@ export default async function (test) {
     const arrows = keyMap(rebind('key', {}, 'horn', 'ArrowUp').own);
     assert(arrows.ArrowUp === 'horn' && arrows.KeyW === 'forward');
     assert(rebind('pad', {}, 'hook', 15).swapped === null);
-    assert(rebind('pad', {}, 'horn', 11).swapped === null && buttonList(rebind('pad', {}, 'horn', 11).own).filter(([i]) => i === 11).length === 1);
+    assert(rebind('pad', {}, 'horn', 11).swapped === 'car_extra' && rebind('pad', {}, 'jump', 11).swapped === 'car_extra' && buttonList(rebind('pad', {}, 'horn', 11).own).filter(([i]) => i === 11).length === 1);
     assert(rebind('pad', {}, 'hook', 7) === null && rebind('pad', {}, 'hook', 9) === null, 'triggers and Menu stay');
     // Whatever is pressed, in any order: always a full set in which nothing clashes.
     let state = 7;

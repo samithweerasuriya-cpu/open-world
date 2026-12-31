@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAMERA, PLAYER, TOWING } from '../config.js';
 import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
 import { damp } from '../core/transform.js';
+import { BODIES } from '../vehicles/car-models.js';
 import { HANDLING } from '../vehicles/handling.js';
 
 const SLIDE = 0.55; // seconds
@@ -116,8 +117,9 @@ export function createCameraRig(ctx) {
           const [ex, ey, ez] = vehicles.eye(vehicleId);
           camera.position.set(ex, ey, ez).applyQuaternion(render.rotation).add(render.position);
           if (calm) camera.quaternion.setFromEuler(euler.set(0, carYaw, 0)); // the horizon stays level
+          else if (BODIES[vehicle.type].bike) camera.quaternion.setFromEuler(euler.set(0, carYaw, 0)).slerp(render.rotation, CAMERA.bike.lean);
           else camera.quaternion.copy(render.rotation);
-          camera.quaternion.multiply(lookRotation.setFromEuler(euler.set(lookPitch, lookYaw, 0)));
+          camera.quaternion.multiply(lookRotation.setFromEuler(euler.set(lookPitch - (BODIES[vehicle.type].bike ? CAMERA.bike.down : 0), lookYaw, 0)));
           rig.yaw = wrap(carYaw + lookYaw);
           rig.pitch = CAMERA.car.pitch;
         } else {
@@ -132,7 +134,7 @@ export function createCameraRig(ctx) {
           if (calm && Math.abs(target.y - height) < 1.5 && sinceSwitch > SLIDE) target.y = height += (target.y - height) * damp(5, dt);
           else height = target.y;
           towed += ((ctx.towing?.state.vehicleId == null ? 0 : TOWING.camera) - towed) * damp(2, dt);
-          follow(dt, (CAMERA.car.distance + pace * 1.2 + towed) * back, 0, vehicles.bodyOf(vehicleId));
+          follow(dt, (CAMERA.car.distance * (BODIES[vehicle.type].bike ? CAMERA.bike.near : 1) + pace * 1.2 + towed) * back, 0, vehicles.bodyOf(vehicleId));
         }
         rig.hidesPlayer = first;
         vehicles.setInteriorView(first);

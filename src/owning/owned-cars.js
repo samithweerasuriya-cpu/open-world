@@ -22,6 +22,7 @@ export function createOwnedCars(ctx, { now = Date.now } = {}) {
   const alone = new Map(); // key -> seconds the player has been far from it
   let due = OWNING.look;
   let feel = OWNING.notice;
+  let alike = OWNING.notice;
   let awake = now(); // when this tab last went on: one that is hidden or paused does not
 
   const vehicleOf = (id) => entities.get(id, 'vehicle');
@@ -101,6 +102,20 @@ export function createOwnedCars(ctx, { now = Date.now } = {}) {
     vehicle.stale = true;
   };
 
+  /**
+   * There is only one of each special: while the player owns it, the city has none. One somebody sits in goes when it is left, and it comes back with the next visit
+   * at the earliest, after the player has given it up.
+   */
+  const onlyOne = () => {
+    for (const id of vehicles.specials) {
+      const vehicle = vehicleOf(id);
+      if (vehicle.away || id === vehicles.drivenId || !ledger.owns(vehicle.type)) continue;
+      letGo(id);
+      hide(id);
+      vehicle.away = true;
+    }
+  };
+
   /** Out of the depot, as the ledger knows it. */
   const fetch = (key) => {
     const car = carOf(key);
@@ -143,6 +158,7 @@ export function createOwnedCars(ctx, { now = Date.now } = {}) {
       return id;
     },
     hide,
+    onlyOne,
     /** Into the streets, on the lane next to a point where there is room. */
     takeOut(key, { x, z, dirX, dirZ }) {
       for (const id of [...out.values()]) owned.store(id); // one at a time
@@ -168,6 +184,10 @@ export function createOwnedCars(ctx, { now = Date.now } = {}) {
       const time = now();
       if (time - awake > 2000 * OWNING.look) owned.note(); // it slept: whatever changed here did so before that
       awake = time;
+      if ((alike -= dt) <= 0) {
+        alike = OWNING.notice;
+        onlyOne();
+      }
       if (!out.size) return;
       if ((feel -= dt) <= 0) {
         feel = OWNING.notice;
@@ -183,5 +203,6 @@ export function createOwnedCars(ctx, { now = Date.now } = {}) {
       for (const [key, id] of out) note(key, id);
     },
   };
+  onlyOne();
   return owned;
 }

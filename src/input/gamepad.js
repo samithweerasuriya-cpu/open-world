@@ -3,7 +3,7 @@ import { moveFocus } from '../ui/menu.js';
 import { createRumble } from './rumble.js';
 
 /** Actions that last as long as their button is down, and where. The others happen once. */
-const HELD = { jump: 'both', sprint: 'foot', horn: 'car', winch_in: 'car', winch_out: 'car' };
+const HELD = { jump: 'both', sprint: 'foot', horn: 'car', winch_in: 'car', winch_out: 'car', car_extra: 'car' };
 const [CONFIRM, BACK, LEFT_TRIGGER, RIGHT_TRIGGER, VIEW, MENU] = [0, 1, 6, 7, 8, 9];
 const [UP, DOWN, LEFT, RIGHT] = [12, 13, 14, 15];
 
@@ -30,7 +30,7 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
     return null;
   };
   const release = () => {
-    for (const action of ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'lower', 'horn', 'winch_in', 'winch_out']) input.push('pad', action, 0);
+    for (const action of ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'lower', 'horn', 'winch_in', 'winch_out', 'car_extra']) input.push('pad', action, 0);
   };
   const isActive = (pad) => pad.buttons.some((b) => b.pressed) || pad.axes.some((a) => Math.abs(a) > 0.4);
 
@@ -90,7 +90,8 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
     pushStick(x, ahead);
     // Gears changed by hand have their buttons for themselves.
     const gears = driving && ctx.driving?.byHand;
-    const taken = (index, action) => (action.startsWith('gear_') ? !gears : gears && input.buttons.some(([other, name]) => other === index && name.startsWith('gear_')));
+    const height = driving && ctx.extras?.offered;
+    const taken = (index, action) => (action === 'car_extra' ? !height : height && input.buttons.some(([other, name]) => other === index && name === 'car_extra') ? true : action.startsWith('gear_') ? !gears : gears && input.buttons.some(([other, name]) => other === index && name.startsWith('gear_')));
     for (const [index, action] of input.buttons) {
       const where = HELD[action];
       if (!where) continue;

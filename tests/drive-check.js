@@ -1,3 +1,4 @@
+import { BODIES } from '../src/vehicles/car-models.js';
 /**
  * Scripted driving checks. Open ./?debug=1, then in the console:
  *   (await import('./tests/drive-check.js')).measure()
@@ -36,6 +37,15 @@ export function createSim(game = window.openWorld, driving = 'standard') {
     game.player.teleport(p.x + 1.7, 0.3, p.z);
     sim(0.05); // the car gets its body once the ground here is solid
     press('interact');
+    if (game.player.state.vehicleId !== id) { // a long one that stands across: beside its door
+      const { x, y, z, w } = transform(id).rotation;
+      const [rx, rz] = [1 - 2 * (y * y + z * z), 2 * (x * z - w * y)];
+      const { width, cabin } = BODIES[vehicle(id).type];
+      const [across, ahead] = [width / 2 + 0.7, -cabin.z0 - 0.6];
+      game.player.teleport(p.x + rx * across + rz * ahead, p.y + 0.4, p.z + rz * across - rx * ahead);
+      sim(0.05);
+      press('interact');
+    }
     if (game.player.state.vehicleId !== id) throw new Error(`could not enter car ${id}`);
   };
   const place = (id, x, z, yaw = 0, y = null) => {
@@ -74,6 +84,40 @@ export function measure(game, driving) {
     s.leave();
     return [s.vehicle(id).type, report];
   })));
+}
+
+/** The same for one car of any type, and what it does when the driver lets go of the throttle in a bend, and then steers against it or not. */
+export function measureType(game, type, driving) {
+  const s = createSim(game, driving);
+  const id = s.ids().find((one) => s.vehicle(one).type === type && !s.vehicle(one).guided);
+  if (id === undefined) return `no ${type} stands in this city`;
+  return withTestPad(s.game, (padY) => {
+    // From anywhere in the city: a car has a body only where the ground is loaded.
+    const { x, y, z } = s.game.focus.position;
+    s.game.vehicles.placeCar(id, x + 3, y + 0.5, z, 0);
+    s.sim(0.2);
+    s.drive(id);
+    const report = measureCar(s, id, padY + 1);
+    const slip = () => s.vehicle(id).car.slip;
+    const run = (seconds, keys) => {
+      let most = 0;
+      s.sim(seconds, keys, () => {
+        most = Math.max(most, slip());
+      });
+      return round(most, 0);
+    };
+    for (const speed of [50, 80, 110, 140]) for (const [name, after] of [['goes straight', ['forward']], ['steers against', ['forward', 'left']], ['holds the bend', ['forward', 'right']]]) {
+      s.place(id, 0, 440, 0, padY + 1);
+      s.sim(20, ['forward'], () => s.vehicle(id).speed * 3.6 < speed);
+      const pulling = run(1, ['forward', 'right']);
+      const lifted = run(0.8, ['right']);
+      const caught = run(1.2, after);
+      report[`bend ${speed}, ${name}`] = `slip pulling ${pulling}, let go ${lifted}, then ${caught}, 1.2 s later ${round(slip(), 0)} at ${round(s.vehicle(id).speed * 3.6, 0)} km/h`;
+    }
+    s.game.vehicles.returnHome(id);
+    s.leave();
+    return report;
+  });
 }
 
 function measureCar(s, id, y) {
@@ -164,11 +208,13 @@ function measureCar(s, id, y) {
   return r;
 }
 
-/** Safety rules: streaming ahead of a fast car, falls, flips, water, edges and cameras. */
-export function safety(game, driving) {
+/** With a type, that car does what else the coupe and the off-roader do. Safety rules: streaming ahead of a fast car, falls, flips, water, edges and cameras. */
+export function safety(game, driving, type = null) {
   const s = createSim(game, driving);
   const { game: g } = s;
-  const [saloon, coupe, offroader] = s.ids();
+  const [saloon, usual, climber] = s.ids();
+  const other = type && s.ids().find((id) => s.vehicle(id).type === type);
+  const [coupe, offroader] = [other ?? usual, other ?? climber];
   const report = {};
   const pose = s.transform(coupe);
   const car = s.vehicle(coupe);
@@ -282,11 +328,11 @@ export function safety(game, driving) {
 }
 
 /** Health in the real game: resets and teleports never hurt; a fall and a knockout work. */
-export function vitals(game, driving) {
+export function vitals(game, driving, type = 'saloon') {
   const s = createSim(game, driving);
   const { game: g } = s;
   const { health, stamina } = g.vitals;
-  const [id] = s.ids();
+  const id = s.ids().find((one) => s.vehicle(one).type === type);
   const report = {};
   const least = () => round(health.value);
   health.least = 0;

@@ -278,6 +278,7 @@ body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock
 #touch-flag { inset-inline-end: calc(var(--edge) + var(--button) * 2.25 + var(--gap) * 2); bottom: calc(var(--foot) + var(--button) + var(--gap)); }
 #touch-horn { inset-inline-end: calc(var(--edge) + var(--button) * 2.25 + var(--gap) * 2); bottom: var(--foot); }
 #touch-hook { inset-inline-end: calc(var(--edge) + var(--button) * 3.25 + var(--gap) * 3); bottom: calc(var(--foot) + var(--button) + var(--gap)); }
+#touch-ride-height { inset-inline-end: calc(var(--edge) + var(--button) * 3.25 + var(--gap) * 3); bottom: var(--foot); }
 #touch-gear-up { inset-inline-start: var(--edge); bottom: calc(var(--foot) + var(--button) * 1.95 + var(--gap)); }
 #touch-gear-down { inset-inline-start: calc(var(--edge) + var(--button) + var(--gap)); bottom: calc(var(--foot) + var(--button) * 1.95 + var(--gap)); }
 #touch-winch-in { inset-inline-end: calc(var(--edge) + var(--button) * 1.25 + var(--gap)); bottom: calc(var(--foot) + var(--button) * 2 + var(--gap) * 2); }

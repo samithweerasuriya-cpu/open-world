@@ -7,6 +7,14 @@ export const CAR_NAMES = {
   offroader: 'Brant X',
   towtruck: 'Haskin Tow',
   patrol: 'Calder Watch car',
+  rear: 'Quillan Wren',
+  estate: 'Ardley Moor',
+  wedge: 'Halvard Skein',
+  firetruck: 'Haskin Pumper',
+  icecream: 'Merrow Sundae',
+  sweeper: 'Tolley Broom',
+  buggy: 'Rustbelt Hopper',
+  bike: 'Lorrimer Finch',
 };
 
 /** The colours of the garage, see PAINTS in vehicles/car-models.js. */

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { BOARDING, INDOORS, PLAYER, STAMINA } from '../config.js';
+import { BOARDING, INDOORS, PLAYER, STAMINA, THROWN } from '../config.js';
 import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
 import { createTransform, damp, interpolateTransform, shiftTransform, snapTransform } from '../core/transform.js';
 import { BODIES } from '../vehicles/car-models.js';
 import { createBlobGeometry } from '../world/props.js';
 import { BOARDING_HOLD, createBoarding } from './boarding.js';
 import { createCharacter } from './character/character.js';
+import { tipOf } from './character/pose.js';
+import { createFall } from './fall.js';
 import { createHealth } from './health.js';
 import { createStamina } from './stamina.js';
 import { createWalker } from './walker.js';
@@ -39,6 +41,7 @@ export function createPlayerSystem(ctx) {
   shade.layers.enable(INDOORS);
   ctx.scene.add(shade);
   const boarding = createBoarding();
+  const fall = createFall();
   const feet = new THREE.Vector3();
   const motion = { speed: 0, grounded: true, rise: 0, seated: 0, crouch: 0, steer: 0, turn: 0, tired: 0, groundAt: null, limbs: null };
   const groundAt = (x, y, z) => physics.groundBelow(x, y + 0.45, z, 0.9);
@@ -57,6 +60,7 @@ export function createPlayerSystem(ctx) {
     player.velocity.set(0, 0, 0);
     player.placements += 1;
     boarding.cancel(vehicles.visuals);
+    fall.end();
   };
 
   const findExit = () => {
@@ -113,6 +117,30 @@ export function createPlayerSystem(ctx) {
       player.velocity.z += z;
       player.grounded = false;
     },
+    /** Off a motorbike, over its bars or down its side, and on the ground for a moment. @param {{ x: number, z: number }} v m/s it had */
+    thrown(v) {
+      const { position, rotation } = entities.get(player.vehicleId, 'transform').current;
+      const exit = findExit();
+      spot.set(position.x, position.y + THROWN.above, position.z);
+      const over = !world.intersectionWithShape(spot, IDENTITY_ROTATION, slim, undefined, COLLISION.castSolid, undefined, vehicles.bodyOf(player.vehicleId)) ? { x: spot.x, y: spot.y - CENTRE, z: spot.z } : exit;
+      const bike = vehicles.bodyOf(player.vehicleId);
+      const ahead = new THREE.Vector3(0, 0, -THROWN.tips).applyQuaternion(rotation);
+      bike?.setAngvel({ x: ahead.x, y: 1, z: ahead.z }, true); // it falls on its side
+      vehicles.exit(id);
+      player.vehicleId = null;
+      body.setEnabled(true);
+      teleport(over.x, over.y, over.z);
+      const pace = Math.hypot(v.x, v.z);
+      const kept = Math.min(THROWN.fastest, pace * THROWN.share) / Math.max(pace, 0.1);
+      player.velocity.set(v.x * kept, THROWN.up, v.z * kept);
+      player.grounded = false;
+      player.yaw = renderYaw = pace > 1 ? Math.atan2(-v.x, -v.z) : ctx.cameraRig.yaw;
+      fall.begin();
+    },
+    /** Lying on the ground, or on the way there or up again. */
+    get fallen() {
+      return fall.active;
+    },
     /** Turn on the spot, at once. */
     face(yaw) {
       player.yaw = renderYaw = yaw;
@@ -146,6 +174,16 @@ export function createPlayerSystem(ctx) {
 
     fixedUpdate(dt) {
       shiftTransform(transform);
+      if (fall.active) {
+        const slows = player.grounded ? Math.exp(-THROWN.drag * dt) : 1;
+        wish.set(player.velocity.x * slows, 0, player.velocity.z * slows);
+        const { position } = transform.current;
+        walker.step(player, position, wish, false, dt);
+        body.setNextKinematicTranslation(position);
+        fall.step(dt, player.grounded);
+        input.rest();
+        return;
+      }
       if (input.wasPressed('interact')) {
         if (player.vehicleId !== null) system.exitCar();
         else {
@@ -202,6 +240,9 @@ export function createPlayerSystem(ctx) {
       motion.groundAt = driving || boarding.active ? null : groundAt;
       motion.seated = motion.crouch = motion.bend = motion.steer = 0;
       motion.limbs = null;
+      motion.falls = fall.down;
+      motion.fallsTo = -1;
+      if (fall.active) motion.speed = 0;
       if (driving || boarding.active) {
         const vehicle = entities.get(lastVehicle, 'vehicle');
         const { render } = entities.get(lastVehicle, 'transform');
@@ -220,7 +261,9 @@ export function createPlayerSystem(ctx) {
         motion.steer = vehicle.wheels.current.steer * 1.6;
       } else {
         root.position.copy(feet);
-        root.rotation.set(0, renderYaw, 0);
+        const flat = tipOf(fall.down);
+        root.rotation.set(-flat * 1.5, renderYaw, 0, 'YXZ');
+        root.position.y += flat * 0.13;
       }
       shade.position.copy(root.position).y += 0.012;
       character.update(dt, motion, root.position.distanceTo(ctx.camera.position));

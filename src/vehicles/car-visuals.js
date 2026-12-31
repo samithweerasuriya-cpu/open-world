@@ -5,8 +5,10 @@ import { createPlateAtlas } from '../world/atlases.js';
 import { createBlobGeometry } from '../world/props.js';
 import { extend } from '../world/shader-kit.js';
 import { BODIES, buildCarGeometry, buildDoorGeometry, buildWheelGeometry, buildWiperGeometry, DOOR, plateSpot } from './car-models.js';
+import { barsAt } from './bike-body.js';
 import { DRAWN_WHEEL } from './car-body.js';
 import { wheelConnection } from './car-physics.js';
+import { HANDLING } from './handling.js';
 import { createWrecks } from './car-wrecks.js';
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -19,6 +21,7 @@ const REFRESH_STEP = 3; // metres the camera moves before the lists are sorted a
 const CAR_RADIUS = 2.6;
 const LOW_FROM = 110; // metres to where the simplest shape is enough
 const SHADES = [[1.02, 0.7, 0.032], [0.74, 0.61, 0.036]]; // width, length and height of the shade under a car, as shares of its size
+const FLAP = 1.05; // radians a flap stands up
 const KEEP_AROUND = 25; // metres; cars nearer than this are drawn wherever the camera looks
 
 const SHINE = `
@@ -125,7 +128,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   const types = {};
   const shapes = {};
   for (const [id, count] of Object.entries(counts)) {
-    const { paint, trim, glass, far, low, lamps, wipers: wiper } = buildCarGeometry(id);
+    const { paint, trim, glass, far, low, lamps, wipers: wiper, bars } = buildCarGeometry(id);
     shapes[id] = { paint, trim, glass, lamps };
     const near = Math.min(count, NEAR_CARS);
     types[id] = {
@@ -137,6 +140,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       farShadow: makeShadow(low, count),
       wheels: make(buildWheelGeometry(id), materials.trim, near * 4, true),
       twins: BODIES[id].boom ? make(buildWheelGeometry(id, true), materials.trim, near * 2, true) : null,
+      bars: bars ? make(bars, materials.trim, near, true) : null,
       door: buildDoorGeometry(id),
       plate: plateSpot(id),
       lamps,
@@ -145,11 +149,11 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     types[id].glass.renderOrder = 3; // after the sea and ground decals
   }
   const wrecks = createWrecks(scene, shapes, { paint: materials.paintWorn, trim: materials.trim, glass: materials.glassWorn });
-  const wipers = make(buildWiperGeometry(), materials.trim, NEAR_CARS * 2);
+  const wipers = make(buildWiperGeometry(), materials.trim, NEAR_CARS * 3); // and the flaps, which are drawn as very wide ones
   const blobs = make(createBlobGeometry(), decalMaterial, total * 2);
   const plates = make(createPlates(), createPlateMaterial(), NEAR_CARS);
   const plateIndex = plates.geometry.getAttribute('plate');
-  const all = [wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.low, t.farShadow, t.wheels, t.twins].filter(Boolean))];
+  const all = [wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.low, t.farShadow, t.wheels, t.twins, t.bars].filter(Boolean))];
 
   const door = new THREE.Mesh(Object.values(types)[0].door, extend(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'car-door' }));
   const doorway = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.L * 0.94, 0.48), new THREE.MeshBasicMaterial({ color: 0x0a0b0c }));
@@ -187,8 +191,8 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     /** Reserve a place for one car. */
     allocate(id, hex) {
       const slot = {
-        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false, hidden: false, wipe: 0, wreck: null,
-        wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (cars.length * 7) % PLATES,
+        id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false, hidden: false, wipe: 0, flap: 0, wreck: null,
+        wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (cars.length * 7) % PLATES, bars: BODIES[id].bike ? new THREE.Matrix4() : null,
       };
       cars.push(slot);
       return slot;
@@ -203,12 +207,13 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       const { radius, width } = BODIES[slot.id].wheel;
       for (let i = 0; i < 4; i++) {
         const c = wheelConnection(slot.id, i);
-        steering.setFromAxisAngle(Y_AXIS, i < 2 ? wheelState.steer : 0);
+        steering.setFromAxisAngle(Y_AXIS, i < 2 ? wheelState.steer : -wheelState.steer * (HANDLING[slot.id].rearSteer ?? 0));
         rolling.setFromAxisAngle(X_AXIS, wheelState.spin[i]);
         local.compose(position.set(c.x, c.y - wheelState.drop[i] - radius * (1 - DRAWN_WHEEL), c.z), steering.multiply(rolling), scale.set(width, radius * DRAWN_WHEEL, radius * DRAWN_WHEEL));
         if (!(i % 2)) local.multiply(FLIP); // hub caps face outward
         slot.wheels[i].multiplyMatrices(slot.matrix, local);
       }
+      if (slot.bars) slot.bars.multiplyMatrices(slot.matrix, barsAt(local, BODIES[slot.id], wheelState.steer));
       dirty = true;
     },
     /** Take a car out of the picture, or bring it back in another colour. */
@@ -310,7 +315,8 @@ export function createCarVisuals(scene, counts, decalMaterial) {
           put(type.trim, slot);
           if (!slot.hideGlass) put(type.glass, slot);
         }
-        for (let i = 0; i < 4; i++) put(i > 1 && type.twins ? type.twins : type.wheels, slot, slot.wheels[i]);
+        if (type.bars) put(type.bars, slot, slot.bars);
+        for (let i = 0; i < 4; i += type.bars ? 2 : 1) put(i > 1 && type.twins ? type.twins : type.wheels, slot, slot.wheels[i]);
         const { pivots, y, z, up, out } = type.wiper;
         const cos = Math.cos(slot.wipe);
         const sin = Math.sin(slot.wipe);
@@ -323,7 +329,20 @@ export function createCarVisuals(scene, counts, decalMaterial) {
           );
           put(wipers, slot, matrix.multiplyMatrices(slot.matrix, local));
         }
-        local.makeScale(1, 1, type.plate.reach).setPosition(0, type.plate.y, 0);
+        if (BODIES[slot.id].flap) {
+          const [wide, deep, up, front] = BODIES[slot.id].flap;
+          const [c, s] = [Math.cos(slot.flap * FLAP), Math.sin(slot.flap * FLAP)];
+          // The box of a wiper is 0.46 long and 0.014 thick: made as wide and deep as the flap, turned about its front edge.
+          const [sx, sz] = [wide / 0.46, deep / 0.014];
+          local.set(
+            sx, 0, 0, -wide / 2,
+            0, 1.7 * c, sz * s, hull / 2 + up + (deep / 2) * s,
+            0, -1.7 * s, sz * c, front + (deep / 2) * c,
+            0, 0, 0, 1,
+          );
+          put(wipers, slot, matrix.multiplyMatrices(slot.matrix, local));
+        }
+        local.makeScale(type.plate.wide ?? 1, 1, type.plate.reach).setPosition(0, type.plate.y, type.plate.aft ?? 0);
         plateIndex.setX(put(plates, slot, matrix.multiplyMatrices(slot.matrix, local)), slot.plate);
       }
       plateIndex.needsUpdate = true;

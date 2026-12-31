@@ -389,6 +389,23 @@ export function createPropBodies({ physics, entities, events }, visuals, isSolid
       return blocked;
     },
 
+    /** Something soft, as water, pushes light things within `reach` metres. @param {number} speed m/s they get at most */
+    wash(x, z, reach, dirX, dirZ, speed) {
+      const light = ({ behaviour }) => behaviour.kind === 'loose' && behaviour.shapes.reduce((sum, { mass }) => sum + mass, 0) < 30;
+      for (let ix = cellOf(x - reach); ix <= cellOf(x + reach); ix++) {
+        for (let iz = cellOf(z - reach); iz <= cellOf(z + reach); iz++) {
+          for (const entry of [...(cells.get(cellKey(ix, iz)) ?? [])]) if (!entry.body && light(entry) && Math.hypot(entry.prop.x - x, entry.prop.z - z) < reach) loosen(entry, speed + LEAVE_EXTRA);
+        }
+      }
+      for (const entry of fallen) {
+        if (!light(entry) || Math.hypot(entry.position.x - x, entry.position.z - z) > reach) continue;
+        const { rigid } = entry.body;
+        rigid.linvel(v);
+        const more = speed - (v.x * dirX + v.z * dirZ);
+        if (more > 0) rigid.setLinvel({ x: v.x + dirX * more * 0.12, y: v.y, z: v.z + dirZ * more * 0.12 }, true);
+      }
+    },
+
     /** Before the physics step: free whatever a car is about to touch. */
     fixedUpdate() {
       for (let i = fallen.length - 1; i >= 0; i--) spread(fallen[i]);

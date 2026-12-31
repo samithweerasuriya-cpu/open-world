@@ -28,8 +28,10 @@ export default async function (test) {
       const engine = createEngine(type);
       engine.begin();
       engine.standard = true;
-      const [plain, geared] = [flatOut(type, [80, 100]), flatOut(type, [80, 100], engine)];
-      for (const mark of [80, 100]) assert(Math.abs(geared.times[mark] / plain.times[mark] - 1) < 0.05, `${type} to ${mark}: ${geared.times[mark]} s, was ${plain.times[mark]} s`);
+      const { topSpeed } = HANDLING[type];
+      const marks = topSpeed > 105 ? [80, 100] : [0.65, 0.8].map((share) => Math.round(topSpeed * share)); // the slow specials never see 100
+      const [plain, geared] = [flatOut(type, marks), flatOut(type, marks, engine)];
+      for (const mark of marks) assert(Math.abs(geared.times[mark] / plain.times[mark] - 1) < 0.05, `${type} to ${mark}: ${geared.times[mark]} s, was ${plain.times[mark]} s`);
       assert(Math.abs(geared.top / plain.top - 1) < 0.02, `${type} tops out at ${geared.top}`);
       engine.begin();
       engine.standard = true;

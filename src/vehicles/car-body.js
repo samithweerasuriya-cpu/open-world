@@ -20,7 +20,22 @@ export const STYLES = {
   },
 };
 
+STYLES.rear = {
+  front: [0.72, 2.5], back: [0.7, 2.6], nose: 0.13, tail: 0.06, crown: 0.055, roof: 0.075, lamp: 0.12, flare: 0.024, pillar: [0.46, 0.3], posts: [], doors: 1, sill: -0.03, fender: 0.05,
+};
+STYLES.estate = {
+  front: [0.46, 3.1], back: [0.34, 3.4], nose: 0.07, tail: 0.02, crown: 0.045, roof: 0.05, lamp: 0.27, flare: 0.024, pillar: [0.95, 0.72], posts: [0.42], doors: 2, sill: -0.01, fender: 0.07,
+};
+STYLES.wedge = {
+  front: [0.56, 2.7], back: [0.3, 3.8], nose: 0.19, tail: 0, crown: 0.02, roof: 0.03, lamp: 0.09, flare: 0.03, pillar: [0.72, 0.4], posts: [], doors: 1, sill: -0.02, fender: 0.06, lift: 0.085,
+};
+STYLES.buggy = {
+  front: [0.62, 2.6], back: [0.46, 2.9], nose: 0.05, tail: 0.02, crown: 0.03, roof: 0.03, lamp: 0.04, flare: 0.03, pillar: [0.2, 0.16], posts: [], doors: 1, sill: -0.03, fender: 0.05, lift: 0.07,
+};
 STYLES.patrol = STYLES.saloon;
+STYLES.sweeper = STYLES.towtruck;
+STYLES.firetruck = { ...STYLES.towtruck, front: [0.2, 5], nose: 0.01, crown: 0.012, roof: 0.05, posts: [0.6], pillar: [0.16, 0.13] };
+STYLES.icecream = { ...STYLES.towtruck, front: [0.62, 2.5], nose: 0.1, crown: 0.05, roof: 0.07, flare: 0.036 };
 
 /** Share of a wheel's size in the physics that is drawn. The drawn wheel stands lower by the rest, so it touches the road. */
 export const DRAWN_WHEEL = 0.93;
@@ -108,7 +123,7 @@ export function createSkin(body, style, detail = 2) {
     if (z > sideTo) share = Math.max(0, 1 - (1 - (L / 2 - z) / backDeep) ** backSquare) ** (1 / backSquare);
     return share * half(z);
   };
-  const at = [...new Set([...ends.front, ...cuts, ...ends.back].map((z) => +z.toFixed(4)))].sort((a, b) => a - b).filter((z, i, all) => i === 0 || z - all[i - 1] > 0.004 || z === +c.z0.toFixed(4) || z === +c.z1.toFixed(4));
+  const at = [...new Set([...ends.front, ...cuts.filter((z) => Math.abs(z) < L / 2), ...ends.back].map((z) => +z.toFixed(4)))].sort((a, b) => a - b).filter((z, i, all) => i === 0 || z - all[i - 1] > 0.004 || z === +c.z0.toFixed(4) || z === +c.z1.toFixed(4));
   for (const z of at) outline.push({ x: reach(z), z });
   outline[0].x = outline[outline.length - 1].x = 0;
   const normalAt = (x, z) => {

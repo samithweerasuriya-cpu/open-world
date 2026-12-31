@@ -8,12 +8,13 @@ import { nearestLanePoint } from '../roads/lane-graph.js';
 import { pointAlong } from '../roads/polyline.js';
 import { BODIES } from './car-models.js';
 import { createEngine } from './engine.js';
-import { createCarBody, driveCar, restoreCarBody, rideHeight, settledLength } from './car-physics.js';
+import { createCarBody, driveCar, restoreCarBody, rideHeight, setRide, settledLength } from './car-physics.js';
 import { createCarVisuals } from './car-visuals.js';
+import { HANDLING } from './handling.js';
 import { distanceToEdge } from '../world/polygon.js';
 import { pickShare, WORLD } from '../worlds/world.js';
 
-const TYPES = [...Object.keys(WORLD.vehicles), WORLD.workhorse, WORLD.patrol];
+const TYPES = [...Object.keys(WORLD.vehicles), WORLD.workhorse, WORLD.patrol, ...Object.keys(WORLD.rare), ...WORLD.specials, WORLD.bike.type];
 const UP = new THREE.Vector3(0, 1, 0);
 /** Seconds from dry grip back to a wet road, after a race. */
 const WET_AGAIN = 4;
@@ -25,6 +26,24 @@ const WET_AGAIN = 4;
  */
 export function wetFelt(felt, wet, racing, dt) {
   return racing ? 0 : Math.min(wet, felt + dt / WET_AGAIN);
+}
+
+/** A level place in the wasteland, away from walls and roads. @returns {{ x: number, y: number, z: number, dirX: number, dirZ: number } | null} */
+export function wildSpot(plan, rng) {
+  if (!plan.network?.outerRects?.length) return null; // the small cities of the tests
+  const { cityRect, outerRects } = plan.network;
+  const { terrain } = plan;
+  const things = [...plan.chunks.values()].flatMap(({ structures, props }) => [...structures.map((s) => ({ x: s.x, z: s.z, room: Math.max(s.sx, s.sz ?? 0) + 3 })), ...props.map(({ x, z }) => ({ x, z, room: 3.4 }))]);
+  const far = Math.max(...outerRects.map((r) => r.x0));
+  for (let tries = 0; tries < 600; tries++) {
+    const x = rng.range(cityRect.x1 + 24, far - 14);
+    const z = rng.range(cityRect.z0 + 40, cityRect.z1 - 40);
+    const y = terrain.height(x, z);
+    const slope = Math.max(...[[2, 0], [-2, 0], [0, 2], [0, -2]].map(([dx, dz]) => Math.abs(terrain.height(x + dx, z + dz) - y)));
+    if (slope > 0.22 || terrain.isPaved(x, z) || things.some((t) => Math.abs(t.x - x) < t.room && Math.abs(t.z - z) < t.room)) continue;
+    return { x, y: y + 0.12, z, dirX: 0, dirZ: rng.chance(0.5) ? 1 : -1 };
+  }
+  return null;
 }
 
 /**
@@ -59,11 +78,44 @@ export function createVehicleSystem(ctx) {
   const spare = Array.from({ length: TRAFFIC.most }, (_, i) => ({ x: 0, z: 5000 + i * 10, dirX: 0, dirZ: 1, type: pickShare(WORLD.vehicles, extra.next()), spare: true }));
   // Those of the police come last, so that every other car keeps its number.
   for (let i = 0; i < POLICE.cars; i++) spare.push({ x: 0, z: 5000 + (TRAFFIC.most + i) * 10, dirX: 0, dirZ: 1, type: WORLD.patrol, spare: true });
+  // Rare cars take the place of others, by a stream of their own: every other car stays as it was. Not where a car starts or the Haul Job fetches one.
+  const rare = createRng(plan.seed, 'rare-cars');
+  const kept = new Set((ctx.haulCars ?? []).map(({ x, z }) => `${x},${z}`));
+  for (const spot of [...spots.slice(plan.spawn.cars.length), ...spare]) {
+    const roll = rare.next();
+    if (!Object.hasOwn(WORLD.vehicles, spot.type) || kept.has(`${spot.x},${spot.z}`)) continue;
+    let sum = 0;
+    const type = Object.keys(WORLD.rare).find((id) => roll < (sum += WORLD.rare[id]));
+    if (type) spot.type = type;
+  }
+  // The specials: one of each, at the kerb but far from the start and from each other, where no race passes; not beside another long one.
+  const alone = createRng(plan.seed, 'specials');
+  for (const type of WORLD.specials) {
+    if (BODIES[type].cage) continue; // see below
+    const free = kerb.filter((spot) => Object.hasOwn(WORLD.vehicles, spot.type) && !kept.has(`${spot.x},${spot.z}`) && away(spot) > 220
+      && !spots.some((other) => WORLD.specials.includes(other.type) && Math.hypot(other.x - spot.x, other.z - spot.z) < 150));
+    const roll = alone.next();
+    if (free.length) free[Math.floor(roll * free.length)].type = type;
+  }
+  // Motorbikes in place of a few more parked cars, by a stream of their own as well.
+  const twoWheels = createRng(plan.seed, 'bikes');
+  for (let i = 0; i < WORLD.bike.count; i++) {
+    const free = kerb.filter((spot) => Object.hasOwn(WORLD.vehicles, spot.type) && !kept.has(`${spot.x},${spot.z}`));
+    const roll = twoWheels.next();
+    if (free.length) free[Math.floor(roll * free.length)].type = WORLD.bike.type;
+  }
   spots.push(...spare);
+  // The one in the wasteland takes nobody's place, and comes last: every other car keeps its number.
+  for (const type of WORLD.specials.filter((id) => BODIES[id].cage)) {
+    const wild = wildSpot(plan, createRng(plan.seed, `wild-${type}`));
+    if (wild) spots.push({ ...wild, type });
+  }
   const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length + (id === WORLD.patrol ? 0 : OWNING.save.cars)]));
   const visuals = createCarVisuals(scene, counts, world.materials.decals);
 
   const spareIds = [];
+  const tipped = new THREE.Quaternion();
+  const forward = new THREE.Vector3();
   const add = (spot, color) => {
     const transform = createTransform();
     const vehicle = {
@@ -80,6 +132,8 @@ export function createVehicleSystem(ctx) {
       guided: false, // moved along its way by the traffic, without a body
       occupied: false, // somebody of the traffic sits at the wheel
       siren: false, // of a police car: sounds, and its roof lights turn
+      ride: 0, // -1 low, 1 high, of a car whose height can be set
+      away: false, // a special of the city, while the player owns one
       owned: null, // key in the ledger of a car that belongs to the player
     };
     const id = entities.create({ transform, vehicle });
@@ -91,12 +145,15 @@ export function createVehicleSystem(ctx) {
     vehicle.wheels.previous.drop.fill(settledLength(spot.type));
     transform.current.position.set(spot.x, rideHeight(spot.type) + (spot.y ?? 0), spot.z);
     transform.current.rotation.setFromAxisAngle(UP, yawOf(spot.dirX, spot.dirZ));
+    if (HANDLING[spot.type].lean) transform.current.rotation.multiply(tipped.setFromAxisAngle(forward.set(0, 0, -1), -HANDLING[spot.type].lean.stand)); // on its stand
     snapTransform(transform);
     return id;
   };
+  const specials = [];
   for (const spot of spots) {
     const id = add(spot, rng.pick(BODIES[spot.type].colors));
     if (spot.spare) spareIds.push(id);
+    if (WORLD.specials.includes(spot.type)) specials.push(id);
   }
 
   let drivenId = null;
@@ -108,7 +165,6 @@ export function createVehicleSystem(ctx) {
   let stillUntil = 0;
   let wetNow = ctx.weather?.wet ?? 0;
   const wheelView = { drop: [0, 0, 0, 0], spin: [0, 0, 0, 0], steer: 0 };
-  const forward = new THREE.Vector3();
   const scratch = new THREE.Vector3();
 
   const transformOf = (id) => entities.get(id, 'transform');
@@ -117,6 +173,7 @@ export function createVehicleSystem(ctx) {
     const car = pools[vehicle.type].acquire();
     const t = transformOf(id).current;
     vehicle.car = car;
+    setRide(car, vehicle.ride);
     car.rigid.setEnabled(true);
     car.rigid.setTranslation(t.position, false);
     car.rigid.setRotation(t.rotation, false);
@@ -163,6 +220,8 @@ export function createVehicleSystem(ctx) {
       cars.get(id).slot.kept = true;
       return id;
     },
+    /** The city's own of those there is only one of. */
+    specials,
     /** Cars that belong to the traffic. */
     spare: spareIds,
     label: (id) => CAR_NAMES[cars.get(id).type],
@@ -321,6 +380,7 @@ export function createVehicleSystem(ctx) {
       if (!cars.get(id).car) cars.get(id).unsettled = true; // else it would sleep up there once it gets its body
     },
     returnHome(id) {
+      if (cars.get(id).away) return;
       if (cars.get(id).owned && ctx.owned) return void ctx.owned.store(id); // its home is the garage
       ctx.damage?.mend(id);
       const { type, home } = cars.get(id);
@@ -377,6 +437,7 @@ export function createVehicleSystem(ctx) {
         shiftTransform(transformOf(id));
         copyWheels(vehicle.wheels.current, vehicle.wheels.previous);
         vehicle.speed = driveCar(car, id === drivenId ? controlsFor(vehicle, x, z) : vehicle.driver);
+        if (car.scraped > 0) events.emit('car_scraped', { vehicleId: id, speed: car.scraped, position: { ...transformOf(id).current.position } });
       }
     },
     /** Read results back after the physics step. */
@@ -408,6 +469,7 @@ export function createVehicleSystem(ctx) {
           wheelView.spin[i] = a.spin[i] + (b.spin[i] - a.spin[i]) * alpha;
         }
         wheelView.steer = a.steer + (b.steer - a.steer) * alpha;
+        vehicle.slot.flap = vehicle.car?.flap ?? 0;
         visuals.place(vehicle.slot, t.render, wheelView, hideGlass && id === drivenId);
         // Keep refreshing while moving; one last pass at rest leaves it exact.
         const moving = vehicle.guided ? !t.previous.position.equals(t.current.position) : vehicle.car && (id === drivenId || !vehicle.car.rigid.isSleeping());
@@ -422,7 +484,7 @@ export function createVehicleSystem(ctx) {
     draw: () => visuals.flush(ctx.camera),
   };
 
-  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, standard: false, engine: null, harm: null };
+  const controls = { throttle: 0, steer: 0, handbrake: false, offRoad: false, flooded: false, wet: 0, ride: 0, standard: false, engine: null, harm: null };
   function controlsFor(vehicle, x, z) {
     const still = time < stillUntil;
     controls.throttle = still || time < heldUntil ? 0 : ctx.input.axis('back', 'forward');
@@ -431,6 +493,7 @@ export function createVehicleSystem(ctx) {
     controls.offRoad = !plan.terrain.isPaved(x, z);
     controls.flooded = vehicle.flooded;
     controls.wet = wetNow;
+    controls.ride = vehicle.ride;
     const engine = engines[vehicle.type];
     const { driving } = ctx;
     controls.engine = engine;

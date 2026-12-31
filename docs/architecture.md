@@ -54,7 +54,7 @@ src/
   render/           last-pass.js: contact shade, reflections and bloom for ultra
   roads/            street-plan.js draws the streets of a seed, road-network.js turns them into junctions, segments and
                     blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street
-  owning/           ledger.js is the money and the cars of the player, earning.js what pays, goals.js the small goals, garage.js and room.js the garage, owned-cars.js the cars of the player in this city (v0.4.5)
+  owning/           ledger.js is the money and the cars of the player, earning.js what pays, goals.js the small goals, garage.js and room.js the garage, owned-cars.js the cars of the player in this city (v0.4.5), deeds.js what opens the papers of the specials (v0.4.6)
   police/           police.js is the one state of the police, wanted.js the level, witnesses.js who tells them, patrols.js their cars, chase.js and roadblock.js what those do, foot.js officers on foot, arrest.js, officer.js, figure.js, advice.js and respray.js the ends of a chase, duty.js when there are any (v0.4)
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
                     health and stamina (vitals.js applies damage)
@@ -553,9 +553,16 @@ bodies stay in the street, with whatever is on the hook, and the pictures go bac
 **Own cars** (v0.4.5). `owning/owned-cars.js` gives each car of the ledger an entity of its own (`vehicle.owned` is its key), made when it is first needed and kept out of sight while it waits.
 In the garage they stand in the bays, to be looked at only; one that is driven out gets a body like any other car. Its colour and condition go into the save every `OWNING.look` seconds, when it comes
 back, and when the page closes. `wearOf` and `damage.restore` turn damage into the few numbers of the save and back, so dents come back on the same side but not to the centimetre. Buying papers leaves the
-city its own car: one of the traffic goes back to it, a parked one to its place. At most `OWNING.places` can be bought. The wrecks with dents (`DAMAGE.cars`) take room from the player's cars last. A new visit begins with all of them in the garage. One is out at a time: taking out another brings it home, and so does leaving it far behind for a while (`OWNING.left`).
+city its own car: one of the traffic goes back to it, a parked one to its place. There is room for `OWNING.places`, and for one more with each place that is bought (`OWNING.more`, `ledger.addPlace`; a claim `place:0:n`), where the room has a barrier until then. The wrecks with dents (`DAMAGE.cars`) take room from the player's cars last. A new visit begins with all of them in the garage. One is out at a time: taking out another brings it home, and so does leaving it far behind for a while (`OWNING.left`).
 The same car may be out in several tabs. Each writes only what changed there since it last read or wrote, colour and condition each by itself, and takes over what is newer; paid work (`paid` on the car) is never undone by an older tab.
 `ui/cars-menu.js` is the page about all of them, opened in the garage at the bench or the desk: also those without a bay, should a save hold more than there is room for. There they are repaired and painted: `PALETTE` in `car-models.js` has the colours for each type. With the setting `freeGarage` nothing there costs money; a car whose papers were free is marked `free` and pays nothing back, or it would be a source of money. The small goals (`goals.js`) pay once for each player; what the save shows as done counts from the first start, and at most one is suggested at a time. The setting `startMoney` pays `OWNING.start` once for each player (`giveStart`).
+
+**New vehicles** (v0.4.6). Everything that goes by type reads one table for it (`BODIES`, `HANDLING`, `STYLES`, names, prices, sounds); `like` borrows the tables of another type, and `tests/types.test.js` finds a missing entry.
+What stands parked beside the old four comes from `WORLD.rare`, `WORLD.specials` and `WORLD.bike`, each drawn from a random stream of its own, so every other car stays where it was. `vehicles/extras.js` gives the key `car_extra` to
+whatever the driven vehicle can do: `ride-height.js` (estate), `fire-engine.js`, `ice-cream-van.js`, `street-sweeper.js`, `buggy-jumps.js`. The motorbike has geometry of its own (`bike-body.js`) and four wheels in the physics, in pairs in one place;
+`bike-balance.js` leans it by the angle of its front wheel, and `player/fall.js` throws the rider off in a crash.
+There is one of each special in a city. `owning/deeds.js` opens its papers after a deed, whose steps are claims with a name each (`did:seed:type-step`), so tabs add up, nothing counts twice and a reload loses none.
+While the player owns one, the city's own is away (`ownedCars.onlyOne`, `vehicle.away`); the tow truck is no special, as the Haul Job needs the city's.
 
 **Police** (v0.4). `police/police.js` goes through six phases: clear, report (somebody is on the phone), chase (a police car sees the player),
 search (they know where the player was), cooling (the level falls step by step) and arrest. `PHASES` says what may follow what; `end` ends everything at once.

@@ -4,7 +4,7 @@ import { BODIES } from '../vehicles/car-models.js';
 import { extend, shared } from './shader-kit.js';
 import { groundAt } from './underfoot.js';
 
-const [RUBBER, RUT, PRINT] = [0, 1, 2];
+const [RUBBER, RUT, PRINT, WET] = [0, 1, 2, 3];
 const LOOSE = { sand: 1, soil: 0.8, grass: 0.45 }; // how deep a mark gets there
 const share = (value, [from, to]) => Math.min(1, Math.max(0, (value - from) / (to - from)));
 
@@ -34,6 +34,10 @@ const LOOK = {
       float tread = 0.75 + 0.25 * smoothstep(-0.3, 0.3, sin(along * 34.0 + abs(across) * 5.0));
       float rim = smoothstep(0.62, 0.8, abs(across)) * smoothstep(1.0, 0.88, abs(across));
       diffuseColor = vec4(mix(vec3(0.42, 0.37, 0.29), vec3(0.055, 0.045, 0.034), inside), much * (inside * 0.5 * tread + rim * 0.22) * (0.7 + 0.6 * grain));
+    } else if (vMark.w > 2.5) {
+      // Water: dark, with a ragged edge.
+      float edge = length(vec2(across, along)) + (grain - 0.5) * 0.5;
+      diffuseColor = vec4(vec3(0.02, 0.022, 0.025), much * 0.5 * smoothstep(0.95, 0.55, edge));
     } else {
       // A shoe: sole and heel.
       vec2 sole = vec2(across * 1.05, (along - 0.67) * 3.1), heel = vec2(across * 1.45, (along - 0.15) * 6.6);
@@ -175,6 +179,18 @@ export function createGroundMarks(ctx) {
     /** How many pieces were laid so far, at most `MARKS.most`. */
     get used() {
       return used;
+    },
+    /** A wet place, `radius` metres wide. */
+    wet(x, y, z, radius, strength = 0.8) {
+      const ground = physics.groundBelow(x, y + 1, z, 2.5);
+      if (ground === null) return;
+      const quad = take();
+      up.set(0, 1, 0);
+      for (let corner = 0; corner < 4; corner++) {
+        const [across, along] = [corner % 2 ? 1 : -1, corner > 1 ? 1 : -1];
+        put(quad, corner, x + across * radius, ground + lift, z - along * radius, up, across, along, strength, WET);
+      }
+      send(quad);
     },
     /** After the cars have moved. */
     fixedUpdate() {

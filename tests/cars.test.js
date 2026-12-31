@@ -4,6 +4,8 @@ import { BODIES, buildCarGeometry, buildDoorGeometry, buildWheelGeometry, doorPo
 import { assert } from './run.js';
 
 const GAP = 0.03;
+/** Everything with a cabin; motorbikes have their own tests. */
+const CARS = Object.keys(BODIES).filter((id) => !BODIES[id].bike);
 
 /** Outward planes of the sloping glass. */
 function glassPlanes(glass) {
@@ -19,7 +21,7 @@ function glassPlanes(glass) {
 export default async function (test) {
   await test('seats and headrests stay 3 cm inside the glass', () => {
     const seat = new THREE.Color(SEAT_COLOR);
-    for (const id of Object.keys(BODIES)) {
+    for (const id of CARS) {
       const { trim, glass } = buildCarGeometry(id);
       const planes = glassPlanes(glass);
       const belt = BODIES[id].hull / 2;
@@ -41,7 +43,7 @@ export default async function (test) {
 
   await test('every body fits its collider, has no holes in its numbers, and stays within its triangles', () => {
     const LIMITS = { paint: 5200, trim: 7500, far: 1500, low: 800 };
-    for (const id of Object.keys(BODIES)) {
+    for (const id of CARS) {
       const { width, length } = BODIES[id];
       const made = buildCarGeometry(id);
       for (const [part, most] of Object.entries(LIMITS)) {
@@ -61,7 +63,7 @@ export default async function (test) {
   });
 
   await test('the shapes for the street and the horizon are as large as the close one', () => {
-    for (const id of Object.keys(BODIES)) {
+    for (const id of CARS) {
       const made = buildCarGeometry(id);
       const size = (geometry) => {
         geometry.computeBoundingBox();
@@ -79,7 +81,7 @@ export default async function (test) {
 
   await test('door and handle lie on the side of their car, and wheels have the size of one', () => {
     const v = new THREE.Vector3();
-    for (const id of Object.keys(BODIES)) {
+    for (const id of CARS) {
       const skin = createSkin(BODIES[id], STYLES[id]);
       for (const side of [-1, 1]) {
         doorPoint(v, id, side, 0, 'handle');

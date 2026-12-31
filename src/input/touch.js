@@ -18,11 +18,12 @@ const ICONS = {
   hook: 'M12 3v8M12 11a4.5 4.5 0 104.5 4.5M10 3h4',
   'winch-in': 'M4 5h16M12 20V9M8 13l4-4 4 4',
   'winch-out': 'M4 5h16M12 9v11M8 16l4 4 4-4',
+  'ride-height': 'M4 20h16M12 4v12M8 8l4-4 4 4M8 12l4 4 4-4',
   'gear-up': 'M5 14l7-7 7 7M5 19l7-7 7 7',
   'gear-down': 'M5 5l7 7 7-7M5 10l7 7 7-7',
   flag: 'M6 3v18M6 4h12l-3 4 3 4H6z',
 };
-/** when: 'foot', 'car', 'near' (on foot, beside a car), 'start' (on the start line), 'finish' (after a race), 'stop' (during a small activity), 'hook' (a car behind the tow truck), 'towing', 'gears' (changed by hand) or 'photo' (photo mode). */
+/** when: 'foot', 'car', 'near' (on foot, beside a car), 'start' (on the start line), 'finish' (after a race), 'stop' (during a small activity), 'hook' (a car behind the tow truck), 'towing', 'gears' (changed by hand), 'ride' (a car whose height can be set) or 'photo' (photo mode). */
 const BUTTONS = [
   { id: 'gas', label: 'Gas', hold: 'forward', when: ['car'] },
   { id: 'brake', label: 'Brake', hold: 'back', when: ['car'] },
@@ -36,6 +37,7 @@ const BUTTONS = [
   { id: 'hook', label: 'Hook', press: 'hook', when: ['hook', 'towing'] },
   { id: 'winch-in', label: 'Wind in', hold: 'winch_in', when: ['towing'] },
   { id: 'winch-out', label: 'Wind out', hold: 'winch_out', when: ['towing'] },
+  { id: 'ride-height', label: 'Height', press: 'car_extra', hold: 'car_extra', when: ['ride'] },
   { id: 'gear-up', label: 'Gear up', press: 'gear_up', when: ['gears'] },
   { id: 'gear-down', label: 'Gear down', press: 'gear_down', when: ['gears'] },
   { id: 'map', label: 'Map', press: 'toggle_map', when: ['foot', 'car'] },
@@ -87,6 +89,7 @@ export function createTouch(ctx) {
     push('jump', 0);
     push('lower', 0);
     push('horn', 0);
+    push('car_extra', 0);
     push('winch_in', 0);
     push('winch_out', 0);
     for (const id in parts) parts[id].classList.remove('down');
@@ -155,8 +158,8 @@ export function createTouch(ctx) {
       button.setPointerCapture(event.pointerId);
       button.classList.add('down');
       if (hold) push(hold, 1);
-      else if (id === 'pause') ctx.stopPlay();
-      else input.press(id === 'flag' && line !== 'start' ? 'restart_race' : press); // what its label says
+      if (id === 'pause') ctx.stopPlay();
+      else if (press) input.press(id === 'flag' && line !== 'start' ? 'restart_race' : press); // what its label says
       vibrate(TOUCH.tap);
     });
     const release = () => {
@@ -216,7 +219,7 @@ export function createTouch(ctx) {
       const photo = Boolean(ctx.photo?.open);
       const { state: tow } = ctx.towing ?? NO_TOW;
       const winch = !car ? '' : tow.vehicleId !== null && tow.truckId === vehicleId ? 'towing' : tow.offered !== null ? 'hook' : '';
-      const now = photo ? 'photo' : `${car ? 'car' : 'foot'} ${near ? `near ${does.replace(' ', '-')}` : ''} ${line} ${ctx.driving?.byHand ? 'gears' : ''} ${winch}`;
+      const now = photo ? 'photo' : `${car ? 'car' : 'foot'} ${near ? `near ${does.replace(' ', '-')}` : ''} ${line} ${ctx.driving?.byHand ? 'gears' : ''} ${car && ctx.extras?.offered ? 'ride' : ''} ${winch}`;
       if (now !== state) {
         if (photo || state === 'photo' || car !== state.startsWith('car')) letGo();
         if (state.endsWith('towing') && winch !== 'towing') {
@@ -227,6 +230,7 @@ export function createTouch(ctx) {
         const words = now.split(' ');
         for (const { id, when } of BUTTONS) parts[id].hidden = !when.some((word) => words.includes(word));
         parts.door.lastChild.textContent = does;
+        parts['ride-height'].lastChild.textContent = ctx.extras?.offered?.touch ?? '';
         parts.hook.lastChild.textContent = winch === 'towing' ? 'Unhook' : 'Hook';
         parts.flag.lastChild.textContent = { finish: 'Again', stop: 'Stop' }[line] ?? 'Go';
       }

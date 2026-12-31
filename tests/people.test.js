@@ -223,7 +223,7 @@ export default async function (test) {
 
   await test('the hand is on the handle while the door opens, and the head stays below the roof', () => {
     const target = new THREE.Vector3();
-    for (const type in BODIES) {
+    for (const type of Object.keys(BODIES).filter((id) => !BODIES[id].bike)) {
       const { cabin, hull } = BODIES[type];
       for (const side of [-1, 1]) {
         let far = 0;
@@ -249,7 +249,7 @@ export default async function (test) {
 
   await test('at the wheel: hands on the rim, feet on the floor, in every car and at every angle', () => {
     const target = new THREE.Vector3();
-    for (const type in BODIES) {
+    for (const type of Object.keys(BODIES).filter((id) => !BODIES[id].bike)) {
       const character = createCharacter();
       character.wear(figure(PEOPLE.player));
       const boarding = createBoarding();

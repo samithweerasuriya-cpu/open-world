@@ -8,7 +8,7 @@ import { createInput } from '../src/input/input.js';
 import { createRumble, rumbleFor } from '../src/input/rumble.js';
 import { readSaveFile, SAVE_VERSION, writeSaveFile } from '../src/save/save-file.js';
 import { BODIES, buildCarGeometry } from '../src/vehicles/car-models.js';
-import { createWrecks, pushIn, refine } from '../src/vehicles/car-wrecks.js';
+import { createWrecks, pushIn, bendable, refine } from '../src/vehicles/car-wrecks.js';
 import { beamLeft, createDamage, hitStrength, soundCar, takeHit } from '../src/vehicles/damage.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { planLocations } from '../src/world/locations.js';
@@ -124,7 +124,7 @@ export default async function drivingTests(test) {
   await test('dents push inwards, never further than allowed, and faces stay joined', () => {
     for (const id in BODIES) {
       const { width, length } = BODIES[id];
-      const { count, position } = refine(buildCarGeometry(id).paint, DAMAGE.dent.edge.paint);
+      const { count, position } = refine(buildCarGeometry(id).paint, bendable(id, 'paint'));
       assert(count % 3 === 0 && count < 40000, `${id}: ${count} corners`);
       const moved = position.slice();
       const at = { x: 0.5, y: 0, z: -length / 2 };

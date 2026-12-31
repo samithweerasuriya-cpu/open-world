@@ -1,3 +1,4 @@
+import { CHIME } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { RATE, synthesise } from './synth.js';
 
@@ -316,6 +317,11 @@ signal('race-count', 0.05, 0.3, [bell(523, 0.05)]);
 signal('race-go', 0.05, 0.7, [bell(1047, 0.12), bell(784, 0.1, 0, 0.35)]);
 signal('race-checkpoint', 0.05, 0.5, [bell(784, 0.05), bell(1175, 0.09, 0.09)]);
 signal('race-finish', 0.05, 1.3, [bell(784, 0.08), bell(988, 0.08, 0.13), bell(1175, 0.09, 0.26), bell(1568, 0.2, 0.39)]);
+
+/** The chime of the ice cream van: one small steel tongue, struck at the pitch of each note. */
+SOUNDS.chime = { bus: 'effects', exact: true, variants: 1, level: 0.075, near: 12, far: 150, make: { seconds: 0.4, vary: 0, layers: [
+  { modes: [[CHIME.notes.c, 0.1, 1], [CHIME.notes.c * 2.76, 0.05, 0.22], [CHIME.notes.c * 5.4, 0.018, 0.09]], attack: 0.002, level: 0.8 },
+] } };
 
 /** Ambience: what is heard now and then, see around.js. near, far: metres, as in AUDIO. What comes minutes apart needs only one variant. */
 const ambient = (id, sound) => (SOUNDS[id] = { bus: 'ambience', ...sound });

@@ -15,8 +15,11 @@ export function hookPoint(type, end, out) {
   return out.set(0, -hull * TOWING.low, end * (length / 2 - 0.05));
 }
 
-/** Cable left between the boom of a truck and a car whose end is lifted. */
-export const shortestOf = (truck, type) => rideHeight(truck) + BODIES[truck].boom[0] - (rideHeight(type) - BODIES[type].hull * TOWING.low + TOWING.lift);
+/** Where a car pulls from: the tip of its boom, or a bar at its back, which lifts nothing. Undefined for cars that cannot tow. */
+export const towPoint = (type) => BODIES[type].boom ?? BODIES[type].hitch;
+
+/** Cable left between a truck and a car whose end is lifted, or that is close behind a bar. */
+export const shortestOf = (truck, type) => (BODIES[truck].hitch ? TOWING.bar : rideHeight(truck) + BODIES[truck].boom[0] - (rideHeight(type) - BODIES[type].hull * TOWING.low + TOWING.lift));
 
 /** How far a cable hangs through in its middle. @param {number} far between its ends @param {number} length of it, both in metres */
 export const sagOf = (far, length) => Math.min(TOWING.sag, Math.sqrt(Math.max(0, (3 / 8) * far * (length - far))));
@@ -68,7 +71,7 @@ export function createTowing(ctx) {
     state.offered = null;
     let best = TOWING.reach;
     const truck = poseOf(truckId);
-    tip.set(0, ...BODIES[vehicleOf(truckId).type].boom);
+    tip.set(0, ...towPoint(vehicleOf(truckId).type));
     toWorld(tip, truck, tipAt);
     ahead.set(0, 0, -1).applyQuaternion(truck.rotation);
     for (const [id, vehicle] of entities.all('vehicle')) {
@@ -90,7 +93,7 @@ export function createTowing(ctx) {
   const towing = {
     state,
     get truck() {
-      return state.truckId ?? (vehicles.drivenId !== null && BODIES[vehicleOf(vehicles.drivenId).type].boom ? vehicles.drivenId : null);
+      return state.truckId ?? (vehicles.drivenId !== null && towPoint(vehicleOf(vehicles.drivenId).type) ? vehicles.drivenId : null);
     },
     /** @returns {boolean} whether there was a car to hook */
     hook(truckId) {
@@ -169,7 +172,7 @@ export function createTowing(ctx) {
       state.winding = 0;
       if (state.lifted) {
         // From where the winch had it to straight under the tip.
-        spot.set(tip.x, tip.y - shortest, tip.z).sub(hold);
+        spot.set(tip.x, tip.y - (BODIES[vehicleOf(truckId).type].hitch ? 0 : shortest), tip.z).sub(hold);
         const step = TOWING.speed * dt;
         if (spot.length() > 0.001) {
           hold.addScaledVector(spot, Math.min(1, step / spot.length()));
@@ -241,7 +244,7 @@ export function createTowing(ctx) {
     const near = render.position.distanceToSquared(ctx.camera.position) < TOWING.seen ** 2;
     line.visible = hook.visible = near;
     if (!near) return;
-    tip.set(0, ...BODIES[vehicleOf(id).type].boom);
+    tip.set(0, ...towPoint(vehicleOf(id).type));
     toWorld(tip, render, start);
     const hooked = state.vehicleId !== null;
     if (hooked) toWorld(local, entities.get(state.vehicleId, 'transform').render, stop);
@@ -262,7 +265,7 @@ export function createTowing(ctx) {
   };
   /** Amber lamps on the roof while a car is on the hook, seen from all sides. */
   towing.draw = () => {
-    if (state.vehicleId === null) return;
+    if (state.vehicleId === null || !BODIES[vehicleOf(state.truckId).type].boom) return;
     const { render } = entities.get(state.truckId, 'transform');
     const { hull, cabin } = BODIES[vehicleOf(state.truckId).type];
     const side = blink < TOWING.blink / 2 ? -1 : 1;

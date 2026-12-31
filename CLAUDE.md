@@ -140,6 +140,12 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `roadblock_set`, `roadblock_ended` | `{ vehicleIds, position }`, `{ position }` | v0.4 |
 | `car_resprayed` | `{ vehicleId, color, position }` | v0.4, at the auto parts shop |
 | `car_bought` | `{ type, towed, price }` | v0.4.5, the player has bought papers; price is 0 in the free garage |
+| `fire_put_out` | `{ position }` | v0.4.6, the water of the fire engine has put out a burning bin |
+| `treat_served` | `{ pedestrianId, position }` | v0.4.6, somebody got an ice cream from the player's van |
+| `street_swept` | `{ steps, position }` | v0.4.6, the sweeper has cleaned another stretch of street; `steps` names its squares |
+| `long_jump` | `{ vehicleId, metres, position }` | v0.4.6, the scrap buggy has flown far and landed on its wheels |
+| `rider_thrown` | `{ playerId, vehicleId, speed, position }` | v0.4.6, a crash throws the player off a motorbike; speed in m/s before it |
+| `car_scraped` | `{ vehicleId, speed, position }` | v0.4.6, the floor of a very low car touches an edge; speed is the m/s it lost |
 | `money_changed` | `{ sum, money, reason }` | v0.4.5, the player earned (sum above 0) or paid; money is what there is now |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
@@ -220,6 +226,7 @@ the better result always wins, and a check that drives by itself calls `save.hol
 
 **Owning.** Money and cars belong to the player, not to a city: only through `ctx.ledger` (`owning/ledger.js`), never with `save.set`. Paying answers later: `await` it. Every price and reward is in `OWNING`; what the garage asks comes from `garage.repairCost` and the like, which know the setting "Free garage".
 What earns is in `owning/earning.js` and listens to events, the small goals in `owning/goals.js`.
+The cars there is only one of in a city (`WORLD.specials`) are away while the player owns one, and their papers want a deed first (`owning/deeds.js`).
 A car of the player is an entity of its own (`owning/owned-cars.js`, `vehicle.owned`), never one of the city's. `vehicles.returnHome` puts it in the garage.
 
 **Garage.** One in every city, at the auto parts shop. Its room lies `GARAGE.below` under the street and is drawn on the layer `INDOORS` only. While `ctx.garage.inside`, only the player
@@ -300,6 +307,7 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **Look rounds** finer view, light, cars, buildings, trees and water
 - **v0.4.0** wanted level and police
 - **v0.4.5** earning and owning: one garage, keeping and repairing cars, respray, money from the activities, small arrest costs
+- **v0.4.6** eight new vehicles, four of them one of a kind, and eight places in the garage
 - **v0.5** a bigger map with more regions, and wildlife
 - **v0.6** combat, stylised with no gore
 - **v0.7** missions, story and economy

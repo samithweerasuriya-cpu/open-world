@@ -1,3 +1,4 @@
+import { CAR_NAMES } from '../names.js';
 import { formatMoney } from '../owning/earning.js';
 
 /** The page with the small goals, the open ones first. */
@@ -24,6 +25,15 @@ export function createGoalsMenu(ctx) {
         add(line, 'span', title);
         add(line, 'b', done ? 'reached' : formatMoney(reward));
         if (!done) add(line, 'small', how);
+      }
+      add(list, 'h3', 'Rumours');
+      for (const { type, rumour, done } of ctx.deeds?.rumours ?? []) {
+        const line = add(list, 'div', '', done ? 'goal-line done' : 'goal-line');
+        line.dataset.stop = '';
+        line.tabIndex = -1;
+        add(line, 'span', done ? CAR_NAMES[type] : 'One of a kind');
+        add(line, 'b', done ? 'papers on sale' : '');
+        if (!done) add(line, 'small', rumour);
       }
     },
   };

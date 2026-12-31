@@ -61,6 +61,23 @@ export default async function gamepadTests(test) {
       assert(!g.input.isHeld('winch_out'), 'on foot');
       assert(g.input.label('hook') === 'Left shoulder' && g.input.label('winch_in') === 'D-pad up', 'labels');
     });
+    await test('the button for what a vehicle can do works as a press and held down, and only where there is something', () => {
+      const g = setup();
+      g.ctx.player.state.vehicleId = 3;
+      g.ctx.extras = { offered: { does: 'Hold for water' } };
+      g.poll();
+      g.press(11);
+      g.poll();
+      assert(g.input.wasPressed('car_extra') && g.input.isHeld('car_extra'), 'not held');
+      g.press(11, 0);
+      g.poll();
+      assert(!g.input.isHeld('car_extra'), 'goes on after it');
+      g.press(11);
+      g.poll();
+      g.ctx.extras.offered = null;
+      g.poll();
+      assert(!g.input.isHeld('car_extra'), 'in a car that has nothing');
+    });
     await test('a button acts once each time it goes down', () => {
       const g = setup();
       let times = 0;

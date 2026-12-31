@@ -286,6 +286,19 @@ export default async function (test) {
     same(one.ledger.cars.length, OWNING.places, 'cars');
     assert(one.ledger.cars.every(([, { free }]) => free === 1), 'still known as free');
   });
+  await test('places: bought one by one by several tabs, none lost and none twice, and kept in a save file', async () => {
+    const b = browser();
+    b.at.locks = oneByOne();
+    const tabs = Array.from({ length: 3 }, () => b.tab());
+    tabs[0].ledger.earn(9000);
+    for (const { save } of tabs) save.sync();
+    const got = await Promise.all(OWNING.more.map((price, i) => tabs[i % 3].ledger.addPlace(() => tabs[i % 3].ledger.nextPlace)));
+    for (const { save } of tabs) save.sync();
+    const sum = OWNING.more.reduce((a, b) => a + b, 0);
+    for (const { ledger } of tabs) same([ledger.places, ledger.nextPlace, ledger.money], [8, null, 9000 - sum], got.join());
+    assert(!await tabs[1].ledger.addPlace(0), 'a ninth');
+  });
+
   await test('cars: more in a save than there are places are all kept', () => {
     const cars = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`car${i}-1`, { ...SALOON, at: i + 1 }]));
     const b = browser(JSON.stringify({ version: SAVE_VERSION, owning: { cars } }));

@@ -3,7 +3,7 @@
  *
  * inhabitants: who walks its streets, of the people in tools/make-people.py. gravity: m/s2. grip: times the grip of every tyre. sky: the light by day; angles in degrees, azimuth clockwise from north.
  * weather: what it starts with, and what may follow each kind, by likelihood. day.start: where a new player begins, in
- * minutes after midnight. vehicles: what stands parked, by likelihood. workhorse: stands parked once, close to the start. patrol: the car of the police. hazards: what the place itself can do to the player.
+ * minutes after midnight. vehicles: what stands parked, by likelihood. rare: the share of those that others take the place of, by type. bike: stands parked, never in the traffic. workhorse: stands parked once, close to the start. specials: one of a kind, each parked once, far from the start. patrol: the car of the police. hazards: what the place itself can do to the player.
  */
 export const PORT_CALDER = {
   id: 'port-calder',
@@ -41,7 +41,10 @@ export const PORT_CALDER = {
   },
   day: { start: 14 * 60 },
   vehicles: { saloon: 0.5, coupe: 0.22, offroader: 0.28 },
+  rare: { rear: 0.05, estate: 0.04, wedge: 0.015 },
   workhorse: 'towtruck',
+  bike: { type: 'bike', count: 6 },
+  specials: ['firetruck', 'icecream', 'sweeper', 'buggy'],
   patrol: 'patrol',
   hazards: { deepWater: true, falls: true },
 };

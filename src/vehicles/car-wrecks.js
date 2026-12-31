@@ -3,6 +3,9 @@ import { DAMAGE, INDOORS } from '../config.js';
 import { BODIES } from './car-models.js';
 import { PANES, soundCar } from './damage.js';
 
+/** The longest edge of a face that can bend, by type and part. */
+export const bendable = (id, name) => DAMAGE.dent.edge[name] * (BODIES[id].coarse ?? 1);
+
 /** Splits every edge longer than `limit` at its middle. Both sides of an edge do the same, so no gaps open. */
 export function refine(geometry, limit) {
   const source = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -106,7 +109,7 @@ export function createWrecks(scene, parts, materials) {
   for (const [id, part] of Object.entries(parts)) {
     whole[id] = { lamps: part.lamps };
     for (const name of PARTS) {
-      whole[id][name] = refine(part[name], DAMAGE.dent.edge[name]);
+      whole[id][name] = refine(part[name], bendable(id, name));
       room[name] = Math.max(room[name], whole[id][name].count);
     }
     const { position, normal, count } = whole[id].glass;

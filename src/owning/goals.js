@@ -31,7 +31,7 @@ export const GOAL_LIST = [
   { id: 'courses', title: 'Finish all three races of a city', how: 'Each has its own start on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) >= 3) },
   { id: 'wanted', title: `Get away with ${GOALS.level} badges or more`, how: 'The more they want you, the longer they look' },
   { id: 'boats', title: `Find all ${GOALS.boats} tin boats of a city`, how: 'North, south, by the water and in the wasteland', kept: ({ save }) => mostFound(save, false) >= GOALS.boats },
-  { id: 'full', title: 'Fill the garage with four cars', how: 'Every one with papers you paid for', kept: ({ ledger }) => bought(ledger) >= 4 },
+  { id: 'full', title: 'Own four cars', how: 'Every one with papers you paid for', kept: ({ ledger }) => bought(ledger) >= 4 },
 ];
 
 /** Notices when one is reached, pays for it and says so; and now and then, when nothing happens, suggests the next one. */

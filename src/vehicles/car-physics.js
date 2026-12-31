@@ -1,5 +1,6 @@
 import { FIXED_DT, GRAVITY } from '../config.js';
 import { COLLISION } from '../core/physics.js';
+import { balance } from './bike-balance.js';
 import { BODIES } from './car-models.js';
 import { AIR, HANDLING, HARM, LOAD, SPRINGS } from './handling.js';
 import { WORLD } from '../worlds/world.js';
@@ -26,7 +27,7 @@ export function createCarBody(physics, id) {
   const { RAPIER, world } = physics;
   const body = BODIES[id];
   const h = HANDLING[id];
-  const { width: W, length: L, hull: H, solid: cabin = body.cabin } = body;
+  const { width: W, length: L, hull: H, solid: cabin = body.cabin, skid = 0 } = body;
   const inertia = {
     x: (h.mass / 12) * (H * H + L * L) * 1.1,
     y: (h.mass / 12) * (W * W + L * L),
@@ -46,7 +47,7 @@ export function createCarBody(physics, id) {
     rigid,
   );
   const colliders = [
-    shape(RAPIER.ColliderDesc.roundCuboid(W / 2 - 0.08, H / 2 - 0.08, L / 2 - 0.08, 0.08)),
+    shape(RAPIER.ColliderDesc.roundCuboid(W / 2 - 0.08, (H - skid) / 2 - 0.08, L / 2 - 0.08, 0.08).setTranslation(0, skid / 2, 0)),
     shape(RAPIER.ColliderDesc.cuboid(cabin.topWidth / 2, cabin.height / 2, (cabin.t1 - cabin.t0) / 2 + 0.1)
       .setTranslation(0, H / 2 + cabin.height / 2, (cabin.t0 + cabin.t1) / 2)),
   ];
@@ -72,6 +73,14 @@ export function createCarBody(physics, id) {
     load: [1, 1, 1, 1], // weight on each wheel, against that of the parked car
     flat: -1, // the wheel without air
     sunk: 0, // metres it has sunk so far
+    tail: 0, // what the back wheels gain (above 0) or lose with the throttle, see `tail` in handling.js
+    lean: h.lean ?? null, // of a motorbike, see bike-balance.js
+    leaning: 0, // radians it leans to the right
+    wheelie: 0, // 0..1, how far its front wheel is meant to be up
+    flap: 0, // how far the flap at its back stands up, 0..1, see `flap` in handling.js
+    drop: [0, 0, 0, 0], // length of each spring in the last step, 0 in the air; only for a car that scrapes
+    scraped: 0, // m/s it lost to an edge in this step
+    lift: 0, // metres its springs hold it above or below its usual height, see `ride` in handling.js
     // What the last step of driving was like, for sound; nothing here acts on the car.
     grounded: 0, // wheels on the ground
     throttle: 0, // -1..1 as held, 0 for an engine under water
@@ -90,12 +99,14 @@ export function restoreCarBody(car) {
     controller.setWheelRadius(i, BODIES[car.id].wheel.radius);
     controller.setWheelSuspensionCompression(i, compression);
     controller.setWheelSuspensionRelaxation(i, relaxation);
+    if (car.lift) controller.setWheelSuspensionRestLength(i, HANDLING[car.id].suspension.restLength);
     controller.setWheelSteering(i, 0);
     controller.setWheelEngineForce(i, 0);
     controller.setWheelBrake(i, 0);
   }
   car.load.fill(1);
-  Object.assign(car, { steer: 0, standard: false, flat: -1, sunk: 0, grounded: 0, throttle: 0, slip: 0, pace: 0, locked: false, loose: false });
+  car.drop.fill(0);
+  Object.assign(car, { scraped: 0, steer: 0, standard: false, flat: -1, sunk: 0, tail: 0, flap: 0, lift: 0, leaning: 0, wheelie: 0, grounded: 0, throttle: 0, slip: 0, pace: 0, locked: false, loose: false });
 }
 
 const scratch = { velocity: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
@@ -110,6 +121,36 @@ function sink(car, burst) {
   if (sunk === car.sunk) return;
   car.sunk = sunk;
   controller.setWheelRadius(car.flat, BODIES[car.id].wheel.radius - sunk);
+}
+
+/** A floor this low touches every edge: a wheel that jumps up one costs speed. */
+function scrape(car, { step, loss }, speed, v) {
+  let hits = 0;
+  for (let i = 0; i < 4; i++) {
+    const drop = car.controller.wheelIsInContact(i) ? car.controller.wheelSuspensionLength(i) : 0;
+    if (car.drop[i] > 0 && drop > 0 && car.drop[i] - drop > step) hits += 1;
+    car.drop[i] = drop;
+  }
+  car.scraped = Math.abs(speed) > 1 ? Math.abs(speed) * loss * hits : 0;
+  if (car.scraped === 0) return;
+  const held = -HANDLING[car.id].mass * loss * hits;
+  car.rigid.applyImpulse({ x: v.x * held, y: 0, z: v.z * held }, true);
+}
+
+/** Longer or shorter springs. @param {number} ride -1 low, 0, 1 high @param {number} [most] metres it may change by now */
+export function setRide(car, ride, most = Infinity) {
+  const { ride: steps, suspension } = HANDLING[car.id];
+  if (!steps) return;
+  const wish = ride > 0 ? steps.high.by : ride < 0 ? steps.low.by : 0;
+  if (wish === car.lift) return;
+  car.lift += Math.max(-most, Math.min(most, wish - car.lift));
+  for (let i = 0; i < 4; i++) car.controller.setWheelSuspensionRestLength(i, suspension.restLength + car.lift);
+}
+/** What its height does to a car now: 1 as it was built. @param {'grip' | 'lean' | 'drag'} what */
+function rideOf(car, h, what) {
+  if (!car.lift) return 1;
+  const step = car.lift > 0 ? h.ride.high : h.ride.low;
+  return 1 + (step[what] - 1) * (car.lift / step.by);
 }
 
 /** Moving weight: sets the springs of a wheel for it. @returns {number} its share of the grip */
@@ -141,8 +182,9 @@ function level(rigid, q) {
 
 /**
  * Apply one step of driving.
- * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number, slow?: number, standard?: boolean, engine?: object, harm?: object }} controls
+ * @param {{ throttle: number, steer: number, handbrake: boolean, offRoad: boolean, flooded: boolean, wet?: number, ride?: number, slow?: number, standard?: boolean, engine?: object, harm?: object }} controls
  *   throttle and steer are -1..1; steer > 0 is right. Pass null for a parked car.
+ *   ride: -1 low, 1 high, for a car whose height can be set
  *   slow: only from traffic, how hard to slow down in m/s², in place of the brake pedal's all or nothing
  *   standard: standard driving counts, not classic, see driving-mode.js. engine: only the player's car, see engine.js, stepped here. harm: with standard driving, what hard hits have done to the car, see `harmOf` in damage.js
  * @returns {number} forward speed in m/s
@@ -182,7 +224,7 @@ export function driveCar(car, controls) {
   // Low gears: hold back part of the hill so a slope does not stall the car.
   if (engine !== 0 && Math.sign(fy) === Math.sign(engine)) engine += GRAVITY * fy * h.hillAssist;
   if (offRoad && Math.abs(speed) > 1) {
-    const drag = h.looseDrag * clamp01(Math.abs(speed) / 14);
+    const drag = h.looseDrag * rideOf(car, h, 'drag') * clamp01(Math.abs(speed) / 14);
     if (engine !== 0) engine -= Math.sign(speed) * drag;
     else brake += drag;
   }
@@ -198,7 +240,17 @@ export function driveCar(car, controls) {
   const slip = Math.hypot(v.x, v.z) < 2 ? 0 : Math.abs(Math.atan2(across, Math.abs(speed))) / DEG;
   const catching = h.slideLimit === null ? 0 : clamp01((slip - h.slideLimit * 0.5) / (h.slideLimit * 0.5));
 
-  const surface = (offRoad ? h.looseGrip : 1 - (1 - h.wetGrip) * wet) * WORLD.grip;
+  if (!parked) setRide(car, controls.ride ?? 0, (h.ride?.pace ?? 0) * FIXED_DT);
+  const surface = rideOf(car, h, 'grip') * (offRoad ? h.looseGrip : 1 - (1 - h.wetGrip) * wet) * WORLD.grip;
+  if (h.tail && !parked) {
+    // Braking counts as lifting off, but less: the brakes hold the car straight.
+    const wish = throttle > 0 ? h.tail.pull * throttle : -h.tail.lift * (throttle < 0 ? 0.5 : 1) * clamp01((speed / KMH - h.tail.from[0]) / (h.tail.from[1] - h.tail.from[0]));
+    car.tail += (wish - car.tail) * Math.min(1, FIXED_DT / h.tail.answer);
+  }
+  const wind = h.wing ? clamp01((Math.abs(speed) / KMH - h.wing.pace[0]) / (h.wing.pace[1] - h.wing.pace[0])) : 0;
+  const pressed = h.wing ? 1 + h.wing.grip * wind : 1;
+  const nerve = h.wing ? 1 - h.wing.nerve * Math.max(0, throttle) * (1 - clamp01((Math.abs(speed) / KMH - h.wing.calm[0]) / (h.wing.calm[1] - h.wing.calm[0]))) : 1;
+  if (h.flap) car.flap += ((!parked && throttle < 0 && speed > h.flap.from * KMH * (car.flap > 0.1 ? 0.6 : 1) ? 1 : 0) - car.flap) * Math.min(1, FIXED_DT / h.flap.answer);
   const drivenWheels = h.drive === 'all' ? 4 : 2;
   if (!parked) sink(car, harm ? harm.burst : -1);
   const resets = car.standard && !standard; // back to classic driving: the springs as they were
@@ -212,9 +264,9 @@ export function driveCar(car, controls) {
     // The controller treats +z as forward, so engine force is negated.
     controller.setWheelEngineForce(i, driven && !rearBrake ? (-engine * h.mass) / drivenWheels : 0);
     controller.setWheelBrake(i, ((brake / 4 + (rearBrake ? (h.handbrake / 2) * (1 - catching) : 0) + (harm?.burst === i ? HARM.flatDrag : 0)) * h.mass) * FIXED_DT);
-    controller.setWheelSteering(i, isFront ? car.steer : 0);
+    controller.setWheelSteering(i, isFront ? car.steer : -car.steer * (h.rearSteer ?? 0));
     const rearGrip = rearBrake ? h.handbrakeGrip + (h.rearGrip * 1.2 - h.handbrakeGrip) * catching : h.rearGrip;
-    controller.setWheelFrictionSlip(i, (isFront ? h.frontGrip : rearGrip) * surface * (standard ? weigh(car, h, i, harm) : 1));
+    controller.setWheelFrictionSlip(i, (isFront ? h.frontGrip : h.tail ? rearGrip * (1 + car.tail) : rearGrip * nerve) * pressed * surface * (standard ? weigh(car, h, i, harm) : 1));
     if (resets) {
       controller.setWheelSuspensionCompression(i, h.suspension.compression);
       controller.setWheelSuspensionRelaxation(i, h.suspension.relaxation);
@@ -227,6 +279,7 @@ export function driveCar(car, controls) {
   controller.updateVehicle(FIXED_DT, undefined, COLLISION.castSolid);
 
   if (standard && grounded === 0) level(rigid, q);
+  if (car.lean) balance(car, q, speed, controls, grounded > 0);
   if (!parked && grounded > 0) {
     // Rapier applies tyre side forces near the centre of mass, which hides body roll.
     let side = 0;
@@ -236,7 +289,7 @@ export function driveCar(car, controls) {
       along += controller.wheelForwardImpulse(i) ?? 0;
     }
     const lever = rideHeight(car.id) + h.centreOfMass;
-    const lean = side * lever * (standard ? h.standard.bodyRoll : h.bodyRoll); // along the car's forward axis
+    const lean = side * lever * (standard ? h.standard.bodyRoll : h.bodyRoll) * rideOf(car, h, 'lean'); // along the car's forward axis
     // Stop the yaw that would carry a caught slide round into a spin.
     const w = rigid.angvel(scratch.spin);
     const inertia = (h.mass / 12) * (BODIES[car.id].width ** 2 + BODIES[car.id].length ** 2);
@@ -249,7 +302,12 @@ export function driveCar(car, controls) {
 
     const push = h.mass * GRAVITY * h.downforce * clamp01(Math.abs(speed) / top) * FIXED_DT;
     rigid.applyImpulse({ x: 0, y: -push, z: 0 }, false);
+    if (car.flap > 0.01) {
+      const held = -h.mass * h.flap.slow * car.flap * clamp01(speed / top) ** 2 * FIXED_DT;
+      rigid.applyImpulse({ x: fx * held, y: 0, z: fz * held }, false);
+    }
   }
+  if (h.scrape) scrape(car, h.scrape, speed, v);
   car.grounded = grounded;
   car.throttle = flooded ? 0 : throttle;
   car.slip = slip;

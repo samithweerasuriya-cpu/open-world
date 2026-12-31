@@ -161,7 +161,7 @@ export function createSideRuns(ctx, plans) {
       const { car, not } = RUN_KINDS[kind];
       const { type } = entities.get(player.state.vehicleId, 'vehicle');
       if (car && type !== car) return `${PLACE_NAMES[kind]} needs the ${CAR_NAMES[car]}${where(car)}`;
-      return not === type ? `The ${CAR_NAMES[not]} has no room for ${PLACE_NAMES[kind]}` : '';
+      return kind === 'taxi' && type === WORLD.bike.type ? `The ${CAR_NAMES[type]} has no room for ${PLACE_NAMES[kind]}` : not === type ? `The ${CAR_NAMES[not]} has no room for ${PLACE_NAMES[kind]}` : '';
     },
     begin(kind) {
       if (kind === 'tow' && !findCar()) return void ctx.hud.toast('The car of this job is not there now. Try again later.');
@@ -272,7 +272,7 @@ export function createSideRuns(ctx, plans) {
   function findCar() {
     for (const spot of plans.tow.cars) {
       for (const [id, vehicle] of entities.all('vehicle')) {
-        if (vehicle.home?.x !== spot.x || vehicle.home.z !== spot.z || vehicle.type === WORLD.workhorse || id === player.state.vehicleId) continue;
+        if (vehicle.home?.x !== spot.x || vehicle.home.z !== spot.z || vehicle.type === WORLD.workhorse || vehicle.away || id === player.state.vehicleId) continue;
         if (ctx.towing.state.vehicleId === id) ctx.towing.release();
         ctx.vehicles.returnHome(id);
         runs.carId = id;

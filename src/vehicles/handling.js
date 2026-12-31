@@ -197,6 +197,178 @@ export const HANDLING = {
   },
 };
 
+/**
+ * Light, its engine behind the back wheels. That weight presses them down as long as it pulls, so it shoots out of bends; without throttle in a bend the
+ * tail comes round, slowly, until `slideLimit` catches it. tail: only this car has it. pull: more grip at the back at full throttle, lift: grip lost there
+ * without throttle, from: km/h at which that begins and is complete, answer: seconds until it comes, or goes again.
+ */
+HANDLING.rear = {
+  mass: 1080,
+
+  acceleration: 7.9,
+  topSpeed: 185,
+  reverseSpeed: 38,
+  brake: 11,
+  engineBraking: 1.6,
+  hillAssist: 0.5,
+  drive: 'rear',
+  engine: { idle: 900, redline: 6800, gears: [58, 94, 132, 168, 290], lazy: 0.06 },
+
+  steerLow: 34,
+  steerHigh: 5,
+  steerSpeed: 3.2,
+
+  frontGrip: 1.12,
+  rearGrip: 1.14,
+  handbrakeGrip: 0.45,
+  handbrake: 6,
+  slideLimit: 34,
+  downforce: 0.25,
+  tail: { pull: 0.1, lift: 0.24, from: [35, 60], answer: 0.22 },
+
+  looseGrip: 0.62,
+  wetGrip: 0.78,
+  looseDrag: 3.6,
+
+  centreOfMass: -0.17,
+  bodyRoll: 0.9,
+  bodyPitch: 1.8,
+  standard: { bodyRoll: 1.15, bodyPitch: 2.8 },
+  suspension: { stiffness: 29, compression: 2.6, relaxation: 3.3, restLength: 0.34, travel: 0.27 },
+};
+
+/** Heavier than the tow truck and stronger, but nothing on it happens at once. */
+HANDLING.firetruck = {
+  ...HANDLING.towtruck,
+  mass: 6800, acceleration: 4.4, topSpeed: 122, brake: 7.2,
+  engine: { idle: 520, redline: 3200, gears: [34, 56, 82, 108, 176], lazy: 0.18 },
+  steerSpeed: 1.8, bodyRoll: 0.5, standard: { bodyRoll: 0.62, bodyPitch: 1.2 },
+};
+
+/** Tall and soft: it leans, and is in no hurry. */
+HANDLING.icecream = {
+  ...HANDLING.towtruck,
+  mass: 2500, acceleration: 3.4, topSpeed: 96, brake: 7,
+  engine: { idle: 700, redline: 4400, gears: [28, 46, 68, 92, 140], lazy: 0.13 },
+  steerLow: 38, steerSpeed: 2.4, bodyRoll: 0.7, standard: { bodyRoll: 0.95, bodyPitch: 1.8 },
+};
+
+/** Light, on long soft springs: it flies far and lands softly, and nothing on loose ground slows it. */
+HANDLING.buggy = {
+  ...HANDLING.offroader,
+  mass: 640, acceleration: 7.2, topSpeed: 138, brake: 9, engineBraking: 1.4, drive: 'rear',
+  engine: { idle: 900, redline: 6200, gears: [42, 70, 100, 132, 205], lazy: 0.06 },
+  steerLow: 34, steerHigh: 6, steerSpeed: 3.2,
+  frontGrip: 0.84, rearGrip: 0.88, slideLimit: 38, looseGrip: 1, looseDrag: 0.4,
+  centreOfMass: -0.28, bodyRoll: 0.6, standard: { bodyRoll: 0.72, bodyPitch: 1.6 },
+  suspension: { stiffness: 16, compression: 1.6, relaxation: 2, restLength: 0.62, travel: 0.52 },
+};
+
+/** Slow, and it steers with all wheels: the back ones turn the other way by the share `rearSteer`, so that it turns almost on the spot. */
+HANDLING.sweeper = {
+  ...HANDLING.towtruck,
+  mass: 3300, acceleration: 3, topSpeed: 48, reverseSpeed: 24, brake: 7,
+  engine: { idle: 620, redline: 3400, gears: [15, 28, 43, 70], lazy: 0.08 },
+  steerLow: 56, steerHigh: 12, steerSpeed: 1.6, rearSteer: 1, bodyRoll: 0.5, standard: { bodyRoll: 0.6, bodyPitch: 1.2 },
+};
+
+/**
+ * Two wheels. lean: base: metres between them, ahead: radians it leans before it turns; most: radians it leans at most, stand: on its stand; answer: how quickly it follows a bend, fastest: radians a second; strong, weak: radians/s² that hold it
+ * when ridden and when parked. wheelie: full throttle lifts the front wheel by `angle`, all of it below `from` m/s and nothing above `to`; seconds until it is up.
+ */
+HANDLING.bike = {
+  ...HANDLING.coupe,
+  mass: 260, acceleration: 10.5, topSpeed: 178, reverseSpeed: 8, brake: 10.5, engineBraking: 1.6, drive: 'rear',
+  engine: { idle: 1100, redline: 9400, gears: [58, 88, 118, 146, 172, 255], lazy: 0.03 },
+  steerLow: 30, steerHigh: 3.4, steerSpeed: 3.6,
+  frontGrip: 1.2, rearGrip: 1.24, handbrakeGrip: 0.7, handbrake: 6, slideLimit: 16, downforce: 0.2, looseGrip: 0.6, looseDrag: 1.6, wetGrip: 0.76,
+  centreOfMass: -0.12, bodyRoll: 0, bodyPitch: 0.15, standard: { bodyRoll: 0, bodyPitch: 0.25 },
+  suspension: { stiffness: 34, compression: 3.4, relaxation: 4.2, restLength: 0.3, travel: 0.2 },
+  lean: { base: 1.42, ahead: 0.2, most: 0.78, stand: 0.14, answer: 7, fastest: 3.6, strong: 90, weak: 22, wheelie: { angle: 0.36, from: 8, to: 20, seconds: 0.5, strong: 30 } },
+};
+
+/**
+ * Low and wide, with its engine in front of the back wheels, and the fastest of all.
+ * wing: the air presses it down: grip more by the share `grip`, from none at the first to all at the second of `pace` (km/h). nerve: share of the
+ * rear grip that full throttle takes when slow, all of it below the first of `calm`, none above the second. flap: stands up when it brakes above `from` km/h; slow: m/s² it takes off at
+ * top speed; answer: seconds until it stands. scrape: a wheel whose spring gives by `step` metres at once has met an edge, which takes the share `loss` of its speed.
+ */
+HANDLING.wedge = {
+  mass: 1310,
+
+  acceleration: 10,
+  topSpeed: 210, // faster, and one crash knocks its driver out
+  reverseSpeed: 40,
+  brake: 12,
+  engineBraking: 1.7,
+  hillAssist: 0.5,
+  drive: 'rear',
+  engine: { idle: 1050, redline: 8000, gears: [74, 110, 147, 182, 217, 322], lazy: 0.04 },
+
+  steerLow: 32,
+  steerHigh: 4.4,
+  steerSpeed: 3.6,
+
+  frontGrip: 1.13,
+  rearGrip: 1.13,
+  handbrakeGrip: 0.45,
+  handbrake: 6,
+  slideLimit: 30,
+  downforce: 0.3,
+  wing: { pace: [60, 170], grip: 0.3, nerve: 0.5, calm: [60, 110] },
+  flap: { from: 90, slow: 4, answer: 0.16 },
+  scrape: { step: 0.045, loss: 0.13 },
+
+  looseGrip: 0.42,
+  wetGrip: 0.72,
+  looseDrag: 6.5,
+
+  centreOfMass: -0.13,
+  bodyRoll: 0.7,
+  bodyPitch: 1.2,
+  standard: { bodyRoll: 0.85, bodyPitch: 1.7 },
+  suspension: { stiffness: 44, compression: 3.2, relaxation: 4, restLength: 0.26, travel: 0.18 },
+};
+
+/**
+ * Long, heavy and calm, on springs that the driver can set. ride: only this car has it. low, high: metres it sinks or rises, and what that does to its
+ * grip, its lean and the drag of loose ground; pace: m/s at which it goes up or down.
+ */
+HANDLING.estate = {
+  mass: 2480,
+
+  acceleration: 5.7,
+  topSpeed: 175,
+  reverseSpeed: 32,
+  brake: 9.2,
+  engineBraking: 1.4,
+  hillAssist: 1,
+  drive: 'all',
+  engine: { idle: 600, redline: 5200, gears: [46, 78, 112, 150, 182, 260], lazy: 0.12 },
+
+  steerLow: 32,
+  steerHigh: 4.8,
+  steerSpeed: 2.2,
+
+  frontGrip: 0.86,
+  rearGrip: 0.97,
+  handbrakeGrip: 0.46,
+  handbrake: 5,
+  slideLimit: 40,
+  downforce: 0.15,
+  ride: { low: { by: -0.07, grip: 1.05, lean: 0.65, drag: 1.4 }, high: { by: 0.16, grip: 0.93, lean: 1.45, drag: 0.5 }, pace: 0.12 },
+
+  looseGrip: 0.88,
+  wetGrip: 0.89,
+  looseDrag: 1.4,
+
+  centreOfMass: -0.34,
+  bodyRoll: 0.7,
+  bodyPitch: 1.1,
+  standard: { bodyRoll: 0.85, bodyPitch: 1.5 },
+  suspension: { stiffness: 18, compression: 2, relaxation: 2.6, restLength: 0.52, travel: 0.42 },
+};
+
 /** The saloon with a stronger engine and brakes. Every car can get away from it: the coupe on the straight, the others off the road and round corners. */
 HANDLING.patrol = {
   ...HANDLING.saloon, mass: 1520, acceleration: 6.2, topSpeed: 160, brake: 10,

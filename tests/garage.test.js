@@ -5,6 +5,8 @@ import { createPhysics } from '../src/core/physics.js';
 import { createTransform } from '../src/core/transform.js';
 import { CAR_NAMES } from '../src/names.js';
 import { createGarage } from '../src/owning/garage.js';
+import { formatMoney } from '../src/owning/earning.js';
+import { createDeeds } from '../src/owning/deeds.js';
 import { createLedger, readWear, repairPrice } from '../src/owning/ledger.js';
 import { createOwnedCars } from '../src/owning/owned-cars.js';
 import { createSave } from '../src/save/save.js';
@@ -15,6 +17,7 @@ import { createCityPlan } from '../src/world/city-plan.js';
 import { planCourse } from '../src/activities/race-course.js';
 import { planLocations } from '../src/world/locations.js';
 import { nearestLanePoint } from '../src/roads/lane-graph.js';
+import { WORLD } from '../src/worlds/world.js';
 import { assert } from './run.js';
 
 const same = (a, b, what) => assert(a === b, `${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
@@ -61,8 +64,9 @@ async function place(type = 'saloon', storage = memory(), now = Date.now) {
       return id;
     },
     placeCar: (id, x, y, z) => cars.get(id).transform.current.position.set(x, y, z),
+    specials: [...cars].filter(([, { type: kind }]) => WORLD.specials.includes(kind)).map(([id]) => id),
     returnToRoad() {}, raise() {}, setGuided: (id, on) => (cars.get(id).guided = on),
-    returnHome: (id) => (cars.get(id).owned ? ctx.owned.store(id) : home.push(id)),
+    returnHome: (id) => (cars.get(id).owned ? ctx.owned.store(id) : cars.get(id).away || home.push(id)),
   });
   Object.assign(vehicles.visuals, { dent() {}, mend() {}, setHidden: (slot, hidden, hex = null) => { slot.hidden = hidden; if (hex !== null) slot.color.setHex(hex); } });
   ctx.towing.release = () => Object.assign(ctx.towing.state, { truckId: null, vehicleId: null });
@@ -73,6 +77,7 @@ async function place(type = 'saloon', storage = memory(), now = Date.now) {
   ctx.world.particles = { emit() {} };
   ctx.save = createSave(storage);
   ctx.ledger = createLedger(ctx.save, { now, locks: null, settle: () => new Promise((done) => setTimeout(done)) });
+  ctx.deeds = createDeeds(ctx, { ledger: ctx.ledger });
   ctx.damage = createDamage(ctx);
   ctx.owned = createOwnedCars(ctx, { now });
   const garage = createGarage(ctx);
@@ -308,7 +313,7 @@ export default async function (test) {
     assert(cars.size > 2, 'cars were made');
   });
 
-  await test('owning: four places, each car in a bay of its own, and no fifth', async () => {
+  await test('owning: four places, each car in a bay of its own, no fifth, and four more to buy', async () => {
     const { ctx, garage, cars, stand, press, come } = await place();
     ctx.ledger.earn(90000);
     for (let i = 0; i < OWNING.places; i++) {
@@ -326,6 +331,23 @@ export default async function (test) {
     same(ctx.ledger.money, money, 'nothing is paid');
     const at = [...cars].filter(([, car]) => car.owned).map(([, car]) => car.transform.current.position.x);
     same(new Set(at).size, OWNING.places, 'bays');
+    // The other four have a price, each its own, and are there for good.
+    for (const [i, price] of OWNING.more.entries()) {
+      const before = ctx.ledger.money;
+      const closed = garage.room.barrier(OWNING.places + i);
+      assert(stand(closed).includes(formatMoney(price)), `${i}: ${garage.prompt()}`);
+      await press();
+      same(`${before - ctx.ledger.money}, ${ctx.ledger.places}`, `${price}, ${OWNING.places + i + 1}`, 'one more place');
+      assert(!/place/.test(stand(closed)), `sold twice: ${garage.prompt()}`);
+      stand(garage.room.desk);
+      await press();
+      stand(garage.room.door);
+      await press();
+      come(1);
+    }
+    assert(garage.placeCost === null && ctx.ledger.cars.length === 8, 'full for good');
+    assert(/All 8 places are taken/.test(stand(garage.room.desk)), garage.prompt());
+    same(new Set([...cars].filter(([, car]) => car.owned).map(([, car]) => car.transform.current.position.x)).size, 8, 'eight bays');
   });
 
   await test('owning: the same car out in two tabs: what changed in one comes to the other, once, and nothing goes back', async () => {
@@ -486,6 +508,43 @@ export default async function (test) {
     same(ctx.ledger.money, 40, 'nothing back for the free one');
     assert(await garage.giveUp(paid) && ctx.ledger.money > 40, 'as ever for the other');
     same(events.join(), 'given_up', 'told');
+  });
+
+  await test('owning: of each special there is only one, in every tab and on every visit', async () => {
+    for (const type of WORLD.specials) {
+      const storage = memory();
+      const first = await place(type, storage);
+      first.ctx.ledger.earn(20000, { first: `deed:0:${type}` });
+      const second = await place(type, storage); // another tab, open since before
+      same(second.cars.get(1).slot.hidden, false, 'for everybody until somebody buys it');
+      first.come(1);
+      first.stand(first.garage.room.desk);
+      await first.press();
+      same(first.ctx.ledger.cars.length, 1, `${type}: bought`);
+      assert(first.cars.get(1).slot.hidden && first.cars.get(1).guided && !first.home.includes(1), `${type}: it stands at its kerb again`);
+      assert(!first.cars.get(2).slot.hidden && !first.home.length, 'another car is gone too');
+      // Whoever sits in it in the other tab may go on, but gets no papers.
+      second.ctx.save.sync();
+      second.drive(1, 60);
+      second.ctx.owned.fixedUpdate(1);
+      same(second.cars.get(1).slot.hidden, false, 'nobody is thrown out');
+      second.come(1);
+      assert(/only one/.test(second.stand(second.garage.room.desk)), second.garage.prompt());
+      await second.press();
+      same(await second.ctx.ledger.buy({ type, color: BODIES[type].colors[0], wear: null }, 1), null, 'two of one kind');
+      second.stand(second.garage.room.door);
+      await second.press();
+      second.player.exitCar();
+      second.ctx.owned.fixedUpdate(1);
+      same(second.cars.get(1).slot.hidden, true, 'left, and still there');
+      const third = await place(type, storage);
+      same(third.cars.get(1).slot.hidden, true, 'the next visit');
+      const [[key]] = third.ctx.ledger.cars;
+      assert(await third.garage.giveUp(key), 'given up');
+      third.ctx.owned.fixedUpdate(1);
+      same(third.cars.get(1).slot.hidden, true, 'back in the same visit');
+      same((await place(type, storage)).cars.get(1).slot.hidden, false, 'back on the next one');
+    }
   });
 
   await test('owning: more cars than bays: all of them can be driven out or given up', async () => {

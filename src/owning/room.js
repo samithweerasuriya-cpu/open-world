@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { GARAGE, INDOORS } from '../config.js';
+import { GARAGE, INDOORS, OWNING } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { BODIES } from '../vehicles/car-models.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 import { GeoBuilder } from '../world/geo-builder.js';
 
-const { width: W, depth: D, height: H } = GARAGE.room;
+const { width: W, depth: D, height: H, more: MORE } = GARAGE.room;
 const [X, Z] = [W / 2, D / 2];
+const LEFT = -X - MORE; // the wall with the roller door
 const BRICK = 0x7a5346;
 const PLASTER = 0xb1aca0;
 const CONCRETE = 0x8d8b84;
@@ -15,8 +16,8 @@ const DARK = 0x3a3f43;
 const WOOD = 0x8a6b48;
 const PAINT = 0xc2a24a; // of the lines on the floor
 
-/** Where a car stands in the room, in its coordinates: four bays along the back, the guest by the roller door, and what hangs behind the guest. */
-const BAYS = [-8.6, -4.9, -1.2, 2.5].map((x) => ({ x, z: -Z + 3.9, yaw: Math.PI }));
+/** Where a car stands in the room, in its coordinates: eight bays along the back, the last four behind a barrier until they are bought, the guest by the roller door, and what hangs behind the guest. */
+const BAYS = [-8.6, -4.9, -1.2, 2.5, -12.3, -16, -19.7, -23.4].map((x) => ({ x, z: -Z + 3.9, yaw: Math.PI }));
 const GUEST = { x: 2.2, z: 2.7, yaw: -Math.PI / 2 };
 const HOOKED = { x: -4.6, z: 2.7, yaw: -Math.PI / 2 };
 
@@ -29,8 +30,8 @@ const START = { x: 7.4, z: Z - 1.9, yaw: 0.75 };
 /** One mesh of boxes in the plain colours of the city. */
 function build() {
   const g = new GeoBuilder();
-  g.flat(-X, -Z, X, Z, 0, CONCRETE);
-  g.quad([-X, H, -Z], [X, H, -Z], [X, H, Z], [-X, H, Z], 0x77746d);
+  g.flat(LEFT, -Z, X, Z, 0, CONCRETE);
+  g.quad([LEFT, H, -Z], [X, H, -Z], [X, H, Z], [LEFT, H, Z], 0x77746d);
   // Walls: brick below, plaster above, with a band between them. Seen from inside only.
   const wall = (a, b) => {
     const strip = (y0, y1, hex) => g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], hex);
@@ -38,20 +39,20 @@ function build() {
     strip(1.3, 1.42, 0x5b5148);
     strip(1.42, H, PLASTER);
   };
-  wall([-X, -Z], [X, -Z]);
+  wall([LEFT, -Z], [X, -Z]);
   wall([X, -Z], [X, Z]);
-  wall([X, Z], [-X, Z]);
-  wall([-X, Z], [-X, -Z]);
-  for (const x of [-X + 0.2, -6.75, -3.05, 0.65, 4.4, X - 0.2]) g.box(x, 0, -Z + 0.18, 0.4, H, 0.36, 0x9a958a);
-  for (const z of [-4, 0, 4]) g.box(0, H - 0.34, z, W, 0.34, 0.24, STEEL, { bottom: true });
+  wall([X, Z], [LEFT, Z]);
+  wall([LEFT, Z], [LEFT, -Z]);
+  for (const x of [LEFT + 0.2, -21.55, -17.85, -14.15, -10.45, -6.75, -3.05, 0.65, 4.4, X - 0.2]) g.box(x, 0, -Z + 0.18, 0.4, H, 0.36, 0x9a958a);
+  for (const z of [-4, 0, 4]) g.box(-MORE / 2, H - 0.34, z, W + MORE, 0.34, 0.24, STEEL, { bottom: true });
   // Lines between the bays, a yellow kerb at each, and old oil.
-  for (const x of [-10.45, -6.75, -3.05, 0.65, 4.35]) g.flat(x - 0.05, -Z + 1, x + 0.05, -Z + 7.2, 0.006, PAINT);
+  for (const x of [-25.25, -21.55, -17.85, -14.15, -10.45, -6.75, -3.05, 0.65, 4.35]) g.flat(x - 0.05, -Z + 1, x + 0.05, -Z + 7.2, 0.006, PAINT);
   for (const { x } of BAYS) g.box(x, 0, -Z + 0.75, 1.7, 0.1, 0.16, PAINT);
   for (const [x, z, r] of [[-4.6, 3.1, 0.6], [-8.3, -3.2, 0.4], [2.9, 2.2, 0.75], [2.4, -4.6, 0.35]]) g.prism(x, 0.001, z, r, r * 0.9, 0.003, 9, 0x5d5a54);
   // The roller door the cars come in by.
-  for (let i = 0; i < 12; i++) g.box(-X + 0.08, i * 0.29, 2.7, 0.1, 0.25, 4.4, i % 2 ? 0x74808a : 0x6b767f);
-  g.box(-X + 0.2, 3.45, 2.7, 0.4, 0.42, 4.7, STEEL);
-  for (const z of [0.42, 4.98]) g.box(-X + 0.1, 0, z, 0.2, 3.45, 0.14, PAINT);
+  for (let i = 0; i < 12; i++) g.box(LEFT + 0.08, i * 0.29, 2.7, 0.1, 0.25, 4.4, i % 2 ? 0x74808a : 0x6b767f);
+  g.box(LEFT + 0.2, 3.45, 2.7, 0.4, 0.42, 4.7, STEEL);
+  for (const z of [0.42, 4.98]) g.box(LEFT + 0.1, 0, z, 0.2, 3.45, 0.14, PAINT);
   // The door to the street.
   g.box(DOOR.x, 0, Z - 0.05, 1.3, 2.35, 0.1, DARK);
   g.box(DOOR.x, 0.04, Z - 0.1, 1.05, 2.2, 0.08, 0x4d6b5c);
@@ -78,16 +79,28 @@ function build() {
     for (let i = 0; i < n; i++) g.prism(x, i * 0.25, z, 0.36, 0.36, 0.23, 14, i % 2 ? 0x24272a : 0x2b2f32, { top: 0x1c1f21 });
   }
   // Drums and boxes on the other side.
-  for (const [x, z, hex] of [[-X + 0.6, 6.7, 0x35506a], [-X + 1.3, 7.2, 0x8c3b32]]) g.prism(x, 0, z, 0.3, 0.3, 0.9, 12, hex, { top: 0x4a4f52 });
-  g.box(-X + 2.6, 0, Z - 0.5, 1, 0.7, 0.8, WOOD);
-  g.box(-X + 2.7, 0.7, Z - 0.5, 0.7, 0.45, 0.6, 0xa1845c);
+  for (const [x, z, hex] of [[LEFT + 0.6, 6.7, 0x35506a], [LEFT + 1.3, 7.2, 0x8c3b32]]) g.prism(x, 0, z, 0.3, 0.3, 0.9, 12, hex, { top: 0x4a4f52 });
+  g.box(LEFT + 2.6, 0, Z - 0.5, 1, 0.7, 0.8, WOOD);
+  g.box(LEFT + 2.7, 0.7, Z - 0.5, 0.7, 0.45, 0.6, 0xa1845c);
+  return g.build();
+}
+
+/** A barrier in front of a place that is not paid for: two posts, a board with stripes, and a lamp. */
+function barrier() {
+  const g = new GeoBuilder();
+  for (const x of [-1.35, 1.35]) {
+    g.box(x, 0, 0, 0.09, 1.02, 0.09, STEEL);
+    g.box(x, 0, 0, 0.4, 0.06, 0.4, DARK);
+  }
+  for (let i = 0; i < 10; i++) g.box(-1.35 + 0.15 + i * 0.3, 0.72, 0.06, 0.3, 0.24, 0.03, i % 2 ? 0xd8d2c2 : 0x9c4a2c, { bottom: true });
+  g.prism(1.35, 1.02, 0, 0.07, 0.06, 0.12, 8, 0xd98a2b);
   return g.build();
 }
 
 /** The strip lights, and a sign with the name of the shop. */
 function lamps() {
   const g = new GeoBuilder();
-  for (const z of [-5.4, 0.8, 5.4]) for (const x of [-7, 0, 7]) {
+  for (const z of [-5.4, 0.8, 5.4]) for (const x of [-21.5, -14, -7, 0, 7]) {
     g.quad([x - 1.5, H - 0.4, z - 0.12], [x + 1.5, H - 0.4, z - 0.12], [x + 1.5, H - 0.4, z + 0.12], [x - 1.5, H - 0.4, z + 0.12], 0xfff6e0);
   }
   return g.build();
@@ -125,6 +138,17 @@ export function createRoom({ scene, physics, world }, { x, z, name }) {
   group.add(shell, new THREE.Mesh(lamps(), new THREE.MeshBasicMaterial({ vertexColors: true })), board);
   for (const mesh of group.children) mesh.layers.set(INDOORS);
   group.traverse((o) => (o.matrixAutoUpdate = false, o.updateMatrix()));
+  const fence = barrier();
+  const fences = BAYS.map(({ x: bx, z: bz }, i) => {
+    if (i < OWNING.places) return null;
+    const mesh = new THREE.Mesh(fence, world.materials.plain);
+    mesh.position.set(bx, 0, bz + 3.2);
+    mesh.layers.set(INDOORS);
+    mesh.updateMatrix();
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+    return mesh;
+  });
   scene.add(group);
 
   const solid = (cx, cy, cz, sx, sy, sz) => physics.world.createCollider(
@@ -133,17 +157,18 @@ export function createRoom({ scene, physics, world }, { x, z, name }) {
   const spots = [...BAYS, GUEST, HOOKED];
   let boxes = null;
   const makeSolid = () => {
-    solid(0, -0.5, 0, W + 2, 1, D + 2);
-    solid(0, H + 0.5, 0, W + 2, 1, D + 2);
-    for (const side of [-1, 1]) {
-      solid(side * (X + 0.5), H / 2, 0, 1, H, D + 2);
-      solid(0, H / 2, side * (Z + 0.5), W + 2, H, 1);
-    }
+    const middle = -MORE / 2;
+    const wide = W + MORE + 2;
+    solid(middle, -0.5, 0, wide, 1, D + 2);
+    solid(middle, H + 0.5, 0, wide, 1, D + 2);
+    solid(X + 0.5, H / 2, 0, 1, H, D + 2);
+    solid(LEFT - 0.5, H / 2, 0, 1, H, D + 2);
+    for (const side of [-1, 1]) solid(middle, H / 2, side * (Z + 0.5), wide, H, 1);
     solid(X - 0.75, 0.5, DESK.z, 0.8, 1, 2.6);
     solid(7.6, 0.5, -Z + 0.5, 4.8, 1, 0.9);
     solid(X - 0.75, 0.5, -Z + 2.5, 0.8, 1, 1.7);
     solid(X - 0.7, 0.6, 4.6, 0.75, 1.2, 0.75);
-    solid(-X + 1.6, 0.5, Z - 0.6, 3.2, 1, 1.2);
+    solid(LEFT + 1.6, 0.5, Z - 0.6, 3.2, 1, 1.2);
     boxes = spots.map(({ x: cx, z: cz }) => {
       const collider = solid(cx, 0.8, cz, 1, 1.6, 1);
       collider.setEnabled(false);
@@ -161,6 +186,12 @@ export function createRoom({ scene, physics, world }, { x, z, name }) {
     bays: BAYS.map((_, i) => i),
     guest: BAYS.length,
     hooked: BAYS.length + 1,
+    /** Where somebody stands who wants the place behind it. */
+    barrier: (at) => placed({ x: BAYS[at].x, z: BAYS[at].z + 3.9 }),
+    /** Take the barriers away from those that are paid for. */
+    setPlaces(count) {
+      fences.forEach((mesh, i) => mesh && (mesh.visible = i >= count));
+    },
     door: placed(DOOR),
     desk: placed(DESK),
     bench: placed(BENCH),

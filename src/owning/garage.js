@@ -71,7 +71,7 @@ export function createGarage(ctx) {
   /** Those cars of the player that wait here, in their bays. */
   const fill = () => {
     for (const [key, car] of owned.waiting) {
-      if (bays.length === room.bays.length) return;
+      if (bays.length === ledger.places) return;
       if (bays.some((bay) => bay.key === key)) continue;
       const at = room.bays.find((n) => !bays.some((bay) => bay.at === n));
       bays.push({ key, id: owned.show(key, room.stand(at, car.type)), type: car.type, at });
@@ -80,6 +80,7 @@ export function createGarage(ctx) {
   const enter = () => {
     room.open();
     ctx.save.sync(); // another tab may have bought one
+    room.setPlaces(ledger.places);
     const { vehicleId } = player.state;
     const { truckId, vehicleId: onHook } = ctx.towing.state;
     if (vehicleId !== null) player.exitCar();
@@ -147,6 +148,7 @@ export function createGarage(ctx) {
   const priceOf = (id) => (isFree() ? 0 : Math.round(OWNING.price[typeOf(id)] * (id === back.hooked ? OWNING.towed : 1)));
   const repairCost = (car) => (isFree() ? 0 : repairPrice(car));
   const paintCost = (car) => (isFree() ? 0 : OWNING.paint[car.type]);
+  const placeCost = () => (isFree() ? 0 : ledger.nextPlace);
   /** The papers: from now on it is the player's, and the city gets its own car back. */
   const buy = async (id) => {
     const type = typeOf(id);
@@ -166,6 +168,7 @@ export function createGarage(ctx) {
     back[hooked ? 'hooked' : 'guest'] = null;
     room.stand(hooked ? room.hooked : room.guest, null);
     back.moved.splice(back.moved.findIndex((m) => m.id === id), 1);
+    owned.onlyOne();
     if (!ctx.traffic.takeBack(id)) {
       entities.get(id, 'vehicle').stolen = false;
       vehicles.returnHome(id);
@@ -177,6 +180,11 @@ export function createGarage(ctx) {
     if (ledger.stored) ctx.hud.toast(`The ${CAR_NAMES[type]} is yours. It waits here, in every city`, 5);
     else ctx.hud.toast(MONEY_NOT_KEPT, 6);
   };
+  const atClosed = () => {
+    const price = placeCost();
+    if (ledger.money < price) return { say: `This place costs ${formatPrice(price)}. You have ${formatMoney(ledger.money)}` };
+    return { say: `One more place for a car: ${formatPrice(price)}`, does: 'Buy', act: () => void garage.addPlace(price) };
+  };
   /** What is paid back for one: nothing where nothing was paid, or the free garage would be a source of money. */
   const worthOf = (car) => (car.free ? 0 : Math.round(OWNING.price[car.type] * OWNING.giveUp));
   const atBench = () => (ledger.cars.length ? { say: 'Look after your cars', does: 'Your cars', act: () => ctx.openCars() } : { say: 'Here you look after cars of your own' });
@@ -185,7 +193,12 @@ export function createGarage(ctx) {
     if (id === null) return { ...(ledger.cars.length ? atBench() : null), say: `Bring a car, and you can buy its papers here${ledger.cars.length ? '. Look after your cars' : ''}` };
     const type = typeOf(id);
     if (!canOwn(type)) return { say: `Nobody sells papers for the ${CAR_NAMES[type]}` };
-    if (ledger.cars.length >= OWNING.places) return { ...atBench(), say: `All ${OWNING.places} places are taken. Look after your cars` };
+    if (WORLD.specials.includes(type) && ledger.owns(type)) return { ...atBench(), say: `There is only one ${CAR_NAMES[type]}, and it is yours already. Look after your cars` };
+    if (!ctx.deeds.isOpen(type)) return { ...(ledger.cars.length ? atBench() : null), say: `No papers for the ${CAR_NAMES[type]} yet: it wants a deed first. Menu, Goals knows a rumour` };
+    if (ledger.cars.length >= ledger.places) {
+      const next = ledger.nextPlace === null ? '' : ` or buy a place for ${formatPrice(placeCost())}`;
+      return { ...atBench(), say: `All ${ledger.places} places are taken. Look after your cars${next}` };
+    }
     const price = priceOf(id);
     const what = `papers for the ${CAR_NAMES[type]}${id === back.hooked ? ', towed in' : ''}: ${formatPrice(price)}`;
     return ledger.money < price ? { say: `The ${what}. You have ${formatMoney(ledger.money)}` } : { say: `Buy the ${what}`, does: 'Buy', act: () => fade(() => buy(id)) };
@@ -204,6 +217,7 @@ export function createGarage(ctx) {
     const { guest } = back;
     if (guest !== null) offer(room.apart(room.guest, typeOf(guest), x, z), () => ({ say: `Drive the ${CAR_NAMES[typeOf(guest)]} out`, does: 'Drive', act: () => fade(() => leave(guest)) }));
     for (const { key, type, at } of bays) offer(room.apart(at, type, x, z), () => ({ say: `Drive your ${CAR_NAMES[type]} out`, does: 'Drive', act: () => fade(() => leave(null, key)) }));
+    for (const at of room.bays) if (at >= ledger.places) offer(near(room.barrier(at)), atClosed);
     offer(near(room.door), () => ({ say: 'Back to the street', does: 'Leave', act: () => fade(() => leave(null)) }));
     offer(near(room.desk), atDesk);
     offer(near(room.bench), atBench);
@@ -239,6 +253,26 @@ export function createGarage(ctx) {
       if (!await ledger.work(key, what, cost)) return false;
       if (bays.some((bay) => bay.key === key)) owned.renew(key);
       if (ledger.money !== money) ctx.events.emit('money_changed', { sum: ledger.money - money, money: ledger.money, reason: 'wear' in what ? 'repair' : 'paint' });
+      return true;
+    },
+    /** What the next place costs now, null: there is no more. */
+    get placeCost() {
+      return ledger.nextPlace === null ? null : placeCost();
+    },
+    /** @param {number} shown the price the player has agreed to @returns {Promise<boolean>} */
+    async addPlace(shown) {
+      if (busy || ledger.nextPlace === null) return false;
+      busy = true;
+      try {
+        if (!await ledger.addPlace(() => (placeCost() > shown ? NaN : placeCost()))) return false;
+      } finally {
+        busy = false;
+      }
+      room.setPlaces(ledger.places);
+      if (inside) fill();
+      if (inside) ctx.physics.step();
+      if (shown) ctx.events.emit('money_changed', { sum: -shown, money: ledger.money, reason: 'place' });
+      ctx.hud.toast(`There is room for ${ledger.places} cars now`, 4);
       return true;
     },
     /** Give one up for part of its price. @returns {Promise<boolean>} */

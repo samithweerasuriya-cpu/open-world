@@ -20,6 +20,7 @@ export const ACTIONS = {
   winch_out: { key: 'KeyX', pad: 14, with: ['car'], name: 'Tow truck: winch out' },
   gear_up: { key: 'Digit2', pad: 5, with: ['gears'], name: 'Gear up, if you change them' },
   gear_down: { key: 'Digit1', pad: 4, with: ['gears'], name: 'Gear down, if you change them' },
+  car_extra: { key: 'KeyB', pad: 11, with: ['car'], name: 'What this vehicle can do: ride height, water and more' },
   photo: { key: 'KeyP', name: 'Photo mode, and the picture' },
   lower: { key: 'KeyQ', name: 'Photo mode: down' },
 };
@@ -27,7 +28,7 @@ export const ACTIONS = {
 const MORE_KEYS = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sprint' };
 const MORE_BUTTONS = { 11: 'toggle_camera', 15: 'hook' };
 /** Came later: whoever had given their keys to something else keeps that, and these take the first free one. */
-const LATER = ['gear_up', 'gear_down'];
+const LATER = ['gear_up', 'gear_down', 'car_extra'];
 const SPARE = [4, 3, 6, 5, 8, 7, 0, 9].map((n) => `Digit${n}`).concat(['KeyZ', 'KeyB', 'KeyN', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO', 'KeyY']);
 /** Never to be changed. F4 only does something with ?debug=1. */
 const FIXED = { F2: 'cycle_quality', F3: 'toggle_stats', F4: 'toggle_crowd_view' };
@@ -69,6 +70,11 @@ export function bindingsOf(kind, own) {
     const used = (key, but) => Object.keys(all).some((other) => other !== but && all[other] === key);
     for (const action of LATER) if (own?.[action] === undefined && used(all[action], action)) all[action] = SPARE.find((key) => !used(key, action)) ?? all[action];
   }
+  // The ride height came later than changed buttons too: it gives way, and shares the right stick with the camera, see gamepad.js.
+  if (kind === 'pad' && own?.car_extra === undefined) {
+    const used = (button) => Object.keys(all).some((other) => other !== 'car_extra' && all[other] === button && meet('car_extra', other));
+    if (used(all.car_extra)) all.car_extra = FREE_BUTTONS.find((button) => !used(button)) ?? all.car_extra;
+  }
   // A damaged save could give one key to two actions: then none of the changes counts.
   const list = Object.keys(all);
   const twice = list.some((a, i) => list.some((b, j) => j > i && all[a] === all[b] && clash[kind](a, b)));
@@ -108,6 +114,6 @@ export function keyMap(own) {
 /** @returns {[number, string][]} button and action, also the ones that work as well */
 export function buttonList(own) {
   const all = Object.entries(bindingsOf('pad', own)).map(([action, index]) => [index, action]);
-  for (const [index, action] of Object.entries(MORE_BUTTONS)) if (!all.some(([used]) => used === Number(index))) all.push([Number(index), action]);
+  for (const [index, action] of Object.entries(MORE_BUTTONS)) if (!all.some(([used, by]) => used === Number(index) && by !== 'car_extra')) all.push([Number(index), action]);
   return all;
 }

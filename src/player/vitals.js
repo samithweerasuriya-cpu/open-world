@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { KNOCKOUT } from '../config.js';
+import { KNOCKOUT, THROWN } from '../config.js';
+import { BODIES } from '../vehicles/car-models.js';
 import { createCrashMeter, fallDamage } from './health.js';
 import { WORLD } from '../worlds/world.js';
 
@@ -18,6 +19,10 @@ export function createVitalsSystem(ctx) {
   let moved = false; // already at the start spot, still dark
   let vehicleId = null;
   let placements = -1;
+  const carried = new THREE.Vector3(); // the speed before a crash, for whoever is thrown off
+  let charged = 0; // health this crash has cost so far
+  let since = 0; // steps of it
+  let over = 0; // seconds a motorbike has lain on its side with somebody on it
   let falling = 0; // m/s downward in the last step in the air
 
   const knockOut = () => {
@@ -43,6 +48,24 @@ export function createVitalsSystem(ctx) {
     ctx.cameraRig.face(yaw);
     health.restore();
     stamina.restore();
+  };
+
+  /** On two wheels: a real crash, or lying on the side, throws the rider off. All its steps are counted first. */
+  const ride = (cost, dt) => {
+    if (velocity.lengthSq() > carried.lengthSq() || !charged) carried.lerp(velocity, velocity.lengthSq() > carried.lengthSq() ? 1 : 0.12);
+    charged += cost;
+    since = charged ? since + 1 : 0;
+    const { x, z } = entities.get(vehicleId, 'transform').current.rotation;
+    over = 1 - 2 * (x * x + z * z) < 0.25 ? over + dt : 0;
+    if (since < 5 && over < THROWN.over) return;
+    if (charged >= THROWN.hurt || over >= THROWN.over) {
+      const { x: px, y, z: pz } = ctx.focus.position;
+      const bike = vehicleId;
+      player.thrown(carried);
+      events.emit('rider_thrown', { playerId: id, vehicleId: bike, speed: carried.length(), position: { x: px, y, z: pz } });
+      health.damage(Math.min(THROWN.most, charged), 'crash');
+    } else health.damage(charged, 'crash');
+    charged = since = over = 0;
   };
 
   return {
@@ -78,10 +101,15 @@ export function createVitalsSystem(ctx) {
         vehicleId = state.vehicleId;
         placements = count;
         crash.reset();
+        carried.set(0, 0, 0);
+        charged = since = over = 0;
         falling = 0;
       }
       if (driving) {
-        health.damage(crash.step(vehicles.bodyOf(vehicleId).linvel(velocity)), 'crash');
+        vehicles.bodyOf(vehicleId).linvel(velocity);
+        const cost = crash.step(velocity);
+        if (BODIES[entities.get(vehicleId, 'vehicle').type].bike) ride(cost, dt);
+        else health.damage(cost, 'crash');
         return;
       }
       // Distance really moved: the walker's own speed keeps growing while wedged on a steep slope.

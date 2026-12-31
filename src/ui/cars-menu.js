@@ -1,4 +1,3 @@
-import { OWNING } from '../config.js';
 import { CAR_NAMES, PAINT_NAMES } from '../names.js';
 import { formatMoney, formatPrice } from '../owning/earning.js';
 import { PAINTS, PALETTE } from '../vehicles/car-models.js';
@@ -45,6 +44,15 @@ export function createCarsMenu(ctx) {
     page.refresh();
     note.textContent = ok ? `${done} You have ${formatMoney(ctx.ledger.money)}.` : 'That did not work: something has changed in another tab. Look again.';
     focusOn(key, 'paint');
+  };
+  const addPlace = async (price) => {
+    if (busy) return;
+    if (ctx.ledger.money < price) return void (note.textContent = `That costs ${formatMoney(price)}. You have ${formatMoney(ctx.ledger.money)}.`);
+    busy = true;
+    const ok = await ctx.garage.addPlace(price).finally(() => (busy = false));
+    page.refresh();
+    if (!ok) note.textContent = 'That did not work: something has changed in another tab. Look again.';
+    (list.querySelector(':scope > button') ?? list.parentElement.querySelector('.back')).focus();
   };
   const swatchOf = (color) => {
     const swatch = make('i');
@@ -122,8 +130,10 @@ export function createCarsMenu(ctx) {
     refresh() {
       ctx.save.look();
       const { cars, money } = ctx.ledger;
-      note.textContent = `${cars.length} of ${OWNING.places} places taken. You have ${formatMoney(money)}.`;
-      list.replaceChildren(...cars.map(row));
+      note.textContent = `${cars.length} of ${ctx.ledger.places} places taken. You have ${formatMoney(money)}.`;
+      const { placeCost } = ctx.garage;
+      const more = placeCost === null ? [] : [button(`One more place, ${formatPrice(placeCost)}`, `Buy one more place for a car, ${formatPrice(placeCost)}`, () => addPlace(placeCost))];
+      list.replaceChildren(...cars.map(row), ...more);
     },
   };
   return page;

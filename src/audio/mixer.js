@@ -315,7 +315,7 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
      * @param {number} [variant] which one; by default a different one from last time
      * @returns {boolean} whether it plays: not when too far away, too soon after the same sound, or crowded out
      */
-    play(id, strength, at = null, variant = -1) {
+    play(id, strength, at = null, variant = -1, pitch = 1) {
       const list = buffers[id];
       const { level, gap = 0, bus = 'effects', near = AUDIO.near, far = AUDIO.far, exact = false } = sounds[id];
       const vary = (amount) => (exact ? 1 : 1 + (random() * 2 - 1) * amount);
@@ -348,7 +348,7 @@ export function createMixer(context, sounds, buffers, random = Math.random) {
         voice.level.gain.setTargetAtTime(0, now, AUDIO.steal / 5);
         voice.source.stop(start);
       }
-      const rate = vary(STRENGTH.pitch);
+      const rate = vary(STRENGTH.pitch) * pitch;
       const source = new AudioBufferSourceNode(context, { buffer: list[pick], playbackRate: rate });
       source.connect(voice.filter);
       if (voice.bus !== bus) {

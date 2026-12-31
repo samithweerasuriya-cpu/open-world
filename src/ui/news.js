@@ -4,6 +4,15 @@
  */
 export const NEWS = [
   {
+    version: '0.4.6', title: 'New vehicles', items: [
+      'Three new cars: a small round one, a tall estate that tows, and one that is lower and faster than all others.',
+      'A motorbike. It leans into bends, lifts its front wheel, and a hard crash throws you off.',
+      'Four of a kind, hidden in every city: a fire engine, an ice cream van, a street sweeper and a jumping buggy. Goals has a rumour about each.',
+      'One key for what a vehicle can do: B, the right stick pressed, or a button on the screen.',
+      'Eight places in the garage, four of them to buy, and new prices and rewards.',
+    ],
+  },
+  {
     version: '0.4.5', title: 'Earning and owning', items: [
       'Races, activities, speed traps and finds pay money, the first time the most.',
       'The garage at the auto parts shop: bring a car, buy its papers, and it is yours in every city. There is room for four.',
@@ -27,7 +36,6 @@ export const NEWS = [
 
 /** In this order, without dates. */
 export const NEXT = [
-  ['More vehicles', 'each with something only it can do'],
   ['A bigger map', 'suburbs, farmland, hills and a beach town around the city, with wildlife'],
   ['Better looks, bit by bit', 'finer buildings, shops, harbour and water'],
   ['Combat', 'stylised, with no gore'],

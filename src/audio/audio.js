@@ -150,6 +150,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     ctx.events.on('vehicle_collided', timed(impacts.collided)),
     ctx.events.on('prop_hit', timed(impacts.propHit)),
     ctx.events.on('prop_landed', timed(impacts.propLanded)),
+    ctx.events.on('car_scraped', timed(({ speed, position }) => mixer.play('hit-iron', Math.min(0.5, 0.12 + speed * 0.12), position))),
     ctx.events.on('car_hooked', timed(({ position }) => mixer.play('hit-iron', WINCH.hook.car_hooked, position))),
     ctx.events.on('car_unhooked', timed(({ position }) => mixer.play('hit-iron', WINCH.hook.car_unhooked, position))),
     ctx.events.on('person_called', timed(({ sound, strength, position }) => mixer.play(sound, strength, position))),

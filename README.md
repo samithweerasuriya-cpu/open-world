@@ -31,13 +31,25 @@ the people in the street take it when you drive on the pavement.
 | ![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg) | ![The market square with its stalls, and the clock tower beside the street](docs/media/square.jpg) |
 | **Get away from the police,** if somebody saw what you did. | **Walk across the market square** under the clock tower. |
 
+## New in 0.4.6
+
+![The eight new vehicles on a street: an estate, a buggy, a fire engine, a small round car, a street sweeper, a low sports car, an ice cream van and a motorbike](docs/media/vehicles.jpg)
+
+- **Three new cars:** the round Quillan Wren with its engine at the back, the Ardley Moor, a tall estate that tows and can raise itself, and
+  the Halvard Skein, the lowest and fastest of all.
+- **A motorbike,** the Lorrimer Finch. It leans into bends and lifts its front wheel, and a hard crash throws you off. You get up again.
+- **Four of a kind,** each hidden somewhere in every city: a fire engine that sprays water, an ice cream van whose chime brings people over,
+  a street sweeper, and a buggy welded from scrap that jumps. Each wants a deed before you can own it. The goals page knows a rumour.
+- **One more key,** <kbd>B</kbd>, for what a vehicle can do.
+- **Eight places in the garage,** four of them to buy, and prices and rewards balanced again.
+
 ## New in 0.4.5
 
 ![The garage: a coupe, a saloon, an off-road car and a tow truck in their bays, and the player in front of them](docs/media/garage.jpg)
 
 - **Money.** Races, activities, speed traps, tin boats and photo tasks pay, the first time and a new best the most.
 - **A garage of your own,** at the auto parts shop. Stop there with a car, buy its papers, and it waits for you in every city. There is
-  room for four. A car on the hook of the tow truck costs less.
+  room for four, and for four more since 0.4.6. A car on the hook of the tow truck costs less.
 - **Repair and colour.** Your cars keep their dents until you pay to have them repaired, and each has its own calm set of colours.
 - **Fifteen small goals,** on a page in the menu. Each pays once, and what you did before counts.
 - **Police on foot.** Officers get out and walk up to you, and five badges beside the small map show how badly they want you.
@@ -56,8 +68,8 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 
 ## What's in it
 
-- **Four vehicles that handle differently:** the Marlow 4 saloon, the Corvane S coupe, the Brant X
-  off-roader and the Haskin Tow truck. Only the coupe spins on the handbrake.
+- **Twelve vehicles that handle differently,** from the Marlow 4 saloon and the Corvane S coupe, which spins on the handbrake, to
+  a tow truck, a motorbike and a fire engine.
 - **Three checkpoint races, five activities and four speed traps**, with your best results saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
@@ -74,9 +86,10 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 | <kbd>Space</kbd> | A | Jump, or handbrake |
 | <kbd>E</kbd> | Y | Enter or exit a car |
 | <kbd>H</kbd> | Left stick pressed | Horn, or the siren in a police car |
-| <kbd>V</kbd> | RB, or right stick pressed | First or third person |
+| <kbd>V</kbd> | RB, or right stick pressed in other vehicles | First or third person |
 | <kbd>G</kbd> | LB | In the tow truck: hook up the car behind it, or let it go |
 | <kbd>C</kbd> <kbd>X</kbd> | D-pad up, left | In the tow truck: winch in, winch out |
+| <kbd>B</kbd> | Right stick pressed | What the vehicle can do: water, chime, brushes, a jump, or its height |
 | <kbd>2</kbd> <kbd>1</kbd> | RB, LB | Gear up, gear down, with gears by hand. The hook is then on D-pad right |
 | <kbd>M</kbd> | View | City map |
 | <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
@@ -91,11 +104,10 @@ button with its name. Hold the phone sideways.
 
 What is planned, in this order. Plans can change, and there are no dates.
 
-1. **More vehicles,** each with something only it can do.
-2. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
-3. **Better looks, bit by bit:** finer buildings, shops, harbour and water.
-4. **Combat:** stylised, with no gore.
-5. **Missions and a story:** side jobs and a safehouse.
+1. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+2. **Better looks, bit by bit:** finer buildings, shops, harbour and water.
+3. **Combat:** stylised, with no gore.
+4. **Missions and a story:** side jobs and a safehouse.
 
 ## How it is made
 

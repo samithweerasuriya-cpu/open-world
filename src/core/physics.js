@@ -63,6 +63,14 @@ export async function createPhysics() {
       });
       this.stepMs += (performance.now() - start - this.stepMs) * 0.05;
     },
+    /** Metres to the first wall in a level direction of length 1, or null. */
+    wallAhead(x, y, z, dirX, dirZ, far) {
+      Object.assign(ray.origin, { x, y, z });
+      Object.assign(ray.dir, { x: dirX, y: 0, z: dirZ });
+      const hit = world.castRay(ray, far, true, undefined, COLLISION.castGround);
+      Object.assign(ray.dir, { x: 0, y: -1, z: 0 });
+      return hit ? hit.timeOfImpact ?? hit.toi : null;
+    },
     /** Height of the static world under a point, or null. */
     groundBelow(x, y, z, maxDistance = 60) {
       ray.origin.x = x;

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../world/geo-builder.js';
 import { createSkin, lineArches, loftCabin, loftSkin, STYLES } from './car-body.js';
-import { addDeck, addEnds, addSides, addTop, beam, BLACK, DARK } from './car-parts.js';
+import { addCone, addDeck, addCage, addHopper, addPump, addScrap, addEnds, addSides, addStall, addTop, beam, BLACK, DARK } from './car-parts.js';
 import { addLivery } from './car-livery.js';
+import { buildBike, gripPoint } from './bike-body.js';
 
 export { buildWheelGeometry } from './car-parts.js';
 
@@ -45,6 +46,93 @@ export const BODIES = {
     colors: [0xc4922c],
   },
 };
+/**
+ * One in the city, on the frame of the tow truck. deck: the high body behind the cab, [front, back, height above the belt].
+ * cannon: where its water leaves, from the middle of the hull. solid: that body too.
+ */
+BODIES.firetruck = {
+  ...BODIES.towtruck,
+  like: 'towtruck', width: 2.2, length: 6.4,
+  boom: undefined,
+  cabin: { z0: -3.0, z1: -0.92, t0: -2.84, t1: -0.97, height: 1.06, width: 2.04, topWidth: 1.86 },
+  eye: [-0.46, 0.89, -2.02],
+  face: 'flat', // the driver sits in front of the wheel, behind a tall windscreen
+  deck: [-0.8, 3.12, 1.1],
+  cannon: [0, 2.0, -0.85],
+  coarse: 1.4, // so large that finer dents would cost every car room
+  solid: { t0: -2.8, t1: 3.0, height: 1.0, topWidth: 1.86 },
+  colors: [0x8e2420],
+};
+/** A tall van with a hatch to the pavement and a cone on its roof. chime: it has one. */
+BODIES.icecream = {
+  ...BODIES.towtruck,
+  like: 'towtruck', width: 2.04, length: 5.2, clearance: 0.32, boom: undefined,
+  cabin: { z0: -1.72, z1: 0.3, t0: -1.2, t1: 0.2, height: 0.94, width: 1.84, topWidth: 1.62 },
+  face: 'round',
+  solid: { t0: -1.1, t1: 2.5, height: 1.1, topWidth: 1.7 },
+  wheel: { radius: 0.38, width: 0.26, front: -1.8, back: 1.42, track: 0.84 },
+  eye: [-0.44, 0.92, -0.62],
+  deck: [0.34, 2.56, 1.2], chime: true, coarse: 1.15,
+  colors: [0xcfc6ae],
+};
+/** Short, with the cab in front and a hopper behind it. brushes: where they turn, from the middle to the side and to the front. */
+BODIES.sweeper = {
+  ...BODIES.towtruck,
+  like: 'towtruck', width: 1.9, length: 4.3, clearance: 0.3, boom: undefined,
+  cabin: { z0: -1.5, z1: -0.02, t0: -1.16, t1: -0.1, height: 0.82, width: 1.72, topWidth: 1.56 },
+  solid: { t0: -1.1, t1: 1.9, height: 0.8, topWidth: 1.5 },
+  wheel: { radius: 0.36, width: 0.28, front: -1.3, back: 1.3, track: 0.77 },
+  eye: [-0.4, 0.88, -0.68],
+  deck: [0.04, 2.08, 0.72], brushes: [0.78, -2.02],
+  colors: [0xa8582a],
+};
+/** Welded from scrap, in the wasteland. cage: pipes instead of a cabin, and only a windscreen. */
+BODIES.buggy = {
+  width: 1.74, length: 3.5, hull: 0.46, clearance: 0.4, cage: true,
+  cabin: { z0: -0.8, z1: 0.72, t0: -0.42, t1: 0.6, height: 0.76, width: 1.5, topWidth: 1.2 },
+  wheel: { radius: 0.42, width: 0.34, front: -1.2, back: 1.15, track: 0.84 },
+  eye: [-0.34, 0.71, 0.1],
+  colors: [0x8a4a2a],
+};
+/** Two wheels: `bike` holds the height of the middle of its wheels and where the feet stand, and `cabin` is only what others ask a car for. Its wheels are pairs in one place. */
+BODIES.bike = {
+  width: 0.62, length: 2.1, hull: 0.5, clearance: 0.26, skid: 0.12,
+  bike: { hub: -0.19, pegs: [0.2, -0.14, 0.2] },
+  cabin: { z0: -1.1, z1: 0.6, t0: -0.4, t1: 0.4, height: 0.16, width: 0.3, topWidth: 0.24 },
+  wheel: { radius: 0.32, width: 0.15, front: -0.72, back: 0.7, track: 0.001 },
+  eye: [0, 1.13, 0.2],
+  colors: [0x5a1f1f, 0x22303f, 0x24272a, 0x6d5a2e],
+};
+/** Small and round, the engine behind the back wheels: they stand far forward, and there is no grille. */
+BODIES.rear = {
+  width: 1.76, length: 3.98, hull: 0.56, clearance: 0.17,
+  cabin: { z0: -0.92, z1: 1.32, t0: -0.3, t1: 0.86, height: 0.58, width: 1.58, topWidth: 1.24 },
+  solid: { t0: -0.24, t1: 0.7, height: 0.54, topWidth: 1.14 },
+  wheel: { radius: 0.34, width: 0.27, front: -1.2, back: 1.06, track: 0.745 },
+  eye: [-0.34, 0.6, 0.16],
+  colors: [0x8a4a2a, 0x3c5550, 0xb8b2a0, 0x55606a, 0x2a2d31, 0x6f7a4e, 0x7d2b2a],
+};
+/** Low and wide: people sit far in front, the engine lies behind them. flap: the panel at its back that stands up, [width, depth, height above the belt, z of its front edge].
+ * skid: metres its solid underside lies above the drawn one, or its long nose would stop dead at every kerb. */
+BODIES.wedge = {
+  width: 1.98, length: 4.34, hull: 0.53, clearance: 0.12,
+  cabin: { z0: -1.16, z1: 0.96, t0: -0.3, t1: 0.42, height: 0.5, width: 1.7, topWidth: 1.16 },
+  solid: { t0: -0.24, t1: 0.34, height: 0.46, topWidth: 1.06 },
+  wheel: { radius: 0.34, width: 0.32, front: -1.36, back: 1.28, track: 0.84 },
+  eye: [-0.36, 0.51, 0.06],
+  skid: 0.1,
+  flap: [1.44, 0.3, 0.012, 1.74],
+  colors: [0x9a6b1f, 0x3a4c5c, 0x6d2a2a, 0x2a2d31, 0xb4b1a6, 0x4a5d46],
+};
+/** Long, high and calm, with room for a family. hitch: where its tow bar ends, as `boom`. */
+BODIES.estate = {
+  width: 2.02, length: 5.08, hull: 0.82, clearance: 0.34,
+  cabin: { z0: -0.92, z1: 2.36, t0: -0.3, t1: 1.86, height: 0.68, width: 1.86, topWidth: 1.6 },
+  wheel: { radius: 0.43, width: 0.3, front: -1.6, back: 1.52, track: 0.86 },
+  eye: [-0.42, 0.84, 0.2],
+  hitch: [-0.24, 2.9],
+  colors: [0x2f3b36, 0x3a3f4a, 0x8f8a7c, 0x5a2f2c, 0x24272a, 0xa9aaa5],
+};
 /** The police drive the saloon in their own paint: the same shape, `like` it wherever a table goes by type. bar: how far back on the roof the lights stand. */
 BODIES.patrol = { ...BODIES.saloon, like: 'saloon', bar: 0.34, colors: [0xc9c4b2] };
 /** What the garage paints: id -> colour, all as calm as the streets. Names: PAINT_NAMES. */
@@ -54,7 +142,7 @@ export const PAINTS = {
 const without = (...ids) => Object.keys(PAINTS).filter((id) => !ids.includes(id));
 /** The choice for each car of the player, ids of PAINTS. */
 export const PALETTE = {
-  saloon: without('ochre', 'plum', 'works'), coupe: without('sand', 'moss', 'works'), offroader: without('plum', 'ash', 'works'), towtruck: without('plum', 'soot', 'ochre'),
+  saloon: without('ochre', 'plum', 'works'), coupe: without('sand', 'moss', 'works'), offroader: without('plum', 'ash', 'works'), towtruck: without('plum', 'soot', 'ochre'), rear: without('ash', 'works', 'sand'), estate: without('works', 'ochre'), wedge: without('works', 'sand'), buggy: without('rain', 'ash', 'plum'), bike: without('sand', 'works', 'moss'), icecream: without('soot', 'works', 'rust', 'plum'), sweeper: without('soot', 'plum', 'works'), firetruck: without('plum', 'soot', 'moss', 'sand', 'rain'),
 };
 /** Can a car of this type have this colour? */
 export const hasColor = (type, color) => BODIES[type].colors.includes(color) || Boolean(PALETTE[type]?.some((id) => PAINTS[id] === color));
@@ -65,7 +153,7 @@ export const SEAT_COLOR = SEAT;
 const GLASS_GAP = 0.036; // metres kept between the interior and the glass
 
 const mix = (a, b, t) => a + (b - a) * t;
-const boxy = (id) => id === 'offroader' || id === 'towtruck';
+const boxy = (id) => ['offroader', 'towtruck'].includes(BODIES[id].like ?? id);
 /** Whose shape a type has. */
 const shapeOf = (id) => BODIES[id].like ?? id;
 const DOOR_LIFT = 0.08; // of the hull: the middle of the front doors above the middle of the car
@@ -76,6 +164,7 @@ const DOOR_LIFT = 0.08; // of the hull: the middle of the front doors above the 
  */
 export function buildCarGeometry(id) {
   const body = BODIES[id];
+  if (body.bike) return buildBike(body);
   const shape = shapeOf(id);
   const skin = createSkin(body, STYLES[id]);
   const { W, L, H, c, wheel, belt } = skin;
@@ -84,7 +173,7 @@ export function buildCarGeometry(id) {
   const glass = new GeoBuilder();
   loftSkin(paint, skin);
   const cabin = new GeoBuilder();
-  loftCabin(cabin, trim, skin);
+  if (!body.cage) loftCabin(cabin, trim, skin);
 
   // Dark underside, narrower between the wheels than the skin, and the wells round the wheels.
   trim.box(0, -belt + 0.02, 0, W * 0.5, H * 0.62, L * 0.86, BLACK, { bottom: true });
@@ -97,18 +186,23 @@ export function buildCarGeometry(id) {
   const g = 0.02;
   const top = belt + c.height;
   const [bw, tw] = [c.width / 2, c.topWidth / 2];
-  glass.hexa([
+  if (body.cage) glass.quad([bw - g, belt, c.z0 + g], [-bw + g, belt, c.z0 + g], [-tw + g, top - 0.12, mix(c.z0, c.t0, 0.84) + g], [tw - g, top - 0.12, mix(c.z0, c.t0, 0.84) + g], 0x2a3134);
+  else glass.hexa([
     [-bw + g, belt, c.z0 + g], [bw - g, belt, c.z0 + g], [bw - g, belt, c.z1 - g], [-bw + g, belt, c.z1 - g],
     [-tw + g, top, c.t0 + g], [tw - g, top, c.t0 + g], [tw - g, top, c.t1 - g], [-tw + g, top, c.t1 - g],
   ], 0x2a3134, { top: null });
 
-  addInterior(trim, { c, belt, W, boxy: boxy(id), cards: [wheel.back - skin.arch - 0.02, skin.hub + skin.arch + 0.03], between: W - 0.94 }, body.eye);
-  const lamps = addEnds(paint, trim, skin, shape);
+  addInterior(trim, { c, belt, W, boxy: boxy(id) || id === 'estate', cards: [wheel.back - skin.arch - 0.02, skin.hub + skin.arch + 0.03], between: W - 0.94 }, body.eye);
+  const lamps = body.cage ? addScrap(paint, trim, skin) : addEnds(paint, trim, skin, shape);
   const handle = doorPoint(new THREE.Vector3(), id, 1, 0, 'handle').toArray();
   addSides(paint, trim, skin, shape, handle);
-  addTop(paint, trim, skin, shape);
+  if (body.cage) addCage(trim, skin);
+  else addTop(paint, trim, skin, shape);
   if (body.bar !== undefined) addLivery(trim, skin, body.bar);
   if (body.boom) addDeck(paint, trim, skin, body.boom);
+  if (body.cannon) addPump(paint, trim, skin, body);
+  if (body.chime) addStall(paint, trim, skin, body);
+  if (body.brushes) addHopper(paint, trim, skin, body);
   return {
     paint: paint.smooth(58).merge(cabin.smooth(60)).build(), trim: trim.build(), glass: glass.build(), far: buildFar(id, 1), low: buildFar(id, 0),
     lamps, wipers: wiperSpots({ c, belt }),
@@ -218,10 +312,11 @@ function buildFar(id, detail) {
   const { belt, c, W, H, L, wheel, sill, hub, style } = skin;
   const g = new GeoBuilder();
   loftSkin(g, skin);
-  loftCabin(g, null, skin);
+  if (!body.cage) loftCabin(g, null, skin);
   g.smooth(58);
+  if (body.cage) addCage(g, skin, detail);
   const [bw, tw, top] = [c.width / 2 - 0.02, c.topWidth / 2 - 0.02, belt + c.height];
-  g.hexa([[-bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z1 - 0.02], [-bw, belt - 0.02, c.z1 - 0.02], [-tw, top, c.t0 + 0.02], [tw, top, c.t0 + 0.02], [tw, top, c.t1 - 0.02], [-tw, top, c.t1 - 0.02]], 0x3d464b, { top: null });
+  if (!body.cage) g.hexa([[-bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z1 - 0.02], [-bw, belt - 0.02, c.z1 - 0.02], [-tw, top, c.t0 + 0.02], [tw, top, c.t0 + 0.02], [tw, top, c.t1 - 0.02], [-tw, top, c.t1 - 0.02]], 0x3d464b, { top: null });
   g.box(0, -belt - 0.01, 0, W * 0.84, H * 0.55, L * 0.88, BLACK, { bottom: true });
   const [nose, tail] = [skin.shoulder(-L / 2), skin.shoulder(L / 2)];
   const cuts = detail ? 3 : 1;
@@ -233,6 +328,22 @@ function buildFar(id, detail) {
     if (id === 'offroader') skin.patch(g, 'front', 0, 0.68, nose - 0.075 - style.lamp * 0.62, nose - 0.075 - style.lamp * 0.38, 0.03, WHITE, cuts);
     skin.patch(g, 'front', 0, 1.02, sill - 0.02, sill + 0.2, 0.05, dark, cuts + 1);
     skin.patch(g, 'back', 0, W / 2 + 0.04, sill - 0.02, sill + 0.2, 0.05, dark, cuts + 1);
+  } else if (id === 'wedge') {
+    skin.patch(g, 'front', 0.44, 0.94, nose - 0.17, nose - 0.08, 0.012, 0xa9adab, cuts);
+    skin.patch(g, 'back', 0.5, 0.92, tail - 0.18, tail - 0.09, 0.02, 0xbd2920, cuts);
+    skin.patch(g, 'front', 0, 0.44, sill + 0.045, sill + 0.13, 0.012, BLACK, cuts);
+  } else if (id === 'estate') {
+    skin.patch(g, 'front', 0.72, 0.95, nose - 0.36, nose - 0.08, 0.012, BLACK, cuts);
+    skin.patch(g, 'front', 0.76, 0.9, nose - 0.34, nose - 0.1, 0.02, 0xa9adab, cuts);
+    skin.patch(g, 'front', 0, 0.62, nose - 0.36, nose - 0.24, 0.012, BLACK, cuts);
+    skin.patch(g, 'back', 0.84, 1.0, tail - 0.5, tail - 0.07, 0.015, 0xbd2920, cuts);
+    skin.patch(g, 'front', 0, 0.9, sill + 0.02, sill + 0.12, 0.012, dark, cuts);
+  } else if (id === 'rear') {
+    skin.patch(g, 'front', 0, 0.94, nose - 0.07 - style.lamp, nose - 0.075, 0.012, BLACK, cuts + 1);
+    skin.patch(g, 'front', 0.53, 0.77, nose - 0.17, nose - 0.095, 0.02, 0xa9adab, cuts);
+    skin.patch(g, 'back', 0, 0.92, tail - 0.205, tail - 0.08, 0.012, BLACK, cuts + 1);
+    skin.patch(g, 'back', 0.51, 0.76, tail - 0.18, tail - 0.1, 0.02, 0xbd2920, cuts);
+    skin.patch(g, 'front', 0, 0.44, sill + 0.045, sill + 0.13, 0.012, BLACK, cuts);
   } else {
     const drop = id === 'coupe' ? 0.12 : 0.07;
     skin.patch(g, 'front', id === 'coupe' ? 0.34 : 0.44, 1.04, nose - drop - style.lamp, nose - drop, 0.02, 0xa9adab, cuts + 1);
@@ -252,6 +363,12 @@ function buildFar(id, detail) {
     g.merge(spare);
   }
   if (body.bar !== undefined) addLivery(g, skin, body.bar, detail > 0 ? 1 : 0);
+  if (body.deck) {
+    const [z0, z1, high] = body.deck;
+    g.box(0, belt - 0.02, (z0 + z1) / 2, W - 0.1, high, z1 - z0, WHITE);
+    g.box(0, belt + 0.12, (z0 + z1) / 2, W - 0.08, 0.1, z1 - z0 + 0.02, body.chime ? 0x7fa79a : 0xd8d5c8);
+    if (body.chime) addCone(g, belt + high, z0 + 0.45, detail ? 5 : 4, detail ? 2 : 1);
+  }
   if (body.boom) {
     const [y, z] = body.boom;
     for (const side of [-1, 1]) beam(g, [side * 0.34, belt, L / 2 - 1.95], [side * 0.05, y - 0.05, z - 0.08], 0.14, 0x24282a);
@@ -273,12 +390,14 @@ function buildFar(id, detail) {
 
 /** Where number plates sit: height, and how far the ends are from the middle. */
 export function plateSpot(id) {
+  if (BODIES[id].bike) return { y: 0.14, reach: 0.47, wide: 0.62, aft: 0.565 }; // only the one at the back is seen, the other is inside the engine
   const { sill, L } = createSkin(BODIES[id], STYLES[id], 0);
   return { y: sill + (boxy(id) ? 0.1 : 0.2), reach: L / 2 + (boxy(id) ? 0.068 : 0.014) };
 }
 
 /** The door that swings when someone gets in, cut from the skin of its car. Hinge at the origin, panel toward +z, outside +x. */
 export function buildDoorGeometry(id) {
+  if (BODIES[id].bike) return new GeoBuilder().box(0, 0, 0, 0.01, 0.01, 0.01, WHITE).build(); // it has none, and nobody opens it
   const skin = createSkin(BODIES[id], STYLES[id]);
   const { W, H, c, belt, sill } = skin;
   const g = new GeoBuilder();
@@ -328,3 +447,6 @@ export function wheelPoint(out, id, angle) {
 
 /** Height of the ankles of whoever sits in front, in the car's frame. */
 export const cabinFloor = (id) => -BODIES[id].hull / 2 + 0.12 + 0.085;
+
+/** The middle of a grip of a motorbike, in its own frame. @param {number} k 0 left, 1 right @param {number} steer radians the front wheel is turned, above 0 to the left */
+export const barPoint = (out, id, k, steer) => gripPoint(out, BODIES[id], k, steer);
