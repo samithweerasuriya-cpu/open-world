@@ -1,4 +1,4 @@
-import { REACT } from '../config.js';
+import { POLICE, REACT } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { BODIES } from '../vehicles/car-models.js';
 
@@ -165,6 +165,7 @@ export function createReactions(ctx, walkers, { traffic }) {
       if (speed < 1.2) continue;
       const mine = car.id === driven;
       if (!mine && speed < 2.5) continue;
+      const siren = !mine && Boolean(car.vehicle?.siren);
       const [vx, vz] = [car.dirX * Math.sign(car.speed), car.dirZ * Math.sign(car.speed)];
       for (const person of walkers.active) {
         const [dx, dz] = [person.x - car.x, person.z - car.z];
@@ -174,11 +175,19 @@ export function createReactions(ctx, walkers, { traffic }) {
           knockDown(person, car, speed);
           continue;
         }
-        if (!mine) continue; // drivers in the traffic keep to the road and brake
+        if (!mine && !siren) continue; // drivers in the traffic keep to the road and brake
         const along = dx * vx + dz * vz - car.half;
         const across = Math.abs(dz * vx - dx * vz) - car.wide;
         if (along < -car.half * 2 || across > 3) continue;
         const seconds = along / speed;
+        if (siren) {
+          // Everybody hears it coming.
+          if (across < POLICE.care.across && along > -car.half && seconds < POLICE.care.jump && speed > 3 && (person.lateFor ?? 0) < time) {
+            person.lateFor = time + 1;
+            dodge(person, car);
+          }
+          continue;
+        }
         const onRoad = walkers.onRoad(person);
         const quick = 0.55 + person.temper.brave * 0.5 + (person.wary ?? 0) * 0.3;
         if (across < 0.7 && along > 0 && seconds < quick + 0.35 && speed > 3 && person.react !== 'dodge' && (person.lateFor ?? 0) < time) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATMOSPHERE, SEA_LEVEL, SHADOWS } from '../config.js';
+import { ATMOSPHERE, INDOORS, SEA_LEVEL, SHADOWS } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { shared, SHARED_GLSL } from './shader-kit.js';
 import { createSkyline } from './skyline.js';
@@ -25,6 +25,7 @@ export function createAtmosphere(scene, plan) {
   const ambient = new THREE.HemisphereLight();
   const light = new THREE.DirectionalLight();
   light.shadow.normalBias = SHADOWS.normalBias;
+  for (const lamp of [ambient, light]) lamp.layers.enable(INDOORS);
   scene.add(ambient, light, light.target);
   const dome = createDome(scene);
   createSea(scene, plan);
@@ -81,6 +82,8 @@ export function createAtmosphere(scene, plan) {
 
   const api = {
     settings,
+    /** Height of the ground that shadows fall on. */
+    ground: 0,
     /** Lightning: a moment of light from everywhere, 0 to 1. */
     setFlash(share) {
       if (share === 0 && flash === 0) return;
@@ -131,7 +134,7 @@ export function createAtmosphere(scene, plan) {
       const sun = shared.uSunDir.value;
       const { target } = light;
       forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      target.position.set(focus.x + forward.x * ahead, 0, focus.z + forward.z * ahead);
+      target.position.set(focus.x + forward.x * ahead, api.ground, focus.z + forward.z * ahead);
       // Move by whole texels as the sun sees them, so shadow edges do not crawl.
       right.set(sun.z, 0, -sun.x).normalize();
       up.crossVectors(sun, right);

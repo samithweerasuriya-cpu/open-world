@@ -6,7 +6,7 @@ import { nearestRoad } from '../roads/nearest-road.js';
 import { createEngine } from '../vehicles/engine.js';
 import { HANDLING } from '../vehicles/handling.js';
 
-const { chase: C } = POLICE;
+const { chase: C, care: N } = POLICE;
 const DEG = Math.PI / 180;
 const clamp = (v, least, most) => Math.max(least, Math.min(most, v));
 
@@ -31,6 +31,8 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
   let fresh = 0; // seconds until the next one may be called in
   let reached = false; // somebody has been at the last known place, and nobody was there: from then on they look round it
   const guess = { x: 0, z: 0 };
+
+  let walking = []; // officers who have got out: they see as well
 
   const place = (car) => car.transform.current.position;
   const onStreet = (x, z, slack = C.kerb) => nearestRoad(plan.network, x, z, road).beyond < slack;
@@ -88,7 +90,7 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
     if (hunters.includes(car)) hunters.splice(hunters.indexOf(car), 1);
     car.vehicle.siren = false;
     car.hunt = null;
-    if (car.state === 'hunt') traffic.rejoin(car);
+    if (car.state === 'hunt' && !car.halt) traffic.rejoin(car);
     traffic.setUrgent(car, null);
   };
   const far = (car) => Math.hypot(place(car).x - guess.x, place(car).z - guess.z);
@@ -124,6 +126,71 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
       if (Math.hypot(trail[i].x - from.x, trail[i].z - from.z) < C.near && clear(trail[i].x, trail[i].z)) return Object.assign(aim, { x: trail[i].x, z: trail[i].z, sees: false });
     }
     return null;
+  };
+
+  /**
+   * The most m/s with which a police car may go on past the people ahead of it, wherever they walk: other drivers look out only for those on the street.
+   * Along the way it goes now and the one it turns to.
+   */
+  const STEP = 2.5; // metres between the points of the lane looked at
+  const ahead = Array.from({ length: Math.ceil(N.reach / STEP) + 2 }, () => ({ x: 0, z: 0, dirX: 0, dirZ: 0 }));
+  /** Metres kept to the side of somebody: more where they may be anywhere a moment later, little where they calmly walk along the pavement. */
+  const roomFor = (person) => {
+    if (person.react === 'dodge' || person.react === 'flee') return N.room + N.wild;
+    return ctx.walkers.isPavement(person.x, person.z) ? N.kerb : N.room;
+  };
+  /** The same along its lane, round every bend and corner. */
+  const careInLane = (car) => {
+    const { position } = car.transform.current;
+    const v = Math.max(4, car.v);
+    let ready = false;
+    let most = Infinity;
+    for (const person of ctx.walkers?.active ?? []) {
+      if (Math.abs(person.x - position.x) > N.reach || Math.abs(person.z - position.z) > N.reach || person.act === 'sit') continue;
+      if (!ready) for (let i = 0; i < ahead.length; i++) car.way.point((i - 1) * STEP, ahead[i]);
+      ready = true;
+      const wide = car.width / 2 + roomFor(person);
+      const [px, pz] = [-Math.sin(person.yaw) * person.v, -Math.cos(person.yaw) * person.v];
+      for (let i = 0; i < ahead.length; i++) {
+        const far = Math.max(0, (i - 1) * STEP);
+        const seconds = Math.min(1.5, far / v);
+        const [ox, oz] = [ahead[i].x - person.x, ahead[i].z - person.z];
+        if (Math.min(Math.hypot(ox, oz), Math.hypot(ox - px * seconds, oz - pz * seconds)) > wide) continue;
+        most = Math.min(most, Math.sqrt(N.slow * N.slow + 2 * N.brake * Math.max(0, far - car.length / 2 - 1)));
+        break;
+      }
+    }
+    return most;
+  };
+  const care = (car) => {
+    const { position, rotation: r } = car.transform.current;
+    const v = Math.max(0, car.v);
+    const [fx, fz] = [-2 * (r.x * r.z + r.w * r.y), -(1 - 2 * (r.x * r.x + r.y * r.y))];
+    // The bend it drives, as one over its radius; 0.55 rad is as far as the wheels turn.
+    const bend = Math.tan((car.controls?.steer ?? 0) * 0.55 * Math.max(0.12, 1 - v / 24)) / car.base;
+    let most = car.state === 'drive' ? careInLane(car) : Infinity; // both: it leaves its lane a little in bends and round others
+    for (const person of ctx.walkers?.active ?? []) {
+      const [ox, oz] = [person.x - position.x, person.z - position.z];
+      if (Math.abs(ox) > N.reach || Math.abs(oz) > N.reach || person.act === 'sit') continue;
+      const along = ox * fx + oz * fz;
+      if (along < -car.length / 2 || along > N.reach) continue;
+      const across = oz * fx - ox * fz;
+      const seconds = Math.min(1.5, Math.max(0, along) / Math.max(4, v));
+      const drift = person.v * (-Math.cos(person.yaw) * fx + Math.sin(person.yaw) * fz) * seconds;
+      const curve = (bend * along * along) / 2;
+      // Whoever runs or jumps may be anywhere a moment later.
+      const wide = car.width / 2 + roomFor(person);
+      const left = Math.max(0, along - car.length / 2 - 1);
+      // Straight on, or round the bend: whichever comes nearer to them, now or by the time it is there.
+      const [a, b] = [Math.min(0, curve), Math.max(0, curve)];
+      if (Math.max(across, across + drift) < a - wide || Math.min(across, across + drift) > b + wide) {
+        // Not in its way, but a car that follows by eye may turn to them: then it must still be able to brake.
+        if (car.state === 'hunt' && Math.abs(across) < wide + (N.turn * seconds * seconds) / 2) most = Math.min(most, Math.sqrt(N.may * N.may + 2 * N.brake * left));
+        continue;
+      }
+      most = Math.min(most, Math.sqrt(N.slow * N.slow + 2 * N.brake * left));
+    }
+    return most;
   };
 
   /** Metres a car can go straight in one direction before it meets somebody; what it meets is in `met`. */
@@ -187,8 +254,17 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
     return free < reach ? Math.sqrt(met.speed * met.speed + 2 * 5.5 * free) : Infinity;
   };
 
+  /** Somebody gets out, or is out: it stays where it is, also when the chase is over meanwhile. */
+  const stand = (car) => {
+    const { controls } = car;
+    car.v = car.vehicle.speed;
+    Object.assign(controls, { throttle: 0, steer: controls.steer * 0.9, slow: 6, wet: ctx.weather?.wet ?? 0, offRoad: false, standard: false, engine: null, harm: null });
+    car.push = -1;
+    vehicles.setDriver(car.id, controls);
+  };
   /** One step of a car that follows by eye. */
   const follow = (car, dt) => {
+    if (car.halt) return stand(car);
     if (!police.lastSeen || !car.hunt) return leave(car); // it was over in the middle of this step
     const { hunt, controls, vehicle } = car;
     const { lastSeen } = police;
@@ -253,13 +329,15 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
       [x, z] = [position.x + ((ax * c - az * s) / away) * reach, position.z + ((ax * s + az * c) / away) * reach];
     }
     top = Math.min(top, brakeFor(car, x, z, gentle));
+    const slow = care(car);
+    if (slow < top) [top, careful] = [slow, true];
     if (car.v > 0.2) {
       // Also for whoever is where the car is heading now, or turning to, and slowly wherever that is not the street: people walk there.
       const turned = controls.steer * 0.55;
       const [c, s] = [Math.cos(turned), Math.sin(turned)];
       const people = Math.min(brakeFor(car, position.x + fx * 10, position.z + fz * 10, gentle, true), brakeFor(car, position.x + (fx * c - fz * s) * 10, position.z + (fx * s + fz * c) * 10, gentle, true));
       top = Math.min(top, people);
-      careful = people < Infinity;
+      careful ||= people < Infinity;
       const soon = car.v * 0.7;
       if (!onStreet(position.x + fx * soon, position.z + fz * soon, 0.6)) top = Math.min(top, C.pavement);
     }
@@ -320,7 +398,7 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
     traffic.stun(car, C.out);
   };
 
-  traffic.setHunter(follow);
+  traffic.setHunter(follow, care);
   const roadblock = createRoadblock(ctx, {
     traffic, police, rng: createRng(plan.seed, 'roadblock'),
     take(car) {
@@ -338,6 +416,10 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
   });
   return {
     hunters, trail, roadblock,
+    /** @param {object[]} officers who are out of their cars */
+    setWalking(officers) {
+      walking = officers;
+    },
     /** Police cars that should be on the street now, and where they are needed. */
     get wanted() {
       return police.hunting ? wanted : 0;
@@ -349,7 +431,12 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
       for (const car of patrols.cars) if (car.outFor) car.outFor = Math.max(0, car.outFor - dt);
       const { area } = police;
       police.leaves(Boolean(area) && Math.hypot(ctx.focus.position.x - area.x, ctx.focus.position.z - area.z) > area.r);
-      if (out.length && police.level) watch(out[Math.floor(time * 60) % out.length]);
+      const eyes = out.length + walking.length;
+      if (eyes && police.level) {
+        const one = Math.floor(time * 60) % eyes;
+        const who = one < out.length ? out[one] : walking[one - out.length];
+        if (who.transform && (one < out.length || who.car)) watch(who);
+      }
       if (!police.hunting || !police.lastSeen) {
         while (hunters.length) leave(hunters[0]);
         roadblock.end();
@@ -380,6 +467,7 @@ export function createChase(ctx, { traffic, police, patrols, freeView }) {
       if (!hunters.length) return;
       // One of them in each step: whether it can follow by eye now, else a new route.
       const car = hunters[turn++ % hunters.length];
+      if (car.halt) return;
       if (car.state === 'drive') {
         car.hunt.idle = Math.abs(car.v) < 0.5 ? car.hunt.idle + hunters.length * dt : 0;
         if (car.hunt.idle > C.idle) {

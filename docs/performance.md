@@ -580,3 +580,20 @@ Every limit is met but one: of nine runs on low at night, one had a single frame
 frame of each of those runs took 11.5 to 20.7 ms of the processor, against 9.8 to 13.9 in v0.3.7, and all but that one came in time. Cause of the slow frame unknown.
 
 A chase in the phone mode of desktop Chrome, driven with the touch buttons: 59.6 fps, 95th percentile 16.8 ms, worst frame 66.7 ms. Not measured on a real phone.
+
+### Release check for v0.4.5
+
+Measured on 2026-12-31 as above.
+
+| Level | No load | `load=1`, day | `load=1`, night and storm | Chase, day | Chase, night and storm | Fast route |
+|---|---|---|---|---|---|---|
+| low | 7.19 / 3.2, 16.9 | 6.75 / 3.9, 17.0 | 7.35 / 4.3, 17.3 | 6.84 / 4.4, 16.9 | 7.59 / 4.5, 17.6 | 7.73 / 4.9, 16.9 |
+| medium | 9.79 / 4.0, 16.8 | 9.47 / 5.2, 17.2 | 8.68 / 5.2, 17.1 | 9.52 / 5.1, 27.3 | 9.05 / 5.1, 50.1 | 10.25 / 6.1, 16.9 |
+| high | 10.02 / 4.0, 16.9 | 10.10 / 5.2, 17.0 | 9.27 / 5.1, 16.9 | 10.19 / 6.0, 16.9 | 9.30 / 5.3, 17.1 | 10.65 / 6.0, 16.9 |
+| ultra | 15.98 / 5.4, 17.2 | 16.22 / 8.1, 17.1 | 13.53 / 5.2, 18.4 | 16.33 / 7.9, 17.3 | 13.60 / 5.6, 17.2 | 16.33 / 7.5, 17.0 |
+
+Every limit is met but one: medium in a chase has now and then a frame over 20 ms. By day 1 of 12 runs had one (27.3 ms), at night in a storm 2 of 27 had one or three
+(up to 50.1 ms). The game's own work in them was under 8 ms of the processor. v0.4.0, run in turn with this version, had none in 15 runs at night, and this version none in its 15
+either: too few to say whether it is new. Cause unknown.
+
+A chase in the phone mode of desktop Chrome, with the touch buttons: 60 fps, 95th percentile 16.8 ms, worst frame 17.0 ms in one run and 33.4 ms in another. Not measured on a real phone.

@@ -1,16 +1,14 @@
 import * as THREE from 'three';
 import { POLICE } from '../config.js';
-import { createCharacter } from '../player/character/character.js';
 import { BODIES } from '../vehicles/car-models.js';
+import { createFigure } from './figure.js';
 
 const { arrest: A } = POLICE;
-const LOOK = { hair: 'crop', build: 'broad', sleeves: 'long', colors: { skin: 0x9c7150, hair: 0x2c211b, top: 0x14454b, trousers: 0x1d2a2e } };
-const CLOTH = [0.3, 0.62, 0.68];
 
-/** The officer who gets out when the player has stopped, walks up to them, and goes back to the car when they get away. Only drawn; made at the first time. */
+/** The officer who gets out when the player has stopped, walks up to them, and goes back to the car when they get away. Only drawn. Who leaves the street is in foot.js. */
 export function createOfficer(ctx, { arrest }) {
-  const { scene, plan } = ctx;
-  let character = null;
+  const { plan } = ctx;
+  const figure = createFigure(ctx);
   let car = null; // whose officer it is, while they are out
   let yaw = 0;
   const at = new THREE.Vector3();
@@ -18,7 +16,6 @@ export function createOfficer(ctx, { arrest }) {
   const goal = new THREE.Vector3();
   const local = new THREE.Vector3();
   const back = new THREE.Quaternion();
-  const state = { speed: 0, grounded: true, rise: 0, seated: 0, crouch: 0, steer: 0, turn: 0, tired: 0, bend: 0, groundAt: null, limbs: null, seat: 0.45, atTable: 0 };
 
   const doorOf = (from) => {
     const { position, rotation } = from.transform.render;
@@ -39,7 +36,7 @@ export function createOfficer(ctx, { arrest }) {
   const hide = () => {
     if (car) car.officerOut = false;
     car = null;
-    if (character) character.root.visible = false;
+    figure.hide();
   };
   return {
     get out() {
@@ -47,11 +44,6 @@ export function createOfficer(ctx, { arrest }) {
     },
     update(dt) {
       if (!car && !arrest.officer) return;
-      if (!character) {
-        character = createCharacter(LOOK);
-        ctx.people.dress(character, ctx.people.others[1 % ctx.people.others.length], CLOTH);
-        scene.add(character.root);
-      }
       if (!car) {
         car = arrest.officer;
         car.officerOut = true;
@@ -75,12 +67,7 @@ export function createOfficer(ctx, { arrest }) {
       const wants = speed > 0 ? Math.atan2(-dx, -dz) : Math.atan2(at.x - ctx.focus.renderPosition.x, at.z - ctx.focus.renderPosition.z);
       const turn = Math.atan2(Math.sin(wants - yaw), Math.cos(wants - yaw));
       yaw += Math.max(-9 * dt, Math.min(9 * dt, turn));
-      state.speed = speed;
-      const { root } = character;
-      root.visible = true;
-      root.position.set(at.x, ctx.walkers.isPavement(at.x, at.z) ? 0.15 : Math.max(0.02, plan.terrain.height(at.x, at.z)), at.z);
-      root.rotation.y = yaw;
-      character.update(dt, state, at.distanceTo(ctx.camera.position));
+      figure.show(dt, at, ctx.walkers.isPavement(at.x, at.z) ? 0.15 : Math.max(0.02, plan.terrain.height(at.x, at.z)), yaw, speed);
     },
   };
 }

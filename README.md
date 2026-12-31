@@ -28,21 +28,25 @@ the people in the street take it when you drive on the pavement.
 | **The whole city is open** from the start. | **Walk the waterfront.** Boardwalk, shops, beach and docks. |
 | ![An off-road car drives along the harbour road, between fences, rusty sheds and loading cranes](docs/media/harbour-road.jpg) | ![The city map with the names of streets and places, and the starts of races and activities](docs/media/map.jpg) |
 | **Drive out to the harbour** and the wasteland. | **Always something to do:** races, activities and speed traps on the map. |
+| ![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg) | ![The market square with its stalls, and the clock tower beside the street](docs/media/square.jpg) |
+| **Get away from the police,** if somebody saw what you did. | **Walk across the market square** under the clock tower. |
 
-## New in 0.4.0
+## New in 0.4.5
 
-![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg)
+![The garage: a coupe, a saloon, an off-road car and a tow truck in their bays, and the player in front of them](docs/media/garage.jpg)
 
-- **Police.** Hit somebody, ram a car or pull a driver out, and whoever saw it takes out a phone. Once the call is through, or a
-  police car has seen it, five bars beside the small map show how badly they want you: from one car that follows you up to roadblocks.
-- **Ways to get away.** Get out of their sight. The blue circle on both maps is where they look for you: leave it, stand still where
-  they do not see you, or change cars unseen. The auto parts shop paints your car in a new colour. Police only know what they have seen.
-- **Caught?** Stand still beside them for three seconds and they take you away. You are let go at once and lose nothing but the way.
-- **Take a police car** yourself, and the horn (<kbd>H</kbd>) turns the siren on and off.
-- **Rather without?** Settings, Game, "Police" switches them off, also in the middle of a chase. Races and activities never have any.
-- **Crashed cars no longer stay in the street:** traffic drives on after a crash, or is gone once you look away. Before, some cars stood there for good.
+- **Money.** Races, activities, speed traps, tin boats and photo tasks pay, the first time and a new best the most.
+- **A garage of your own,** at the auto parts shop. Stop there with a car, buy its papers, and it waits for you in every city. There is
+  room for four. A car on the hook of the tow truck costs less.
+- **Repair and colour.** Your cars keep their dents until you pay to have them repaired, and each has its own calm set of colours.
+- **Fifteen small goals,** on a page in the menu. Each pays once, and what you did before counts.
+- **Police on foot.** Officers get out and walk up to you, and five badges beside the small map show how badly they want you.
+  <br><img src="docs/media/badges.svg" width="190" alt="Five police badges in a row, three of them filled">
+- **An arrest** costs a small part of your money: 5 percent, at least $20 and at most $250.
+- **Rather just drive?** Settings, Game has a free garage and money to start with, both off at first.
+- **What is new and what comes next** has a page in the menu.
 
-**Earlier:** 0.3.7 made the new driving the standard and brought finer nights, streets, trees, cars and people, 0.3.6 made details, street furniture and trees come and go gradually and traffic clear its own knots, 0.3.5 brought two more races, three more activities, speed traps, tin boats and photo tasks, a page with all results,
+**Earlier:** 0.4.0 brought the police: people who saw what you did call them, and you get away by leaving their sight, hiding or changing cars (Settings, Game switches them off), 0.3.7 made the new driving the standard and brought finer nights, streets, trees, cars and people, 0.3.6 made details, street furniture and trees come and go gradually and traffic clear its own knots, 0.3.5 brought two more races, three more activities, speed traps, tin boats and photo tasks, a page with all results,
 the first music, own keys and gamepad buttons, a finer city and milder crashes, 0.3.0 traffic and people who react, the tow
 truck, new car bodies and a calmer view, 0.1.6 photographed surfaces, visible damage, two small activities and the same city in
 every browser, 0.1.5 day, night and weather, streets with bends, challenge links and photo mode, 0.1.3 the first sounds, 0.1.2 the
@@ -77,7 +81,7 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 | <kbd>M</kbd> | View | City map |
 | <kbd>P</kbd> | In the pause menu, and there A | Photo mode, and there the picture |
 | <kbd>F</kbd> | B | Start the race or an activity, at its marker on the map |
-| <kbd>R</kbd> | X | Reset the car; a second time repairs it |
+| <kbd>R</kbd> | X | Reset the car; a second time repairs it (your own only so far that it drives) |
 | <kbd>Esc</kbd> | Menu | Pause, results and settings, where keys and buttons can be changed |
 
 On a phone or tablet the left thumb walks or steers, dragging on the right looks around, and every other action has a
@@ -87,7 +91,7 @@ button with its name. Hold the phone sideways.
 
 What is planned, in this order. Plans can change, and there are no dates.
 
-1. **Earning and owning:** money from the activities, and a garage with cars to keep, repair and respray.
+1. **More vehicles,** each with something only it can do.
 2. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
 3. **Better looks, bit by bit:** finer buildings, shops, harbour and water.
 4. **Combat:** stylised, with no gore.

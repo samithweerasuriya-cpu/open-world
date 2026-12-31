@@ -1,15 +1,21 @@
-import { POLICE } from '../src/config.js';
+import * as THREE from 'three';
+import { PLAYER, POLICE } from '../src/config.js';
 import { createEventBus } from '../src/core/events.js';
 import { createRng } from '../src/core/rng.js';
 import { createLoop } from '../src/core/loop.js';
 import { COLLISION, createPhysics } from '../src/core/physics.js';
 import { createPolice, PHASES } from '../src/police/police.js';
+import { createWantedView, WORDS } from '../src/ui/wanted-view.js';
 import { createWanted, levelOf } from '../src/police/wanted.js';
 import { ADVICE, createAdvice } from '../src/police/advice.js';
 import { createArrest } from '../src/police/arrest.js';
 import { createDuty, HUNTED } from '../src/police/duty.js';
 import { createRespray } from '../src/police/respray.js';
 import { createChase } from '../src/police/chase.js';
+import { createFoot } from '../src/police/foot.js';
+import { createTransform } from '../src/core/transform.js';
+import { nearestRoad } from '../src/roads/nearest-road.js';
+import { createCityPlan } from '../src/world/city-plan.js';
 import { roofGlow } from '../src/police/patrols.js';
 import { createWitnesses } from '../src/police/witnesses.js';
 import { ENGINE, HORN } from '../src/audio/spec.js';
@@ -465,6 +471,38 @@ async function chaseTests(test) {
       assert(nearest < 30, `seed ${seed}: nearest ${nearest.toFixed(0)} m`);
     }
   });
+  for (const [who, pavement, react] of [['on the street', false, null], ['who jump aside on the pavement', true, 'dodge'], ['who walk calmly along the pavement', true, null]]) await test(`chase: past people ${who}`, () => {
+    const h = hunt({ level: 5, sees: () => false });
+    const active = [];
+    for (const edge of h.plan.network.graph.edges) {
+      if (edge.kind !== 'lane' || edge.length < 60) continue;
+      const [a, b] = [edge.points[0], edge.points[1]];
+      const long = Math.hypot(b.x - a.x, b.z - a.z);
+      if (long < 50) continue;
+      const [dx, dz] = [(b.x - a.x) / long, (b.z - a.z) / long];
+      active.push({ x: (a.x + b.x) / 2 - dz * 1.9, z: (a.z + b.z) / 2 + dx * 1.9, v: 0, yaw: 0, act: 'walk', react }); // beside the car, never in front of it
+    }
+    h.ctx.walkers = { active, isPavement: () => pavement };
+    let [passed, fast] = [0, 0];
+    const since = new Map(); // one that is called in right beside somebody needs a moment to brake; a new route may still surprise one, so 9 and not 7
+    h.step(60, (t) => {
+      for (const car of [...since.keys()]) if (!h.chase.hunters.includes(car)) since.delete(car);
+      for (const car of h.chase.hunters) {
+        if (!since.has(car)) since.set(car, t);
+        if (car.state !== 'drive' || t - since.get(car) < 2) continue;
+        const { position: p, rotation: r } = car.transform.current;
+        const [fx, fz] = [-2 * (r.x * r.z + r.w * r.y), -(1 - 2 * (r.x * r.x + r.y * r.y))];
+        for (const { x, z } of active) {
+          if (Math.abs((x - p.x) * fx + (z - p.z) * fz) > car.length / 2 || Math.abs((z - p.z) * fx - (x - p.x) * fz) > car.width / 2 + 1.2) continue;
+          passed += 1;
+          fast = Math.max(fast, car.v);
+        }
+      }
+    });
+    assert(passed > 0, 'nobody was passed');
+    const calm = pavement && !react; // they are not in its way, and a chase that crawls past every one of them is none
+    assert(calm ? fast > 9 : fast < 9, `${fast.toFixed(1)} m/s past somebody`);
+  });
   await test('chase: they know only what they have seen', () => {
     const h = hunt({ sees: () => false });
     const { x, z } = h.police.lastSeen;
@@ -649,8 +687,66 @@ async function adviceTests(test) {
   });
 }
 
+/** Somebody beside the street of a flat city, a police car on it, and the officers who can get out. */
+async function yard() {
+  const physics = await createPhysics();
+  const { RAPIER, world } = physics;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(900, 0.5, 900).setTranslation(0, -0.5, 0));
+  const plan = createCityPlan(3);
+  let at = null;
+  for (let x = -200; x < 200 && !at; x += 7) for (let z = -200; z < 200 && !at; z += 7) {
+    const road = nearestRoad(plan.network, x, z, {});
+    if (road.beyond > 14 && road.beyond < 18 && plan.terrain.waterDepth(x, plan.terrain.height(x, z), z) <= 0) at = { x, z, road: { x: road.x, z: road.z } };
+  }
+  const s = station();
+  const car = { id: 1, body: true, state: 'hunt', v: 0, hunt: {}, vehicle: { type: WORLD.patrol, speed: 0, siren: true }, transform: createTransform() };
+  car.transform.current.position.set(at.road.x, 0.6, at.road.z);
+  const calls = [];
+  const cars = [car];
+  const traffic = { cars, others: [], time: 0, addOther: (o) => traffic.others.push(o), removeOther: (o) => (traffic.others = traffic.others.filter((one) => one !== o)), pursue() {}, rejoin: () => calls.push('rejoin') };
+  const ctx = { plan, physics, vehicles: {}, scene: new THREE.Scene(), people: { others: [{}, {}], dress() {} }, sight: { hidden: () => true }, camera: new THREE.PerspectiveCamera() };
+  world.step();
+  const foot = createFoot(ctx, { traffic, police: s.police, chase: { hunters: cars }, freeView: () => true });
+  s.police.hear({ ...crime('person'), x: at.x, z: at.z, car: null }, true);
+  const player = { x: at.x, z: at.z };
+  return {
+    ...s, foot, car, player, at, add(x) {
+      const more = { ...car, id: cars.length + 1, hunt: {}, vehicle: { ...car.vehicle }, transform: createTransform() };
+      more.transform.current.position.set(at.road.x + x, 0.6, at.road.z);
+      cars.push(more);
+      return more;
+    }, calls, traffic,
+    step(seconds, each = null, seen = true) {
+      for (let i = 0; i < seconds * 60; i++) {
+        each?.(1 / 60);
+        if (seen) s.police.see({ x: player.x, z: player.z, dirX: 1, dirZ: 0, speed: 0, car: null });
+        foot.fixedUpdate(1 / 60);
+        s.police.fixedUpdate(1 / 60);
+        world.step();
+      }
+    },
+    far: () => Math.min(...foot.out.map(({ transform: { current: { position: p } } }) => Math.hypot(p.x - player.x, p.z - player.z)), Infinity),
+  };
+}
+
 async function arrestTests(test) {
-  const scene = () => {
+  await test('on foot: an officer walks up to somebody beside the street, slower than they can run, and goes back', async () => {
+    const y = await yard();
+    y.step(12);
+    same(y.foot.out.length, 1, 'officers out');
+    assert(y.car.halt && y.car.officerOut, 'the car waits');
+    assert(y.far() < POLICE.foot.hold.foot, `${y.far().toFixed(1)} m away`);
+    // Off at a sprint: never caught up with.
+    const from = y.far();
+    const [dx, dz] = [y.at.x - y.at.road.x, y.at.z - y.at.road.z].map((v, _, both) => v / Math.hypot(...both));
+    y.step(3, (dt) => { y.player.x += dx * PLAYER.sprintSpeed * dt; y.player.z += dz * PLAYER.sprintSpeed * dt; });
+    assert(y.far() > from + 2, `still ${y.far().toFixed(1)} m behind`);
+    y.police.end('time');
+    y.step(1, null, false);
+    same(y.foot.out.length, 0, 'gone');
+    assert(!y.car.halt && !y.car.officerOut && !y.traffic.others.length, 'nothing left behind');
+  });
+  const scene = (foot = null) => {
     const s = station();
     const did = [];
     const officer = { body: true, v: 0, transform: { current: { position: { x: 8, y: 0, z: 0 } } } };
@@ -663,10 +759,39 @@ async function arrestTests(test) {
       hud: { fade: (on) => did.push(on ? 'dark' : 'light'), toast() {}, help: (text) => did.push(text) },
       player: { state: { vehicleId: 7, grounded: true, velocity: { x: 0, z: 0 } }, exitCar: () => did.push('out'), teleport: (x, y, z) => did.push(`at ${x},${z}`), face() {} },
     };
-    const arrest = createArrest(ctx, { police: s.police, chase: { hunters: [officer] } });
+    const arrest = createArrest(ctx, { police: s.police, chase: { hunters: [officer] }, foot });
     s.police.hear(crime('police'), true);
     return { ...s, ctx, did, officer, cars, arrest, run: (seconds, each) => { for (let i = 0; i < Math.round(seconds * 60); i++) { s.police.see({ x: 0, z: 0 }); each?.(); arrest.fixedUpdate(1 / 60); s.police.fixedUpdate(1 / 60); } } };
   };
+  await test('on foot: a car that stops while both officers are out still goes on', async () => {
+    const y = await yard();
+    y.step(0.1);
+    while (y.police.level < 3) y.police.hear({ ...crime('police'), x: y.at.x, z: y.at.z, car: null }, true);
+    const [second, third] = [y.add(8), y.add(-8)];
+    y.step(9);
+    same(y.foot.out.length, POLICE.foot.most, 'officers out');
+    const more = [y.car, second, third].find((car) => !car.halt);
+    more.halt = true;
+    y.step(0.1);
+    assert(!more.halt && !more.officerOut, 'it waits for nobody');
+  });
+  await test('on foot: whoever stands still beside an officer is caught, and nobody else', () => {
+    const at = (x, more = {}) => ({ car: {}, returns: false, transform: { current: { position: { x, y: 0, z: 0 } } }, ...more });
+    const phase = (officers, still = true) => {
+      const s = scene({ officers });
+      s.officer.transform.current.position.x = 60; // no car near
+      Object.assign(s.ctx.player.state, { vehicleId: null });
+      s.ctx.vehicles.drivenId = null;
+      if (!still) s.ctx.player.state.velocity.x = 5;
+      s.run(POLICE.arrest.seconds + 0.2);
+      return s.police.phase;
+    };
+    same(phase([at(2)]), 'arrest', 'beside one');
+    same(phase([at(2)], false), 'chase', 'running');
+    same(phase([at(9)]), 'chase', 'one further off');
+    same(phase([at(2, { returns: true })]), 'chase', 'one who goes back');
+    same(phase([at(2, { car: null })]), 'chase', 'one who is not out');
+  });
   await test('arrest: three seconds still beside the police, then the player is let go and nothing is lost', () => {
     const s = scene();
     s.run(POLICE.arrest.seconds - 0.2);
@@ -677,6 +802,24 @@ async function arrestTests(test) {
     s.run(3);
     same(s.did.join(), 'dark,let go,out,home 7,at 50,50,light,The police let you go again. Your car is where it was parked', 'what happened');
     same(`${s.police.phase} ${s.police.level}`, 'clear 0', 'over');
+  });
+  await test('arrest: a car of one\'s own is back in the garage, and that is what is said', () => {
+    const s = scene();
+    s.cars[7].owned = 'car1-1';
+    s.run(POLICE.arrest.seconds + 3);
+    same(s.did.at(-1), 'The police let you go again. Your car is back in the garage', 'said');
+    assert(s.did.includes('home 7'), 'taken back');
+  });
+  await test('arrest: it costs money, and the message says how much', async () => {
+    const s = scene();
+    const sums = [];
+    s.events.on('money_changed', ({ sum, reason }) => sums.push(`${reason} ${sum}`));
+    s.ctx.ledger = { money: 950, pay: async (part) => part(1000) };
+    s.run(POLICE.arrest.seconds + 0.2);
+    await new Promise((done) => setTimeout(done));
+    s.run(3);
+    same(s.did.at(-1), 'The police let you go again. It cost you $50. Your car is where it was parked', 'said');
+    same(sums.join(), 'arrest -50', 'told');
   });
   await test('arrest: only a car that was taken back is said to be back', () => {
     const last = (change) => {
@@ -784,5 +927,23 @@ async function resprayTests(test) {
     for (const [name, one] of Object.entries({
       seen: shop('chase'), far: shop('search', { x: POLICE.respray.reach + 1 }), moving: shop('search', { speed: 3 }), patrol: shop('search', { type: 'patrol' }), unknown: shop('search', { known: 8 }),
     })) same(one.painted.length, 0, name);
+  });
+
+  await test('the badges show the level, and one word what the police do', () => {
+    const box = document.createElement('div');
+    const police = { level: 0, phase: 'clear' };
+    const view = createWantedView({ police }, box);
+    const look = (level, phase) => {
+      Object.assign(police, { level, phase });
+      view.update();
+      return [box.querySelectorAll('.full').length, box.querySelector('b').textContent, box.classList.contains('on'), box.getAttribute('aria-label')];
+    };
+    same(box.querySelectorAll('svg').length, POLICE.levels.length, 'one badge for each level');
+    for (const phase of Object.keys(PHASES)) if (phase !== 'clear') assert(WORDS[phase], `no word for ${phase}`);
+    same(String(look(0, 'report')), '0,Call,true,Somebody is calling the police, level 0 of 5', 'on the phone');
+    same(String(look(3, 'chase')), '3,Seen,true,Police chase, level 3 of 5', 'a chase');
+    same(look(5, 'search')[0], 5, 'all of them');
+    same(look(2, 'cooling')[1], 'Giving up', 'they give up');
+    same(look(0, 'clear')[2], false, 'nothing to show');
   });
 }

@@ -1,6 +1,7 @@
 import { challengeLink, runLink } from '../activities/challenge.js';
 import { formatTime, recordKey } from '../activities/race.js';
 import { resultText } from '../activities/side-runs.js';
+import { formatMoney } from '../owning/earning.js';
 import { CAR_NAMES, COURSE_NAMES, FIND_NAME, PHOTO_NAMES, PLACE_NAMES } from '../names.js';
 
 const make = (tag, text = '', className = '') => {
@@ -53,7 +54,9 @@ export function createResults(ctx) {
       const { seed } = plan;
       field.hidden = true;
       list.replaceChildren();
-      list.append(make('h3', 'Races'));
+      list.append(make('h3', 'Money'));
+      row('In every city', formatMoney(ctx.ledger?.money ?? 0));
+      list.append(make('p', 'The first finish and a new best pay well, the same thing again a little.', 'hint'), make('h3', 'Races'));
       for (const course in race.courses) {
         const cars = Object.keys(CAR_NAMES).map((car) => [car, race.records.best(recordKey(course, car))]).filter(([, time]) => time !== null).sort((a, b) => a[1] - b[1]);
         if (cars.length === 0) row(COURSE_NAMES[course], NONE);

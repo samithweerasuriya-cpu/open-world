@@ -9,6 +9,11 @@ export const CAR_NAMES = {
   patrol: 'Calder Watch car',
 };
 
+/** The colours of the garage, see PAINTS in vehicles/car-models.js. */
+export const PAINT_NAMES = {
+  ash: 'Ash', sand: 'Wet Sand', rain: 'Rain', slate: 'Slate', soot: 'Soot', harbour: 'Harbour Blue', pine: 'Pine', moss: 'Moss', oxblood: 'Oxblood', rust: 'Rust', ochre: 'Ochre', plum: 'Plum', works: 'Works Yellow',
+};
+
 /** The police, and the word on their doors. vehicles/car-livery.js has the letters C E I L O P only. */
 export const POLICE_NAME = 'Calder City Watch';
 export const POLICE_WORD = 'POLICE';

@@ -63,9 +63,18 @@ export function createSave(storage = safeStorage()) {
   let held = null; // see hold()
   const seen = {}; // what this tab last knew of each part, to tell what it changed itself
   let waiting = {}; // changes that are not stored yet
+  let looked = null; // what was stored when this tab last looked, or wrote
+  const joined = {}; // parts that know themselves how to go together with what other tabs stored, see join()
+  const text = () => {
+    try {
+      return storage?.getItem(KEY) ?? null;
+    } catch {
+      return null; // blocked
+    }
+  };
   const read = () => {
     try {
-      return JSON.parse(storage?.getItem(KEY) ?? 'null');
+      return JSON.parse(text() ?? 'null');
     } catch {
       return null; // corrupt or blocked: start fresh
     }
@@ -86,6 +95,7 @@ export function createSave(storage = safeStorage()) {
   /** Take what is stored now, with the changes of this tab on top. */
   const sync = () => {
     if (held) return;
+    looked = text();
     const now = read();
     const stored = isObject(now) ? upgradeSave(now) : null;
     if (stored && !replaced && stored.loaded !== loaded && !stale) {
@@ -97,6 +107,21 @@ export function createSave(storage = safeStorage()) {
       if (change.best) data[key] = bestOf(data[key], change.best, BETTER[key]);
       else if (change.parts) data[key] = withChanges(data[key], change.parts);
       else data[key] = change.value;
+    }
+    for (const key in joined) data[key] = joined[key].onto(data[key]);
+  };
+  /** @returns {boolean} false when storage is full or blocked */
+  const store = () => {
+    try {
+      if (!mayWrite()) return false;
+      const next = JSON.stringify(data);
+      storage.setItem(KEY, next);
+      looked = next;
+      waiting = {};
+      for (const key in joined) joined[key].stored();
+      return true;
+    } catch {
+      return false;
     }
   };
   const mayWrite = () => Boolean(storage) && safe && !replaced && !stale && !isNewer();
@@ -113,6 +138,10 @@ export function createSave(storage = safeStorage()) {
     get: (key, fallback) => data[key] ?? fallback,
     /** Nothing was stored here before this visit: somebody who has never played, or blocked storage. */
     fresh: parsed === null,
+    /** Nothing is stored now, see `hold`. */
+    get held() {
+      return held !== null;
+    },
     /** The browser holds a save from a newer version of the game, which is never touched. */
     get newer() {
       return isNewer();
@@ -121,6 +150,10 @@ export function createSave(storage = safeStorage()) {
     sync() {
       sync();
       ghosts.sync();
+    },
+    /** The same, but nothing at all when nobody has stored anything since: cheap enough for every few seconds. */
+    look() {
+      if (!held && text() !== looked) sync();
     },
     /** What a part looks like before this tab changes anything, when that is more than what is stored. */
     knows(key, value) {
@@ -140,14 +173,26 @@ export function createSave(storage = safeStorage()) {
       else waiting[key] = { value: next };
       seen[key] = next;
       sync();
-      try {
-        if (!mayWrite()) return false;
-        storage.setItem(KEY, JSON.stringify(data));
-        waiting = {};
+      return store();
+    },
+    /**
+     * A part for which "the last one wins" and "the better one wins" are both wrong, such as money.
+     * @param {string} key
+     * @param {{ onto: (stored: unknown) => object, stored: () => void, hold: () => () => void }} part `onto` puts what this visit did on top of what is
+     *   stored, and gives the same however often it is done; `stored`: that is kept now; `hold` as below
+     */
+    join(key, part) {
+      joined[key] = part;
+      sync();
+    },
+    /** Store what the joined parts hold by now. @returns {boolean} as for `set` */
+    store() {
+      if (held) {
+        for (const key in joined) data[key] = joined[key].onto(data[key]);
         return true;
-      } catch {
-        return false;
       }
+      sync();
+      return store();
     },
     /** Would the browser store anything? Leaves what is stored as it is. */
     canStore() {
@@ -169,7 +214,9 @@ export function createSave(storage = safeStorage()) {
       held = data;
       data = { ...data };
       const release = ghosts.hold();
+      const releases = Object.values(joined).map((part) => part.hold());
       return () => {
+        for (const back of releases) back();
         data = held;
         held = null;
         release();

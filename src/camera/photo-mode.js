@@ -95,7 +95,7 @@ export function createPhotoMode(ctx) {
       wanted.y += input.axis('lower', 'jump');
       speed.lerp(wanted.multiplyScalar(PHOTO.speed), damp(9, dt));
       wanted.copy(camera.position).addScaledVector(speed, dt).sub(middle).clampLength(0, PHOTO.reach).add(middle);
-      const ground = Math.max(0, plan.terrain.height(wanted.x, wanted.z)) + PHOTO.room;
+      const ground = (ctx.garage?.inside ? ctx.garage.floor : Math.max(0, plan.terrain.height(wanted.x, wanted.z))) + PHOTO.room;
       wanted.y = Math.max(wanted.y, ground);
       wanted.sub(camera.position);
       slide('x', wanted.x);

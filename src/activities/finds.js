@@ -153,6 +153,7 @@ export function createFinds(ctx, spots) {
     },
     /** A picture was taken: is one of the tasks on it? @returns {string | null} the name of the new one */
     photographed() {
+      if (ctx.garage?.inside) return null;
       for (const [id, task] of Object.entries(PHOTO_TASKS)) {
         if (found.has(`photo-${id}`) || !shows(id, task)) continue;
         found.add(`photo-${id}`);

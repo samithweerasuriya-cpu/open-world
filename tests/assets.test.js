@@ -67,7 +67,10 @@ export default async function (test) {
           photos.setQuality(level?.photos ?? null);
           if (i === steps.length - 1) break;
           const now = some(seen);
-          if (level) await until(() => some(seen) >= now + 3 || photos.state === 'on', () => photos.update(0));
+          if (level) await until(() => some(seen) >= now + 3 || photos.state === 'on', () => {
+            assert(photos.state !== 'missing', 'the pictures could not be fetched');
+            photos.update(0);
+          });
         }
         await photos.settled();
         const name = steps.map((level) => level?.photos.relief ?? 'off').join(' to ');
@@ -124,6 +127,23 @@ export default async function (test) {
     people.setQuality(high.people);
     assert(people.state === 'loading', people.state);
     people.setQuality(null);
+  });
+
+  await test('one failed fetch of the picture decoder is not kept: the next picture can still be read', async () => {
+    const { loadPicture } = await import(new URL(`../src/core/ktx.js?fresh=${performance.now()}`, import.meta.url)); // one that has fetched nothing yet
+    const { renderer } = await watched();
+    const real = globalThis.fetch;
+    const name = `assets/surfaces/color-${QUALITY.low.photos.color}.ktx2`;
+    try {
+      globalThis.fetch = (at, ...rest) => (String(at?.url ?? at).includes('basis') ? Promise.reject(new TypeError('blocked')) : real(at, ...rest));
+      const failed = await loadPicture(renderer, name).then(() => false, () => true);
+      assert(failed, 'read without a decoder');
+    } finally {
+      globalThis.fetch = real;
+    }
+    const texture = await loadPicture(renderer, name);
+    assert(texture.image.depth > 0, 'layers');
+    texture.dispose();
   });
 
   await test('without the files the game keeps the surfaces made in code', async () => {

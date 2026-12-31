@@ -1,4 +1,4 @@
-import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, DAY, PLAY_LIMIT, QUALITY, STREAMING } from '../config.js';
+import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, DAY, GARAGE, PLAY_LIMIT, QUALITY, STREAMING } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createAtmosphere } from './atmosphere.js';
 import { buildChunkColliders, buildLayer, CHUNK_LAYERS } from './chunk-builder.js';
@@ -47,7 +47,8 @@ export function createWorldSystem(ctx) {
   let shownLayers = 0; // counts layers that came or went
   const clockTower = plan.clockTower && createClockTower(scene, plan.clockTower);
   const sky = createSky();
-  const skyNow = () => (ctx.weather ? underWeather(skyAt(sky, ctx.clock.minutes), ctx.weather.now) : skyAt(sky, ctx.clock.minutes));
+  let indoors = null; // height of the room the camera is in
+  const skyNow = () => (indoors !== null ? Object.assign(skyAt(sky, DAY.standard), GARAGE.sky) : ctx.weather ? underWeather(skyAt(sky, ctx.clock.minutes), ctx.weather.now) : skyAt(sky, ctx.clock.minutes));
   const roofs = [];
   let sinceSky = Infinity;
   createEdgeWalls(physics);
@@ -149,6 +150,12 @@ export function createWorldSystem(ctx) {
       atmosphere.set(skyNow());
       sinceSky = 0;
     },
+    /** The camera is in a room without weather or hours, or out again. @param {number | null} floor its height */
+    setIndoors(floor) {
+      indoors = floor;
+      atmosphere.ground = floor ?? 0;
+      system.showTime();
+    },
     materials,
     propBodies,
     isSolidAt,
@@ -221,9 +228,10 @@ export function createWorldSystem(ctx) {
       }
       if (ctx.weather) {
         const { weather } = ctx;
-        shared.uWet.value = weather.wet;
-        shared.uRain.value = weather.now.rain;
-        atmosphere.setFlash(weather.flash);
+        const outside = indoors === null ? 1 : 0;
+        shared.uWet.value = weather.wet * outside;
+        shared.uRain.value = weather.now.rain * outside;
+        atmosphere.setFlash(weather.flash * outside);
         const driving = ctx.cameraRig?.view === 'first' && ctx.player.state.vehicleId !== null;
         const { height } = ctx.renderer.domElement;
         if (covered && weather.now.rain > 0.02) {

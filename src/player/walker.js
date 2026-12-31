@@ -9,8 +9,9 @@ const flat = new THREE.Vector3();
  * Walks a capsule through the physics world: slopes, kerbs, walls and jumps.
  * @param {{ RAPIER: any, world: any }} physics
  * @param {any} collider the capsule
+ * @param {number} [groups] what is in its way, everything without it
  */
-export function createWalker({ RAPIER, world }, collider) {
+export function createWalker({ RAPIER, world }, collider, groups) {
   const controller = world.createCharacterController(0.03);
   controller.enableAutostep(0.35, 0.2, true); // also over fallen poles
   controller.enableSnapToGround(SNAP);
@@ -45,7 +46,7 @@ export function createWalker({ RAPIER, world }, collider) {
         v.y = state.grounded ? 0 : v.y - GRAVITY * dt;
       }
 
-      controller.computeColliderMovement(collider, { x: v.x * dt, y: v.y * dt, z: v.z * dt }, undefined, undefined, notSelf);
+      controller.computeColliderMovement(collider, { x: v.x * dt, y: v.y * dt, z: v.z * dt }, undefined, groups, notSelf);
       const moved = controller.computedMovement();
       state.grounded = controller.computedGrounded() && v.y <= 0;
       if (v.y > 0 && moved.y < v.y * dt * 0.5) v.y = 0; // bumped the head

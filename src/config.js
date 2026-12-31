@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.4.0';
+export const GAME_VERSION = '0.4.5';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -390,7 +390,7 @@ export const DAMAGE = {
   from: 1.6, to: 11, apart: 0.35, cars: 6,
   dent: { reach: [0.5, 1.15], deep: [0.05, 0.34], most: 0.4, edge: { paint: 0.17, trim: 0.3, glass: 0.4 } },
   glass: { ends: { cracks: 0.45, breaks: 0.95 }, sides: { cracks: 0.3, breaks: 0.65 } },
-  lamp: { one: 0.22, both: 0.7 }, bumper: { from: 0.6, drop: 0.17 }, shards: 26, dust: 7,
+  lamp: { one: 0.22, both: 0.7, left: 0.35 }, bumper: { from: 0.6, drop: 0.17 }, shards: 26, dust: 7,
   sparks: { pace: 4, lost: 0.25, each: 3, most: 16 },
   smoke: { from: 0.8, every: 0.05, seen: 70 },
 };
@@ -567,6 +567,50 @@ export const REACT = {
 };
 
 /**
+ * Earning and owning, see owning/ledger.js. places: cars the player can keep. giveUp: share of the price that is paid back. repair: shares of the price of the car, for each full dent, lamp and so on, least dollars and most share in all; paint: a colour. arrest: what it costs, a share of the money within limits. start: money for who asks for it in the settings, once. left: a car goes home by itself once the player has been further off than `far` metres for that long.
+ * reward: money for the first finish of each kind; race for each course, trap for each speed trap, boat and photo for each one found. best: share of it for a new best,
+ * again: for any other finish. fade: what every payment of a kind leaves for the next of it on the same day; least: never less than this for a finish. cities: in how many cities a
+ * first finish of a kind counts as one. shown: seconds the money stays on the screen after a change.
+ * enough: the least result that is paid at all, where the clock alone ends it.
+ * price: of the papers for each car; towed: share of it for a car that comes on the hook. look: seconds between two looks at what happened to a car.
+ * save: how much of it is kept. most: money; fold: hours after which the totals of a visit are added up; visits, folded, gone, claims: most entries of each; cars: more than `places`,
+ * because a save may hold more than there is room for, and what was paid for stays. deals: payments remembered for `recent` seconds, to find those of two tabs that do not fit together;
+ * settle: milliseconds until every tab has seen what another one wrote, with locks and without; rounds: how often it is written and read again.
+ */
+export const OWNING = {
+  places: 4,
+  reward: { race: { loop: 380, short: 180, harbour: 320 }, delivery: 250, smash: 180, drift: 220, tow: 380, taxi: 280, trap: 80, boat: 120, photo: 130 },
+  best: 0.6, again: 0.3, fade: 0.85, least: 10, cities: 3, shown: 5, enough: { smash: 8, drift: 300 },
+  price: { saloon: 750, offroader: 2000, coupe: 4200, towtruck: 2800 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
+  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150 },
+  arrest: { share: 0.05, least: 20, most: 250 }, start: 1000,
+  save: { most: 1e9, fold: 48, visits: 40, folded: 40, cars: 24, gone: 20, claims: 400, deals: 20, recent: 10, settle: [40, 120], rounds: 2 },
+};
+
+/**
+ * Small goals, see owning/goals.js. speed in km/h, drift in points, level in badges; photos and boats: how many a city has. shown: seconds a message about one stays.
+ * quiet: seconds without anything to do until one is suggested, at most `hints` in a visit.
+ */
+export const GOALS = {
+  speed: 120, drift: 3000, level: 3, photos: 5, boats: 10, shown: 6, quiet: 150, hints: 4,
+  reward: { race: 100, papers: 100, boat: 50, taxi: 100, speed: 100, escape: 100, tow: 100, paint: 50, drift: 150, photos: 200, towed: 150, courses: 200, wanted: 250, boats: 300, full: 300 },
+};
+
+/** What is drawn on this layer of Three.js is seen in the garage; the city is on layer 0. Cars, the player and the daylight are on both. */
+export const INDOORS = 1;
+
+/**
+ * The garage, see owning/garage.js. A car is taken in within `kerb` metres of the street in front of the shop or `wall` metres of its sign, once it has stood for `seconds` slower than `still` m/s;
+ * somebody on foot within `door` metres of the sign. dark: seconds until the room or the street is there. near: metres within which something in the room can be used.
+ * below: metres under the street, further than any look down from it. sky: the light in the room, on top of that of noon.
+ */
+export const GARAGE = {
+  kerb: 12, wall: 9, seconds: 1.5, still: 0.4, door: 3.2, dark: 0.35, near: 1.7, below: 90,
+  room: { width: 22, depth: 16, height: 4.4 },
+  sky: { sunElevation: 74, sunAzimuth: 215, sunIntensity: 0.9, haze: 0 },
+};
+
+/**
  * The police, see police/police.js. levels: points from which each level counts. crimes: points of each, and the least level it brings.
  * lost: seconds without a view until a chase becomes a search; search: seconds a search lasts, by level; cool: seconds for each level to fall.
  */
@@ -611,6 +655,17 @@ export const POLICE = {
    * walk, back: their m/s to the player and to the car; reach: metres they keep. place: where the player stands afterwards, kerb: metres from the kerb there.
    */
   arrest: { seconds: 3, near: 14, still: 0.6, out: 0.4, walk: 3.4, back: 3.8, reach: 1.5, place: 'tower', kerb: 1.8 },
+  /**
+   * The police near people, on the pavement too, see `care` in police/chase.js. slow: m/s beside somebody; room: metres beside the car that count as near, kerb: the same for whoever calmly walks along the pavement, wild: more for whoever runs or jumps; turn: m/s² with which it may turn to somebody, may: m/s past those it could still turn to; brake: m/s² they reckon with; reach: metres looked at;
+   * hear: metres at which people wait at the kerb for a siren; jump: seconds before it reaches them that they jump aside, across: metres beside the car within which they do.
+   */
+  care: { slow: 4, kerb: 0.5, room: 1.4, wild: 1.6, turn: 7, may: 10, brake: 6, reach: 48, hear: 45, jump: 1.6, across: 1 },
+  /**
+   * On foot beside the street, see police/foot.js. most: officers out at once, from level 3, else one; beside: metres from the street from which on a car may not get near enough; after: seconds without a car near; call: metres
+   * to a car that stops for it, leash: and how far they go from it at most; jog, walk, aside: m/s, near: metres from which they walk; reach: metres they keep;
+   * hold: metres within which somebody who stands still is caught, looks: seconds at the place where they saw the player last; stuck: seconds without getting on; longest: seconds out.
+   */
+  foot: { most: 2, beside: 5, after: 2, call: 45, leash: 95, jog: 4.4, walk: 2.6, aside: 5, near: 7, reach: { foot: 1.4, car: 2 }, hold: { foot: 2.6, car: 3.6 }, looks: 5, stuck: 6, longest: 120 },
   respray: { reach: 15, seconds: 2.5 }, // metres from the auto parts shop, and how long the car has to stand there
   cool: 12,
   advice: { seconds: 6, read: 5 }, // how long a message about the police stays, and after how many seconds it counts as read

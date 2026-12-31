@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { INDOORS } from '../config.js';
 import { createViewCone } from '../core/view-cone.js';
 import { createPlateAtlas } from '../world/atlases.js';
 import { createBlobGeometry } from '../world/props.js';
@@ -104,6 +105,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
+    mesh.layers.enable(INDOORS);
     scene.add(mesh);
     return mesh;
   };
@@ -153,6 +155,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   const doorway = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.L * 0.94, 0.48), new THREE.MeshBasicMaterial({ color: 0x0a0b0c }));
   door.visible = doorway.visible = false;
   door.castShadow = true;
+  for (const mesh of [door, doorway]) mesh.layers.enable(INDOORS);
   scene.add(door, doorway);
 
   const cars = [];
@@ -167,6 +170,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   let reach = 48;
   let limit = 540;
   let shadowRange = 0;
+  let level = null; // only cars at this height are drawn: those in the garage
   const cone = createViewCone(REFRESH_STEP);
 
   const put = (mesh, slot, source = slot.matrix) => {
@@ -211,6 +215,11 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     setHidden(slot, hidden, hex = null) {
       slot.hidden = hidden;
       if (hex !== null) slot.color.set(hex);
+      dirty = true;
+    },
+    /** @param {number | null} height of the floor whose cars are drawn, null: all of them */
+    setLevel(height) {
+      level = height;
       dirty = true;
     },
     /** Turn both wipers. @param {number} angle from lying along the foot of the windscreen */
@@ -276,6 +285,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
       for (const slot of cars) {
         if (slot.hidden) continue;
         const e = slot.matrix.elements;
+        if (level !== null && Math.abs(e[13] - level) > 10) continue;
         const distance = Math.hypot(e[12] - camera.x, e[14] - camera.z);
         if (distance > limit) continue;
         const type = types[slot.id];

@@ -89,6 +89,7 @@ export function createMinimap(ctx, city) {
       if (navigation.waypoint && place(navigation.waypoint, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.route);
       const drop = ctx.runs.target;
       if (drop && place(drop, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.race, 7);
+      for (const own of ctx.owned.places) if (place(own, centre, yaw, true)) g.drawImage(iconOf('ownCar', ICON), spot.x - ICON / 2, spot.y - ICON / 2, ICON, ICON);
       const car = ctx.leftCar.position;
       if (car && place(car, centre, yaw, true)) g.drawImage(iconOf('ownCar', ICON + 4), spot.x - ICON / 2 - 2, spot.y - ICON / 2 - 2, ICON + 4, ICON + 4);
       if (race.target && place(race.target, centre, yaw, true)) drawDot(g, spot.x, spot.y, MAP_COLORS.race, 7);

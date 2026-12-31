@@ -634,7 +634,7 @@ export function createTraffic(ctx, { sight, signals }) {
       limit = Math.min(limit, speedBefore(way.pieces[i].speed * Math.min(1, pace), ahead - 2, driver.brake * 0.8));
       ahead += way.pieces[i].length;
     }
-    car.limit = limit;
+    car.limit = car.urgent ? Math.min(limit, care(car)) : limit;
     if (car.urgent || sirens.length || car.aside) makeWay(car);
 
     car.gap = search(car, reach);
@@ -966,6 +966,7 @@ export function createTraffic(ctx, { sight, signals }) {
     vehicles.guide(car.id, from.copy(position), spin, Math.sign(off) * 0.4, 0);
     return false;
   };
+  let care = () => Infinity; // m/s at most past the people ahead, for a police car in a hurry
   let hunter = null; // police/chase.js drives a car that follows somebody by eye
   const giveUp = (car) => {
     if (car.goal) car.goal.taken = false;
@@ -1095,6 +1096,15 @@ export function createTraffic(ctx, { sight, signals }) {
     car.state = 'taken';
     active.splice(active.indexOf(car), 1);
   };
+  /** A car the player took is not needed any more. @returns {boolean} whether it was one of the traffic */
+  const takeBack = (id) => {
+    const car = byId.get(id);
+    if (car?.state !== 'taken') return false;
+    car.body = !car.vehicle.guided;
+    active.push(car);
+    vanish(car);
+    return true;
+  };
   let hooked = null; // the car on the tow truck, or left where the ground went away under it: never taken back
   const stops = [
     events.on('vehicle_entered', ({ vehicleId }) => {
@@ -1121,9 +1131,7 @@ export function createTraffic(ctx, { sight, signals }) {
         if (car.state !== 'taken' || car.id === vehicles.drivenId || car.id === hooked) continue;
         const { x, z } = car.transform.current.position;
         if (Math.hypot(x - ctx.focus.position.x, z - ctx.focus.position.z) < 150 || !sight.hidden(x, z)) continue;
-        car.body = !car.vehicle.guided;
-        active.push(car);
-        vanish(car);
+        takeBack(car.id);
       }
     }
     const { x, z } = ctx.focus.position;
@@ -1183,6 +1191,7 @@ export function createTraffic(ctx, { sight, signals }) {
   const traffic = {
     /** Somebody else has the car now, until nobody looks at it. */
     release,
+    takeBack,
     rules, routes, cars, active, others, stats, spots,
     get time() {
       return time;
@@ -1194,8 +1203,9 @@ export function createTraffic(ctx, { sight, signals }) {
       else if (!started) this.fill();
     },
     /** @param {(car: object, dt: number) => void} drive one step of a car that is in the state `hunt` */
-    setHunter(drive) {
+    setHunter(drive, slow = () => Infinity) {
       hunter = drive;
+      care = slow;
     },
     /** Off the lanes: from now on the hunter drives it. It needs a body. */
     pursue(car) {

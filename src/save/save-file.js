@@ -4,6 +4,7 @@ import { isRecordKey } from '../activities/race.js';
 import { isResult, RUN_KINDS } from '../activities/side-runs.js';
 import { DAY_MINUTES } from '../core/clock.js';
 import { WEATHER_KINDS } from '../core/weather.js';
+import { readOwning } from '../owning/ledger.js';
 import { readTold } from '../police/advice.js';
 import { isGhost, MOST_GHOST_BYTES, MOST_GHOSTS } from './ghosts.js';
 
@@ -63,8 +64,8 @@ export function readSaveFile(text) {
   const data = { version: SAVE_VERSION };
   if (file.settings !== undefined) {
     if (!isObject(file.settings)) return damaged;
-    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives, police } = file.settings;
-    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives, police };
+    const { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives, police, freeGarage, startMoney } = file.settings;
+    data.settings = { quality, fov, sensitivity, invertY, frameLimit, limitSuggested, graphics, volume, effects, ambience, music, muted, touch, dayLength, hours24, weather, padVibrate, sprint, keys, pad, motion, textSize, hudSize, drivingStyle, gears, damageDrives, police, freeGarage, startMoney };
   }
   if (file.world !== undefined) {
     if (!isObject(file.world)) return damaged;
@@ -75,6 +76,7 @@ export function readSaveFile(text) {
   }
   const told = readTold(file.told);
   if (Object.keys(told).length) data.told = told; // anything else in it is left out: at worst a message comes twice
+  if (file.owning !== undefined) data.owning = readOwning(file.owning); // a damaged part loses only itself
   let times = 0;
   if (file.races !== undefined) {
     if (!isObject(file.races)) return damaged;

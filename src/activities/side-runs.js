@@ -203,7 +203,7 @@ export function createSideRuns(ctx, plans) {
         if (runs.phase !== 'idle') runs.stop();
         return;
       }
-      if (!runs.active) for (const kind in plans) {
+      if (!runs.active && !ctx.garage?.claims) for (const kind in plans) {
         const { start } = plans[kind];
         if (!race.atStart && exact.hypot(x - start.x, z - start.z) < RUNS.startReach) runs.atStart = kind;
       }

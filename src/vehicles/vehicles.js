@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER, POLICE, SAFETY, TRAFFIC } from '../config.js';
+import { OWNING, PLAYER, POLICE, SAFETY, TRAFFIC } from '../config.js';
 import { createPool } from '../core/pool.js';
 import { createRng } from '../core/rng.js';
 import { createTransform, interpolateTransform, shiftTransform, snapTransform, yawOf } from '../core/transform.js';
@@ -60,15 +60,15 @@ export function createVehicleSystem(ctx) {
   // Those of the police come last, so that every other car keeps its number.
   for (let i = 0; i < POLICE.cars; i++) spare.push({ x: 0, z: 5000 + (TRAFFIC.most + i) * 10, dirX: 0, dirZ: 1, type: WORLD.patrol, spare: true });
   spots.push(...spare);
-  const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length]));
+  const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length + (id === WORLD.patrol ? 0 : OWNING.save.cars)]));
   const visuals = createCarVisuals(scene, counts, world.materials.decals);
 
   const spareIds = [];
-  for (const spot of spots) {
+  const add = (spot, color) => {
     const transform = createTransform();
     const vehicle = {
       type: spot.type, home: spot, car: null, stolen: false, speed: 0, flooded: false,
-      slot: visuals.allocate(spot.type, rng.pick(BODIES[spot.type].colors)),
+      slot: visuals.allocate(spot.type, color),
       wheels: {
         previous: { drop: [0, 0, 0, 0], spin: [0, 0, 0, 0], steer: 0 },
         current: { drop: [0, 0, 0, 0], spin: [0, 0, 0, 0], steer: 0 },
@@ -80,18 +80,23 @@ export function createVehicleSystem(ctx) {
       guided: false, // moved along its way by the traffic, without a body
       occupied: false, // somebody of the traffic sits at the wheel
       siren: false, // of a police car: sounds, and its roof lights turn
+      owned: null, // key in the ledger of a car that belongs to the player
     };
     const id = entities.create({ transform, vehicle });
     if (spot.spare) {
       vehicle.guided = true;
       visuals.setHidden(vehicle.slot, true);
-      spareIds.push(id);
     }
     vehicle.wheels.current.drop.fill(settledLength(spot.type));
     vehicle.wheels.previous.drop.fill(settledLength(spot.type));
     transform.current.position.set(spot.x, rideHeight(spot.type) + (spot.y ?? 0), spot.z);
     transform.current.rotation.setFromAxisAngle(UP, yawOf(spot.dirX, spot.dirZ));
     snapTransform(transform);
+    return id;
+  };
+  for (const spot of spots) {
+    const id = add(spot, rng.pick(BODIES[spot.type].colors));
+    if (spot.spare) spareIds.push(id);
   }
 
   let drivenId = null;
@@ -151,6 +156,13 @@ export function createVehicleSystem(ctx) {
     },
     created: () => TYPES.reduce((n, id) => n + pools[id].created, 0),
     visuals,
+    /** One more car, for the player: out of sight and without a body. There is room for `OWNING.save.cars` of each type. */
+    add(type, color, z) {
+      const id = add({ x: 0, z, dirX: 0, dirZ: 1, type, spare: true }, color);
+      Object.assign(cars.get(id), { stolen: true }); // nobody else's to be taken from
+      cars.get(id).slot.kept = true;
+      return id;
+    },
     /** Cars that belong to the traffic. */
     spare: spareIds,
     label: (id) => CAR_NAMES[cars.get(id).type],
@@ -309,6 +321,7 @@ export function createVehicleSystem(ctx) {
       if (!cars.get(id).car) cars.get(id).unsettled = true; // else it would sleep up there once it gets its body
     },
     returnHome(id) {
+      if (cars.get(id).owned && ctx.owned) return void ctx.owned.store(id); // its home is the garage
       ctx.damage?.mend(id);
       const { type, home } = cars.get(id);
       system.placeCar(id, home.x, rideHeight(type) + (home.y ?? 0), home.z, yawOf(home.dirX, home.dirZ));
@@ -321,7 +334,8 @@ export function createVehicleSystem(ctx) {
       if (time - lastReset < SAFETY.resetAgain) {
         lastReset = -10;
         system.returnToRoad(id);
-        ctx.damage?.mend(id);
+        if (cars.get(id).owned) ctx.damage?.makeDrivable(id); // the rest costs money in the garage
+        else ctx.damage?.mend(id);
         return 'road';
       }
       lastReset = time;

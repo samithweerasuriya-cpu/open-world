@@ -47,6 +47,17 @@ export const BODIES = {
 };
 /** The police drive the saloon in their own paint: the same shape, `like` it wherever a table goes by type. bar: how far back on the roof the lights stand. */
 BODIES.patrol = { ...BODIES.saloon, like: 'saloon', bar: 0.34, colors: [0xc9c4b2] };
+/** What the garage paints: id -> colour, all as calm as the streets. Names: PAINT_NAMES. */
+export const PAINTS = {
+  ash: 0xb4b5b1, sand: 0x877e6b, rain: 0x74849a, slate: 0x565b61, soot: 0x202325, harbour: 0x2b3a4c, pine: 0x263a30, moss: 0x4c5640, oxblood: 0x521a1d, rust: 0x6e3a24, ochre: 0x9a7432, plum: 0x3d2a3a, works: 0xc4922c,
+};
+const without = (...ids) => Object.keys(PAINTS).filter((id) => !ids.includes(id));
+/** The choice for each car of the player, ids of PAINTS. */
+export const PALETTE = {
+  saloon: without('ochre', 'plum', 'works'), coupe: without('sand', 'moss', 'works'), offroader: without('plum', 'ash', 'works'), towtruck: without('plum', 'soot', 'ochre'),
+};
+/** Can a car of this type have this colour? */
+export const hasColor = (type, color) => BODIES[type].colors.includes(color) || Boolean(PALETTE[type]?.some((id) => PAINTS[id] === color));
 const SEAT = 0x4a4238;
 const WHITE = 0xffffff;
 

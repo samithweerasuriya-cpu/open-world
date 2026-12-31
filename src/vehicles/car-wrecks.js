@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DAMAGE } from '../config.js';
+import { DAMAGE, INDOORS } from '../config.js';
 import { BODIES } from './car-models.js';
 import { PANES, soundCar } from './damage.js';
 
@@ -134,6 +134,7 @@ export function createWrecks(scene, parts, materials) {
     mesh.castShadow = name === 'paint';
     mesh.receiveShadow = true;
     if (name === 'glass') mesh.renderOrder = 3;
+    mesh.layers.enable(INDOORS);
     scene.add(mesh);
     return mesh;
   };
@@ -175,7 +176,8 @@ export function createWrecks(scene, parts, materials) {
       let { wreck } = slot;
       let lost = null;
       if (!wreck) {
-        wreck = wrecks.reduce((a, b) => (b.hit < a.hit ? b : a));
+        const free = wrecks.filter(({ slot: other }) => !other?.kept); // the cars of the player keep their dents
+        wreck = (free.length ? free : wrecks).reduce((a, b) => (b.hit < a.hit ? b : a));
         lost = begin(wreck, slot);
       }
       wreck.hit = ++hits;

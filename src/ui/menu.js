@@ -2,7 +2,10 @@ import { challengeLink, runLink } from '../activities/challenge.js';
 import { formatTime, recordKey } from '../activities/race.js';
 import { challengeText, RUN_KINDS } from '../activities/side-runs.js';
 import { createButtonHints } from './button-hints.js';
+import { createCarsMenu } from './cars-menu.js';
 import { CAR_NAMES, COURSE_NAMES, PLACE_NAMES } from '../names.js';
+import { fillNews } from './news.js';
+import { createGoalsMenu } from './goals-menu.js';
 import { createResults } from './results.js';
 import { createSettingsMenu } from './settings-menu.js';
 
@@ -42,6 +45,9 @@ export function createMenu(ctx) {
   const pages = new Map([...element('menu').querySelectorAll('[data-page]')].map((page) => [page.dataset.page, page]));
   const settings = createSettingsMenu(ctx);
   const results = createResults(ctx);
+  const cars = createCarsMenu(ctx);
+  const goals = createGoalsMenu(ctx);
+  fillNews(element('news-list'), element('next-list'));
   const trail = []; // pages to go back through, each with what had the focus
   let page = 'root';
   let played = false;
@@ -121,6 +127,7 @@ export function createMenu(ctx) {
     link.addEventListener('click', () => {
       trail.push({ page, focus: link });
       if (link.dataset.open === 'results') results.refresh();
+      if (link.dataset.open === 'goals') goals.refresh();
       showPage(link.dataset.open);
     });
   }
@@ -148,9 +155,18 @@ export function createMenu(ctx) {
     /** One step back. @returns {boolean} false on the first page */
     back() {
       const last = trail.pop();
-      if (!last) return false;
+      if (!last) {
+        if (page === 'root') return false;
+        ctx.play(); // it was opened from the game
+        return true;
+      }
       showPage(last.page, last.focus);
       return true;
+    },
+    /** One page alone, from the game and back to it. */
+    open(name) {
+      if (name === 'cars') cars.refresh();
+      showPage(name);
     },
     /** After the map: the same page as before it. */
     focus() {

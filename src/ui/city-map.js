@@ -183,6 +183,7 @@ export function createCityMap(ctx, city) {
     if (navigation.waypoint) drawDot(g, screenX(navigation.waypoint.x), screenY(navigation.waypoint.z), MAP_COLORS.route, 8);
     const { target } = ctx.runs;
     if (target) drawDot(g, screenX(target.x), screenY(target.z), MAP_COLORS.race, 9);
+    for (const own of ctx.owned.places) g.drawImage(iconOf('ownCar', ICON), screenX(own.x) - ICON / 2, screenY(own.z) - ICON / 2, ICON, ICON);
     const car = ctx.leftCar.position;
     if (car) g.drawImage(iconOf('ownCar', ICON + 6), screenX(car.x) - ICON / 2 - 3, screenY(car.z) - ICON / 2 - 3, ICON + 6, ICON + 6);
     const { x, z } = focus.position;

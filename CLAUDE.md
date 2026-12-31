@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.4.0 is released. Build only what the current round lists.
+v0.4.5 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -64,7 +64,7 @@ python tools/check_paths.py
 
 The first writes file versions and sizes into `index.html`; never edit the parts between its `stamp`
 marks. The second fails if any import, script or stylesheet path differs in case from the file on
-disk, or if those versions are out of date. Raise `GAME_VERSION` in `config.js` with each release.
+disk, or if those versions are out of date. Raise `GAME_VERSION` in `config.js` with each release, and say in `ui/news.js` what is new.
 After changing driving, streaming or cameras, also run `measure()`, `safety()` and `vitals()` from
 `tests/drive-check.js` (instructions at the top of that file). `race()` in
 `tests/race-check.js` drives the whole race and leaves the player's records alone.
@@ -139,6 +139,8 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `player_arrested` | `{ playerId, vehicleId, position }` | v0.4, before the player is taken to the offices |
 | `roadblock_set`, `roadblock_ended` | `{ vehicleIds, position }`, `{ position }` | v0.4 |
 | `car_resprayed` | `{ vehicleId, color, position }` | v0.4, at the auto parts shop |
+| `car_bought` | `{ type, towed, price }` | v0.4.5, the player has bought papers; price is 0 in the free garage |
+| `money_changed` | `{ sum, money, reason }` | v0.4.5, the player earned (sum above 0) or paid; money is what there is now |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
 order and the browser. Never use `Math.random()` for world generation, nor `Math.sin`, `hypot`, `**` and the like:
@@ -215,6 +217,13 @@ must hold no swell, or it is recognised. Hear every sound at `tests/sounds/` on 
 corrupt and blocked storage without crashing. A new activity is an entry in `RUN_KINDS`. Anything else new in the save must also be added to
 `readSaveFile` in `save/save-file.js`, or loading a save file drops it. Tabs share the save: `save.set` stores only what changed here,
 the better result always wins, and a check that drives by itself calls `save.hold()` first.
+
+**Owning.** Money and cars belong to the player, not to a city: only through `ctx.ledger` (`owning/ledger.js`), never with `save.set`. Paying answers later: `await` it. Every price and reward is in `OWNING`; what the garage asks comes from `garage.repairCost` and the like, which know the setting "Free garage".
+What earns is in `owning/earning.js` and listens to events, the small goals in `owning/goals.js`.
+A car of the player is an entity of its own (`owning/owned-cars.js`, `vehicle.owned`), never one of the city's. `vehicles.returnHome` puts it in the garage.
+
+**Garage.** One in every city, at the auto parts shop. Its room lies `GARAGE.below` under the street and is drawn on the layer `INDOORS` only. While `ctx.garage.inside`, only the player
+moves on: no clock, no traffic, no step of the physics. The Haul Job, the respray and the garage share that kerb: never two prompts or two keys at once (`garage.claims`).
 
 **Start.** `src/start.js` runs before the game and must stay a classic script in old syntax. Unsupported
 browsers must get their message before anything large is downloaded. It also decides whether this is a phone (`ctx.phone`): phones

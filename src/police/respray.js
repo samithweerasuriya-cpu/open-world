@@ -1,5 +1,5 @@
 import { POLICE } from '../config.js';
-import { BODIES } from '../vehicles/car-models.js';
+import { BODIES, PAINTS, PALETTE } from '../vehicles/car-models.js';
 import { WORLD } from '../worlds/world.js';
 
 const { respray: R } = POLICE;
@@ -39,7 +39,8 @@ export function createRespray(ctx) {
       if (stood < R.seconds) return;
       stood = 0;
       const now = vehicle.slot.color.getHex();
-      const others = BODIES[vehicle.type].colors.filter((color) => color !== now);
+      const { colors } = BODIES[vehicle.type];
+      const others = (colors.length > 1 ? colors : PALETTE[vehicle.type].map((id) => PAINTS[id])).filter((color) => color !== now);
       const next = others[Math.floor(ctx.clock.minutes * 7) % others.length];
       if (next === undefined) return;
       dark = DARK;

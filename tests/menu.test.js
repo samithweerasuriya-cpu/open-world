@@ -1,7 +1,18 @@
 import { moveFocus } from '../src/ui/menu.js';
+import { GAME_VERSION } from '../src/config.js';
+import { fillNews, NEWS, NEXT } from '../src/ui/news.js';
 import { assert } from './run.js';
 
 export default async function (test) {
+  await test('the news: this version or the one in the making comes first, and all of it can be reached with the arrows', () => {
+    const number = (version) => version.split('.').reduce((sum, part) => sum * 100 + Number(part), 0);
+    assert(number(NEWS[0].version) >= number(GAME_VERSION), `${GAME_VERSION} says nothing about itself`);
+    assert(NEWS.every(({ version }, i) => i === 0 || number(version) < number(NEWS[i - 1].version)), 'the newest first');
+    const [news, next] = [document.createElement('div'), document.createElement('div')];
+    fillNews(news, next);
+    assert(news.querySelectorAll('[data-stop][tabindex="0"]').length === NEWS.length && next.querySelectorAll('li').length === NEXT.length, 'parts');
+  });
+
   await test('the arrows move through a menu page, rows count as one step', () => {
     const page = document.createElement('div');
     page.style.cssText = 'position: fixed; left: 0; top: 0';

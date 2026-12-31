@@ -75,11 +75,11 @@ export function createHud(ctx) {
     update(rawDt) {
       const { player, vehicles } = ctx;
       let text = '';
-      if (player.state.vehicleId === null) {
+      if (player.state.vehicleId === null && !ctx.garage.inside) {
         const nearby = vehicles.nearest(player.transform.current.position);
-        if (nearby !== null) text = ctx.input.source === 'touch' ? vehicles.label(nearby) : `${ctx.input.label('interact')}  ${ctx.entities.get(nearby, 'vehicle').occupied ? 'Take' : 'Drive'} ${vehicles.label(nearby)}`;
+        if (nearby !== null) text = ctx.input.source === 'touch' ? vehicles.label(nearby) : `${ctx.input.label('interact')}  ${ctx.entities.get(nearby, 'vehicle').occupied ? 'Take' : ctx.owned.keyOf(nearby) ? 'Drive your' : 'Drive'} ${vehicles.label(nearby)}`;
       }
-      text ||= ctx.respray.prompt() || ctx.race.prompt() || ctx.runs.prompt() || ctx.towing.prompt();
+      text ||= ctx.garage.inside ? ctx.garage.prompt() : ctx.respray.prompt() || ctx.garage.prompt() || ctx.race.prompt() || ctx.runs.prompt() || ctx.towing.prompt();
       if (text !== promptText) {
         promptText = text;
         if (text) promptEl.textContent = text;

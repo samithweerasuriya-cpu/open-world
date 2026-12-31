@@ -49,7 +49,7 @@ body:has(#race:not([hidden])) #messages #toast { margin-top: calc(8rem - 16px); 
   background: rgba(24, 27, 31, .82); border-radius: 6px; font: 13px/1.5 Consolas, monospace;
 }
 
-:is(#minimap, #clock, #street, #speed, #vitals, #wanted, #race) { zoom: var(--hud, 1); }
+:is(#minimap, #clock, #street, #speed, #vitals, #wanted, #money, #race) { zoom: var(--hud, 1); }
 body[data-calm] *, body[data-calm] *::before, body[data-calm] *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 /* Smaller in a small window. */
 :root { --map: clamp(132px, min(29vh, 24vw), 208px); }
@@ -82,15 +82,29 @@ body[data-screen="main"] #menu-time { display: none; }
 #gearbox .track { margin-top: 0; }
 #rev-bar.high { background: #d9604a; }
 #vitals { position: fixed; left: calc(var(--map) + 30px); bottom: 22px; width: 128px; display: grid; gap: 6px; pointer-events: none; }
-/* How badly the police want the player: the rungs of a ladder beside the small map. */
+/* How badly the police want the player: a row of badges beside the small map, above the bars, with one word under it. */
 #wanted {
-  position: fixed; left: calc(var(--map) + 30px); bottom: 118px; display: flex; flex-direction: column-reverse; gap: 4px; padding: 7px 8px; border-radius: 4px;
-  background: #14171acc; opacity: 0; transition: opacity .3s; pointer-events: none;
+  position: fixed; left: calc(var(--map) + 30px); bottom: calc(78px + 2.5rem); padding: 7px 9px 4px; border-radius: 6px; text-align: center;
+  background: #14171ad9; opacity: 0; transition: opacity .3s; pointer-events: none; --badge: 1.6rem;
 }
 #wanted.on { opacity: 1; }
-#wanted i { width: 26px; height: 5px; border-radius: 2px; background: #5a6166; }
-#wanted i.full { background: #7fb2e6; }
-#wanted[data-phase="chase"] i.full, #wanted[data-phase="arrest"] i.full { background: #f0a23c; }
+#wanted b { display: block; margin-top: 3px; font: 600 1.15rem/1.2 var(--strong); letter-spacing: .02em; }
+.badges { display: flex; gap: 4px; --full: #8cc0f5; }
+.badges svg { width: var(--badge, 1.4rem); aspect-ratio: 24 / 28; stroke-linejoin: round; stroke-linecap: round; }
+.badges path:first-child { fill: #3b444b; stroke: #07090a; stroke-width: 1.8; }
+.badges path:last-child { fill: none; stroke: #59646c; stroke-width: 2; }
+.badges .full path:first-child { fill: var(--full); stroke: #f4f8fb; }
+.badges .full path:last-child { stroke: #14232f; }
+#wanted:is([data-phase="chase"], [data-phase="arrest"]) .badges { --full: #f7a83d; }
+body:not([data-calm]) #wanted.on[data-phase="search"] .full { animation: looking 1.8s ease-in-out infinite; }
+@keyframes looking { 50% { opacity: .35; } }
+/* Money, only when it changes: above the badges. */
+#money {
+  position: fixed; left: calc(var(--map) + 30px); bottom: calc(102px + 5.8rem); display: flex; gap: 10px; align-items: baseline; padding: 5px 10px; border-radius: 4px;
+  background: #14171acc; opacity: 0; transition: opacity .3s; pointer-events: none; font: 600 1.1rem/1.2 var(--strong); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+#money.on { opacity: 1; }
+#money b { color: #f0c06a; }
 #vitals > div {
   padding: 4px 10px 8px; background: rgba(24, 27, 31, .72); border-radius: 6px; font-size: .82rem;
   opacity: 0; transition: opacity .3s;
@@ -181,6 +195,17 @@ nav button:hover, nav button:focus { background: linear-gradient(90deg, rgba(216
 .binding button.asked { color: var(--ink); background: var(--amber); }
 .result { display: grid; grid-template-columns: 1fr auto 6.4rem; align-items: center; gap: .3rem 1rem; min-height: 2.1rem; margin: .2rem 0; }
 .result b { grid-column: 2; font-weight: 600; }
+#cars-note { position: sticky; top: 0; z-index: 1; margin: 0; padding: .3rem 0 .4rem; background: #14181bf2; }
+.own-car { margin: .7rem 0 1rem; }
+.own-car > p { display: flex; align-items: center; gap: .6rem; margin: 0 0 .4rem; }
+.own-car i { flex: none; width: 1.3rem; height: 1.3rem; border: 1px solid #0008; }
+.own-car small { color: #c9ccce; font-size: .88rem; }
+.own-car button { scroll-margin-top: 3rem; }
+.own-acts { display: flex; flex-wrap: wrap; gap: .4rem; }
+.own-colors { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.own-colors button { min-width: 0; padding: .35rem; line-height: 0; }
+.own-colors button:disabled { border-color: var(--amber); opacity: 1; }
+.own-colors i { width: 1.8rem; height: 1.8rem; display: block; }
 .setting-note { margin-left: 10.2rem; color: #c9ccce; font-size: .88rem; }
 .question { margin: .4rem 0 .9rem; padding: .7rem .9rem; border-left: .2rem solid var(--amber); background: #23282d; font-size: .95rem; }
 .question .actions { margin-top: .6rem; }
@@ -189,16 +214,26 @@ nav button:hover, nav button:focus { background: linear-gradient(90deg, rgba(216
 #save-note { min-height: 1.4rem; margin: .6rem 0 0; }
 .back, #graphics-defaults { margin-top: 1rem; }
 #version { margin-top: .6rem; color: #a6abae; font-size: .82rem; }
+#police-badges { margin: .4rem 0 .5rem 10.2rem; }
 #invert-y, #pad-vibrate, #show-stats, #damage-drives, #police, #touch-left, #touch-gas, #touch-vibrate { width: 1.15rem; height: 1.15rem; justify-self: start; margin: 0; }
 input { accent-color: var(--amber); }
 input[type="range"] { width: 100%; }
+.goal-line { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; padding: .4rem .2rem; border-bottom: 1px solid #ffffff1c; }
+.goal-line b { color: #e2c58f; }
+.goal-line small { grid-column: 1; color: #c9ccce; }
+.goal-line.done { color: #c9ccce; }
+.goal-line.done b { color: inherit; font-weight: 400; }
+#goal-list { margin-bottom: 1rem; }
+[data-page="news"] ul { margin: 0 0 .8rem; padding-left: 1.1rem; color: #c9ccce; }
+[data-page="news"] li { margin: .25rem 0; }
+#next-list { margin-bottom: 1rem; }
 [data-page] dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1.4rem; margin: 0; }
 [data-page] dt { font-weight: 600; }
 [data-page] dd { margin: 0; color: #c9ccce; }
 [data-page] a { color: #e2c58f; }
 body[data-screen] #prompt { visibility: hidden; }
 /* Nothing of the game over the start screen. */
-body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock, #street, #vitals, #wanted, #speed, #race, #race-count) { visibility: hidden; }
+body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock, #street, #vitals, #wanted, #money, #speed, #race, #race-count) { visibility: hidden; }
 @media (max-height: 800px) {
   .panel { padding-top: 5vh; }
   .panel h1 { font-size: 3.6rem; }
@@ -208,7 +243,7 @@ body:is([data-screen="main"], [data-screen="photo"]) :is(#goal, #minimap, #clock
   .panel { padding: 5vh 1rem 1rem; }
   .setting { grid-template-columns: 1fr auto; }
   .setting .choices { grid-column: 1 / -1; }
-  .setting-note { margin-left: 0; }
+  .setting-note, #police-badges { margin-left: 0; }
   :root { --map: 140px; }
   #vitals { width: 96px; }
   #map aside { top: auto; bottom: 8px; right: 8px; left: 8px; width: auto; max-height: 38vh; }
@@ -268,7 +303,11 @@ body[data-touch] .panel input[type="checkbox"] { width: 28px; height: 28px; marg
 :is(body[data-touch], body[data-phone]) #minimap { left: max(12px, env(safe-area-inset-left)); top: 12px; bottom: auto; width: 116px; height: 116px; }
 :is(body[data-touch], body[data-phone]) #clock { left: max(12px, env(safe-area-inset-left)); top: 120px; bottom: auto; width: 116px; }
 :is(body[data-touch], body[data-phone]) #street { left: max(12px, env(safe-area-inset-left)); top: 144px; bottom: auto; width: 116px; font-size: .95rem; }
-:is(body[data-touch], body[data-phone]) #wanted { left: calc(max(12px, env(safe-area-inset-left)) + 230px); top: 12px; bottom: auto; padding: 5px 6px; } /* right of the bars, above the messages */
+:is(body[data-touch], body[data-phone]) #wanted { left: max(12px, env(safe-area-inset-left)); top: calc(150px + 1.35rem); bottom: auto; width: 116px; padding: 4px 5px 2px; --badge: 18.8px; } /* below the street's name, as wide as the map */
+:is(body[data-touch], body[data-phone]):has(#touch-gear-up:not([hidden])) #wanted { left: calc(max(12px, env(safe-area-inset-left)) + 230px); top: 8px; } /* the buttons for the gears are there: right of the bars */
+:is(body[data-touch], body[data-phone]) #wanted .badges { gap: 3px; }
+:is(body[data-touch], body[data-phone]) #wanted b { margin-top: 1px; font-size: 1.05rem; line-height: 1.1; }
+:is(body[data-touch], body[data-phone]) #money { left: max(12px, env(safe-area-inset-left)); top: calc(186px + 2.55rem); bottom: auto; padding: 3px 8px; font-size: .95rem; } /* below the badges */
 :is(body[data-touch], body[data-phone]) #vitals { left: calc(max(12px, env(safe-area-inset-left)) + 126px); top: 12px; bottom: auto; width: 96px; }
 :is(body[data-touch], body[data-phone]) #speed { right: auto; left: 50%; transform: translateX(-50%); bottom: 12px; min-width: 110px; padding: 4px 12px 8px; }
 :is(body[data-touch], body[data-phone]) #speed:has(#gearbox:not([hidden])) { min-width: 138px; }

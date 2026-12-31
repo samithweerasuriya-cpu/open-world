@@ -1,4 +1,5 @@
 import { POLICE } from '../src/config.js';
+import { nearestRoad } from '../src/roads/nearest-road.js';
 import { createAutopilot } from '../src/debug/benchmark.js';
 
 /**
@@ -260,7 +261,92 @@ export async function situations(game) {
     clean();
     return seen.join(', ');
   });
+  lines.push(...(await beside(s.game)));
   s.rest();
+  stop();
+  return lines;
+}
+
+/**
+ * On foot beside the street, in plain sight, where no police car gets to: officers come, catch who stands still and lose who runs.
+ * @returns {Promise<string[]>}
+ */
+export async function beside(game, places = 6) {
+  const s = createScene(game);
+  const { police, player, plan, physics, witnesses, foot, traffic } = s.game;
+  const lines = [];
+  let arrests = 0;
+  const stop = s.game.events.on('player_arrested', () => (arrests += 1));
+  const road = {};
+  const spots = [];
+  // Open ground 18 to 30 m from the street, seen from there, and no two near each other.
+  for (const segment of plan.network.segments) {
+    if (spots.length >= places * 4) break;
+    const [a, b] = [segment.points[0], segment.points.at(-1)];
+    const far = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const [mx, mz, nx, nz] = [(a.x + b.x) / 2, (a.z + b.z) / 2, -(b.z - a.z) / far, (b.x - a.x) / far];
+    for (const out of [24, -24, 32, -32]) {
+      const [x, z] = [mx + nx * (out + Math.sign(out) * segment.half), mz + nz * (out + Math.sign(out) * segment.half)];
+      const y = plan.terrain.height(x, z);
+      if (nearestRoad(plan.network, x, z, road).beyond < 18 || plan.terrain.waterDepth(x, y, z) > 0 || spots.some((one) => Math.hypot(one.x - x, one.z - z) < 90)) continue;
+      spots.push({ x, z, mx, mz });
+    }
+  }
+  let tried = 0;
+  for (const spot of spots) {
+    if (tried >= places) break;
+    s.rest(0.5);
+    s.game.world.preload(spot.x, spot.z);
+    s.game.world.preload(spot.mx, spot.mz);
+    player.teleport(spot.x, plan.terrain.height(spot.x, spot.z) + 0.3, spot.z);
+    s.run(1.5);
+    const { x, y, z } = s.me();
+    const ground = physics.groundBelow(x, y, z, 5);
+    if (ground === null || y - ground > 1.5 || !witnesses.freeView(spot.mx, 1.5, spot.mz, x, y + 0.6, z)) continue;
+    tried += 1;
+    const why = () => `${police.phase}, ${s.game.chase.hunters.map((car) => `${car.state} ${Math.hypot(s.placeOf(car.id).x - x, s.placeOf(car.id).z - z).toFixed(0)} m`)}`;
+    const name = `beside the street at ${x.toFixed(0)}, ${z.toFixed(0)}`;
+    for (const runs of [false, true]) {
+      const before = arrests;
+      s.rest(0.5);
+      player.teleport(x, y + 0.1, z);
+      s.run(1);
+      s.crime(2);
+      let [out, near, seconds, closest] = [null, null, 0, Infinity];
+      s.run(75, (t) => {
+        seconds = t;
+        if (police.phase === 'clear') return true;
+        if (police.phase === 'search' && t < 25) s.crime(1); // somebody sees them there all the time
+        if (foot.out.length) out ??= t;
+        for (const { transform } of foot.out) closest = Math.min(closest, Math.hypot(transform.current.position.x - s.me().x, transform.current.position.z - s.me().z));
+        if (closest < 5) near ??= t;
+        if (runs && near !== null) {
+          // Away from the nearest one, as fast as the player can.
+          const [one] = foot.out;
+          if (one) {
+            const [ox, oz] = [s.me().x - one.transform.current.position.x, s.me().z - one.transform.current.position.z];
+            const away = Math.atan2(-ox, -oz);
+            const free = (yaw) => [3, 7, 12].filter((r) => witnesses.freeView(s.me().x, s.me().y - 0.3, s.me().z, s.me().x - Math.sin(yaw) * r, s.me().y - 0.3, s.me().z - Math.cos(yaw) * r)).length;
+            const ways = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6].map((turn) => ({ yaw: away + turn, worth: free(away + turn) - Math.abs(turn) }));
+            s.game.cameraRig.face(ways.sort((p, q) => q.worth - p.worth)[0].yaw);
+          }
+          for (const action of ['forward', 'sprint']) s.game.input.simulate(action, true);
+          if (t - near > 10) return true;
+        }
+        return arrests > before;
+      });
+      s.game.input.clear();
+      const caught = arrests > before;
+      const unseen = out === null && police.phase === 'search'; // something hides them from the street after all
+      lines.push(`${unseen ? 'no view ' : caught !== runs ? 'ok      ' : 'FAILED  '}${name}, ${runs ? 'runs away' : 'stands still'}: ${caught ? 'caught' : 'not caught'} after ${seconds.toFixed(0)} s, first officer out ${out?.toFixed(0) ?? 'never'}, beside the player ${near?.toFixed(0) ?? 'never'}, closest ${closest.toFixed(1)} m, ${why()}`);
+      s.run(4);
+      police.end('off');
+      s.run(1);
+      const left = traffic.cars.filter((car) => car.halt || car.officerOut).length + foot.out.length;
+      if (left) lines.push(`FAILED  ${name}: ${left} left behind`);
+      await new Promise((done) => setTimeout(done));
+    }
+  }
   stop();
   return lines;
 }
@@ -283,7 +369,7 @@ export async function long({ minutes = 30, level = 5, each = 30, game } = {}) {
     };
   };
   const id = s.own();
-  const stats = { minutes, chases: 0, arrests: 0, hit: 0, hard: 0, roadblocks: 0, near: 0, hunted: 0, stoodMost: 0, stood: '', gaveUp: 0, long: [], calls: 0, old: 0, wrong: [], speeds: [] };
+  const stats = { minutes, chases: 0, arrests: 0, hit: 0, hard: 0, roadblocks: 0, near: 0, hunted: 0, stoodMost: 0, stood: '', gaveUp: 0, long: [], calls: 0, old: 0, wrong: [], speeds: [], touched: [] };
   // Reports from the street: none from before an end, and an old one changes nothing that was seen since.
   let ended = 0;
   const { hear } = police;
@@ -301,11 +387,13 @@ export async function long({ minutes = 30, level = 5, each = 30, game } = {}) {
   const stops = [
     on('player_arrested', () => (stats.arrests += 1)),
     on('roadblock_set', () => (stats.roadblocks += 1)),
-    on('pedestrian_hit', ({ vehicleId, impulse }) => {
+    on('pedestrian_hit', ({ vehicleId, impulse, pedestrianId }) => {
       const car = traffic.cars.find((one) => one.id === vehicleId);
       if (car?.vehicle.type !== 'patrol') return;
       stats.hit += 1;
       stats.speeds.push(+Math.abs(car.v).toFixed(1));
+      const who = s.game.walkers.people[pedestrianId];
+      stats.touched.push(`${Math.abs(car.v).toFixed(1)} m/s ${car.state}, ${who?.act}/${who?.react ?? '-'}, ${who && s.game.walkers.isPavement(who.x, who.z) ? 'pavement' : 'street'}, ${car.hunt?.met ?? ''}`);
       if (impulse > 700) stats.hard += 1;
     }),
   ];
@@ -371,7 +459,7 @@ export async function long({ minutes = 30, level = 5, each = 30, game } = {}) {
   await round(90);
   s.rest(45);
   const before = { ...count(s), listeners };
-  Object.assign(stats, { chases: 0, arrests: 0, hit: 0, hard: 0, roadblocks: 0, near: 0, hunted: 0, stoodMost: 0, stood: '', gaveUp: 0, long: [], calls: 0, old: 0, wrong: [], speeds: [] });
+  Object.assign(stats, { chases: 0, arrests: 0, hit: 0, hard: 0, roadblocks: 0, near: 0, hunted: 0, stoodMost: 0, stood: '', gaveUp: 0, long: [], calls: 0, old: 0, wrong: [], speeds: [], touched: [] });
   const began = performance.now();
   for (let done = 0; done < minutes; done += each) await round(each * 60);
   s.rest(45);

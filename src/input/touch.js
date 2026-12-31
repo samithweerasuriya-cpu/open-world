@@ -208,12 +208,15 @@ export function createTouch(ctx) {
       const { vehicleId } = ctx.player.state;
       const { race } = ctx;
       const car = vehicleId !== null;
-      const near = !car && ctx.vehicles.nearest(ctx.player.transform.current.position) !== null;
-      line = race.phase === 'finished' ? 'finish' : (race.atStart || ctx.runs?.atStart) && car && !ctx.police?.hunting ? 'start' : ctx.runs?.active ? 'stop' : '';
+      const { garage } = ctx;
+      const beside = !car && !garage?.inside && ctx.vehicles.nearest(ctx.player.transform.current.position) !== null;
+      const does = car ? 'Get out' : beside ? 'Get in' : garage?.does ?? ''; // the button for doors
+      const near = !car && does !== '';
+      line = race.phase === 'finished' ? 'finish' : (race.atStart || ctx.runs?.atStart) && car && !garage?.claims && !ctx.police?.hunting ? 'start' : ctx.runs?.active ? 'stop' : '';
       const photo = Boolean(ctx.photo?.open);
       const { state: tow } = ctx.towing ?? NO_TOW;
       const winch = !car ? '' : tow.vehicleId !== null && tow.truckId === vehicleId ? 'towing' : tow.offered !== null ? 'hook' : '';
-      const now = photo ? 'photo' : `${car ? 'car' : 'foot'} ${near ? 'near' : ''} ${line} ${ctx.driving?.byHand ? 'gears' : ''} ${winch}`;
+      const now = photo ? 'photo' : `${car ? 'car' : 'foot'} ${near ? `near ${does.replace(' ', '-')}` : ''} ${line} ${ctx.driving?.byHand ? 'gears' : ''} ${winch}`;
       if (now !== state) {
         if (photo || state === 'photo' || car !== state.startsWith('car')) letGo();
         if (state.endsWith('towing') && winch !== 'towing') {
@@ -223,7 +226,7 @@ export function createTouch(ctx) {
         state = now;
         const words = now.split(' ');
         for (const { id, when } of BUTTONS) parts[id].hidden = !when.some((word) => words.includes(word));
-        parts.door.lastChild.textContent = car ? 'Get out' : 'Get in';
+        parts.door.lastChild.textContent = does;
         parts.hook.lastChild.textContent = winch === 'towing' ? 'Unhook' : 'Hook';
         parts.flag.lastChild.textContent = { finish: 'Again', stop: 'Stop' }[line] ?? 'Go';
       }

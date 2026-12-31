@@ -63,7 +63,7 @@ export function createSafetySystem(ctx) {
         const p = entities.get(vehicleId, 'transform').current.position;
         const underside = p.y - BODIES[vehicle.type].hull / 2;
         if (input.wasPressed('reset')) {
-          if (vehicles.reset(vehicleId) === 'road') hud.help('Back on the road, and repaired');
+          if (vehicles.reset(vehicleId) === 'road') hud.help(vehicle.owned ? 'Back on the road, and fit to drive. The garage does the rest' : 'Back on the road, and repaired');
           else hud.help(`Not on the road? Press ${input.label('reset')} again to put the car back on it`, SAFETY.resetAgain);
         }
         vehicle.flooded = WORLD.hazards.deepWater && terrain.waterDepth(p.x, underside, p.z) > SAFETY.carFloodDepth;

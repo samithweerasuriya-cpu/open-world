@@ -104,8 +104,7 @@ export function createTrafficLooks(ctx, traffic) {
             n += 1;
           }
         }
-        const damage = car.vehicle.damage;
-        if (dark && far < pool.reach && (!damage || damage.lamps.front[0] || damage.lamps.front[1])) {
+        if (dark && far < pool.reach) {
           const { length, hull, clearance } = BODIES[type];
           matrix.multiplyMatrices(slot.matrix, local.makeTranslation(0, -hull / 2 - clearance + 0.05, -length / 2 + 0.3));
           pools.setMatrixAt(lit++, matrix);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARDING, PLAYER, STAMINA } from '../config.js';
+import { BOARDING, INDOORS, PLAYER, STAMINA } from '../config.js';
 import { COLLISION, IDENTITY_ROTATION } from '../core/physics.js';
 import { createTransform, damp, interpolateTransform, shiftTransform, snapTransform } from '../core/transform.js';
 import { BODIES } from '../vehicles/car-models.js';
@@ -36,6 +36,7 @@ export function createPlayerSystem(ctx) {
   ctx.people.dress(character, ctx.people.player);
   const shade = new THREE.Mesh(createBlobGeometry(), ctx.world.materials.decals);
   shade.scale.setScalar(0.47);
+  shade.layers.enable(INDOORS);
   ctx.scene.add(shade);
   const boarding = createBoarding();
   const feet = new THREE.Vector3();
@@ -90,6 +91,8 @@ export function createPlayerSystem(ctx) {
     transform,
     collider,
     character,
+    /** Metres from the middle of the player down to the feet. */
+    feet: CENTRE,
     /** Getting in or out of a car right now. */
     get boarding() {
       return boarding.active;
@@ -146,8 +149,9 @@ export function createPlayerSystem(ctx) {
       if (input.wasPressed('interact')) {
         if (player.vehicleId !== null) system.exitCar();
         else {
-          const nearby = vehicles.nearest(transform.current.position);
+          const nearby = ctx.garage?.inside ? null : vehicles.nearest(transform.current.position);
           if (nearby !== null) system.enterCar(nearby, BOARDING_HOLD);
+          else ctx.garage?.act();
         }
       }
       if (player.vehicleId !== null) {

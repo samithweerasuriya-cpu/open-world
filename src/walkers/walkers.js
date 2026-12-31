@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CROWD, DECK_HEIGHT } from '../config.js';
+import { CROWD, DECK_HEIGHT, POLICE } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { closestOn, pointAlong } from '../roads/polyline.js';
 import { blockAt } from '../world/block-shapes.js';
@@ -172,6 +172,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     for (const other of traffic.others) {
       if (other.person || Math.abs(other.speed) < 1) continue;
       const [dx, dz] = [mx - other.x, mz - other.z];
+      if (other.vehicle?.siren && dx * dx + dz * dz < POLICE.care.hear ** 2) return false; // it may go anywhere
       const [vx, vz] = [other.dirX * Math.sign(other.speed), other.dirZ * Math.sign(other.speed)];
       const along = dx * vx + dz * vz;
       if (along < -other.half - 1.2 || along > 70) continue;

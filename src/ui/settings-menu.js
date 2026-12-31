@@ -1,8 +1,10 @@
-import { CAMERA, SINGLE_COST } from '../config.js';
+import { CAMERA, OWNING, SINGLE_COST } from '../config.js';
 import { needsReload, PHONE_CHOICES } from '../core/reload.js';
 import { PHONE_CROWDS, SINGLES, singleOfLevel } from '../core/single-settings.js';
 import { DAY_LENGTHS, DRIVING_CHOICES, FIELD_OF_VIEW, FRAME_LIMITS, GEAR_CHOICES, HUD_SIZE, MOTION_CHOICES, QUALITY_CHOICES, SENSITIVITY, SPRINT_CHOICES, TEXT_SIZE, TOUCH_CHOICES, TOUCH_RANGE, VOLUMES, WEATHER_CHOICES } from '../save/settings.js';
+import { formatMoney } from '../owning/earning.js';
 import { createKeysMenu } from './keys-menu.js';
+import { addBadges } from './wanted-view.js';
 
 const element = (id) => document.getElementById(id);
 const title = (name) => name[0].toUpperCase() + name.slice(1);
@@ -138,7 +140,14 @@ export function createSettingsMenu(ctx) {
   addChoices(element('driving-choices'), DRIVING_CHOICES, (kind) => (kind === 'classic' ? 'Classic' : 'Standard'), (kind) => setClock('drivingStyle', kind));
   addChoices(element('gears-choices'), GEAR_CHOICES, (kind) => (kind === 'auto' ? 'Automatic' : 'By hand'), (kind) => setClock('gears', kind));
   element('damage-drives').addEventListener('change', (event) => settings.set('damageDrives', event.target.checked));
+  addBadges(element('police-badges'), 3);
   element('police').addEventListener('change', (event) => settings.set('police', event.target.checked));
+  element('free-garage').addEventListener('change', (event) => settings.set('freeGarage', event.target.checked));
+  element('start-money').addEventListener('change', (event) => {
+    settings.set('startMoney', event.target.checked);
+    if (event.target.checked) ctx.earning?.giveStart();
+    menu.refresh();
+  });
   addChoices(element('hours-choices'), [true, false], (hours24) => (hours24 ? '24 hours' : '12 hours'), (hours24) => setClock('hours24', hours24));
   const setTouch = (key, value) => {
     settings.set('touch', { ...settings.values.touch, [key]: value });
@@ -201,6 +210,9 @@ export function createSettingsMenu(ctx) {
       showChoice(element('gears-choices'), gears);
       element('damage-drives').checked = damageDrives;
       element('police').checked = settings.values.police;
+      element('free-garage').checked = settings.values.freeGarage;
+      element('start-money').checked = settings.values.startMoney;
+      element('start-money-note').textContent = `${formatMoney(OWNING.start)} to begin with, once. Switched off again, you keep it. You have ${formatMoney(ctx.ledger.money)}.`;
       element('gears-row').hidden = element('damage-drives-row').hidden = drivingStyle === 'classic';
       showChoice(element('hours-choices'), settings.values.hours24);
       showChoice(element('motion-choices'), settings.values.motion);

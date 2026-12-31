@@ -29,6 +29,11 @@ import { createProfiler } from './debug/profiler.js';
 import { createGamepad } from './input/gamepad.js';
 import { createTouch, fillScreen } from './input/touch.js';
 import { createInput } from './input/input.js';
+import { createEarning } from './owning/earning.js';
+import { createGoals } from './owning/goals.js';
+import { createGarage } from './owning/garage.js';
+import { createLedger } from './owning/ledger.js';
+import { createOwnedCars } from './owning/owned-cars.js';
 import { createPlayerSystem } from './player/player.js';
 import { createSafetySystem } from './player/safety.js';
 import { createVitalsSystem } from './player/vitals.js';
@@ -36,6 +41,7 @@ import { createAdvice } from './police/advice.js';
 import { createChase } from './police/chase.js';
 import { createArrest } from './police/arrest.js';
 import { createDuty } from './police/duty.js';
+import { createFoot } from './police/foot.js';
 import { createOfficer } from './police/officer.js';
 import { createRespray } from './police/respray.js';
 import { createPatrols } from './police/patrols.js';
@@ -54,6 +60,7 @@ import { createMenu } from './ui/menu.js';
 import { createComfort } from './ui/comfort.js';
 import { createMenuCamera } from './ui/menu-camera.js';
 import { createClockFace } from './ui/clock-face.js';
+import { createMoneyView } from './ui/money-view.js';
 import { createMinimap } from './ui/minimap.js';
 import { createNavigation } from './ui/navigation.js';
 import { createRaceHud } from './ui/race-hud.js';
@@ -218,6 +225,8 @@ async function createGame(physics, progress, sounds) {
     entities: createEntityStore(),
     input: createInput(canvas),
     scene: new THREE.Scene(),
+    /** Money and cars of the player, the same in every city. */
+    ledger: createLedger(save),
     camera: new THREE.PerspectiveCamera(settings.values.fov, 1, CAMERA.near, CAMERA.far),
     plan: createCityPlan(Number.parseInt(params.get('seed') ?? '1', 10) || 1),
     /** What streaming and shadows follow: the player, or the car being driven. */
@@ -325,7 +334,10 @@ async function createGame(physics, progress, sounds) {
   ctx.menu = createMenu(ctx);
   const menuCamera = createMenuCamera(ctx);
   createSaveMenu(ctx);
-  window.addEventListener('storage', () => save.sync()); // sent only by other tabs
+  window.addEventListener('storage', () => { // sent only by other tabs
+    save.sync();
+    ctx.owned?.note();
+  });
   ctx.vitals = createVitalsSystem(ctx);
   ctx.police = createPolice(ctx);
   ctx.patrols = createPatrols(ctx, { traffic: ctx.traffic });
@@ -333,13 +345,23 @@ async function createGame(physics, progress, sounds) {
   ctx.chase = createChase(ctx, { traffic: ctx.traffic, police: ctx.police, patrols: ctx.patrols, freeView: ctx.witnesses.freeView });
   const duty = createDuty(ctx, { police: ctx.police });
   ctx.respray = createRespray(ctx);
-  ctx.arrest = createArrest(ctx, { police: ctx.police, chase: ctx.chase });
+  ctx.owned = createOwnedCars(ctx);
+  ctx.garage = createGarage(ctx);
+  ctx.foot = createFoot(ctx, { traffic: ctx.traffic, police: ctx.police, chase: ctx.chase, freeView: ctx.witnesses.freeView });
+  ctx.chase.setWalking(ctx.foot.officers);
+  ctx.arrest = createArrest(ctx, { police: ctx.police, chase: ctx.chase, foot: ctx.foot });
   const officer = createOfficer(ctx, { arrest: ctx.arrest });
   if (params.has('bench')) ctx.vitals.health.least = 1;
   const firstGoal = params.has('goal') || (save.fresh && !challenge && !runChallenge && !params.has('bench') && !params.has('debug'));
   ctx.firstGoal = createFirstGoal(ctx, firstGoal);
   const panels = [ctx.firstGoal, createSpeedometer(ctx), createRaceHud(ctx), createStreetSign(ctx), createVitalsBars(ctx), createWantedView(ctx)];
-  if (!params.has('bench')) panels.push(createAdvice(ctx));
+  // What the benchmark does belongs to nobody.
+  if (!params.has('bench')) {
+    ctx.earning = createEarning(ctx, { ledger: ctx.ledger });
+    const money = createMoneyView(ctx); // before the goals, which may pay at once
+    ctx.goals = createGoals(ctx, { ledger: ctx.ledger });
+    panels.push(createAdvice(ctx), money, ctx.goals);
+  }
   ctx.safety = createSafetySystem(ctx);
   ctx.audio = createAudioSystem(ctx, undefined, sounds?.buffers);
   ctx.weather.onFlash = (near) => ctx.audio.lightning(near);
@@ -572,6 +594,11 @@ async function createGame(physics, progress, sounds) {
   });
 
   ctx.fixedStep = (dt) => {
+    if (ctx.garage.inside) {
+      ctx.garage.step(dt);
+      ctx.input.endFixedStep();
+      return;
+    }
     benchmark?.fixedUpdate(dt);
     ctx.driving.fixedUpdate(dt);
     ctx.clock.fixedUpdate(dt);
@@ -593,7 +620,14 @@ async function createGame(physics, progress, sounds) {
     ctx.patrols.fixedUpdate(dt);
     ctx.witnesses.fixedUpdate(dt);
     ctx.chase.fixedUpdate(dt);
+    ctx.foot.fixedUpdate(dt);
     ctx.respray.fixedUpdate(dt);
+    ctx.owned.fixedUpdate(dt);
+    ctx.garage.fixedUpdate(dt);
+    if (ctx.garage.inside) { // since this step: from here on the city stands still
+      ctx.input.endFixedStep();
+      return;
+    }
     ctx.arrest.fixedUpdate(dt);
     ctx.police.fixedUpdate(dt);
     walkerLooks.fixedUpdate();
@@ -631,6 +665,7 @@ async function createGame(physics, progress, sounds) {
     ctx.finds.update(dt);
     passengers.update(dt);
     officer.update(ctx.loop.paused ? 0 : dt);
+    ctx.foot.update(ctx.loop.paused ? 0 : dt, alpha);
     ctx.ghosts.update(alpha);
     if (atStart) menuCamera.update(dt, ctx.quality.shadow === null || ctx.comfort.calm);
     else if (ctx.photo.open) ctx.photo.update(dt);
@@ -639,6 +674,7 @@ async function createGame(physics, progress, sounds) {
       wipers.update(dt);
       ctx.marks.update();
     }
+    ctx.garage.show(atStart);
     ctx.vehicles.draw();
     const { vehicleId } = ctx.player.state;
     const shown = vehicleId === null ? ctx.player.transform : ctx.entities.get(vehicleId, 'transform');
@@ -677,6 +713,7 @@ async function createGame(physics, progress, sounds) {
   ctx.loop = createLoop({ fixed: ctx.fixedStep, render: ctx.renderFrame, before: (dt) => ctx.gamepad?.poll(dt), due: ctx.frameLimit.due, profiler: ctx.profiler });
   let mapOver = false; // the map was opened from a menu, and leads back to it
   let photoOver = false; // so was photo mode
+  let pageNext = null; // a page of the menu to begin with
   ctx.resume = () => {
     ctx.photo.hide();
     if (!overlay.hidden && ctx.menu.screen === 'main') {
@@ -691,7 +728,10 @@ async function createGame(physics, progress, sounds) {
     ctx.events.emit('game_resumed');
   };
   const keepTime = () => visit.keep(ctx.clock.minutes, ctx.weather.kind);
-  window.addEventListener('pagehide', keepTime);
+  window.addEventListener('pagehide', () => {
+    keepTime();
+    ctx.owned.note();
+  });
   const stop = () => {
     if (!ctx.loop.paused) keepTime();
     ctx.loop.paused = true;
@@ -707,6 +747,13 @@ async function createGame(physics, progress, sounds) {
     ctx.cityMap.hide();
     overlay.hidden = false; // first: nothing hidden can take the focus
     ctx.menu.show(true);
+    if (pageNext) ctx.menu.open(pageNext);
+    pageNext = null;
+  };
+  /** The page about the cars of the player, from inside the garage and back to it. */
+  ctx.openCars = () => {
+    pageNext = 'cars';
+    ctx.stopPlay();
   };
   /** The game stands still, but the controls stay on: they move the camera. */
   ctx.openPhoto = () => {

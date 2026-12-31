@@ -54,7 +54,8 @@ src/
   render/           last-pass.js: contact shade, reflections and bloom for ultra
   roads/            street-plan.js draws the streets of a seed, road-network.js turns them into junctions, segments and
                     blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street
-  police/           police.js is the one state of the police, wanted.js the level, witnesses.js who tells them, patrols.js their cars, chase.js and roadblock.js what those do, arrest.js, officer.js, advice.js and respray.js the ends of a chase, duty.js when there are any (v0.4)
+  owning/           ledger.js is the money and the cars of the player, earning.js what pays, goals.js the small goals, garage.js and room.js the garage, owned-cars.js the cars of the player in this city (v0.4.5)
+  police/           police.js is the one state of the police, wanted.js the level, witnesses.js who tells them, patrols.js their cars, chase.js and roadblock.js what those do, foot.js officers on foot, arrest.js, officer.js, figure.js, advice.js and respray.js the ends of a chase, duty.js when there are any (v0.4)
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
                     health and stamina (vitals.js applies damage)
     character/      reusable animated person: people.js loads the recorded ones, motion.js their clips, people-material.js
@@ -423,7 +424,7 @@ follows its wheel at every step; only the quads that changed are sent to the gra
 hit (`point`); `takeHit` keeps for each side how hard it was hit in all, and from that follow cracked and missing
 panes and dark lamps. `car-wrecks.js` lends a dented car meshes of its own, with more points than the shared ones, and pushes
 them in around the hit. There are six; the car damaged longest ago becomes whole when a seventh is needed. A second R
-and returning a car home repair it. Everything about a hit happens in its physics step, except the bending of the bodywork: `update()` does
+and returning a car home repair it; a car of the player only so far that it drives (`makeDrivable`), and the rest costs money in the garage (`repairPrice`). A broken lamp is dim, never dark (`lampLeft`). Everything about a hit happens in its physics step, except the bending of the bodywork: `update()` does
 one car in each drawn frame, as one takes 3 to 5 ms and a late frame has up to five steps.
 
 **Broken hydrants.** `world/water-jets.js` answers `prop_hit` with a jet of drops from the shared particles, at most
@@ -535,16 +536,37 @@ How many there are is `quality.crowd` (`TRAFFIC` in `config.js` has the share fo
 ask for an empty city (`traffic.empty`). Anything else drivers should see goes in with `traffic.addOther`. `?crowd=off` leaves traffic and people out, and so does `bench=1` without
 `load=1`. With `?debug=1`, F4 writes over every car what it does and why.
 
+**Earning and owning** (v0.4.5). `owning/ledger.js` keeps money and cars in the save under `owning`, the same in every city. Money also goes down, so "the better result
+wins" would be wrong: each visit keeps its own totals earned and spent, which only it changes, and the money is their sum. `save.join` puts what this visit did on top of what is stored, as often as
+needed with the same result. Visits without a change for two days are added up; a tab that wakes up later finds itself on the list `folded` and goes on with a new visit. For a car the newest word counts,
+and one that was given away leaves a mark. `owning/earning.js` pays for what the events tell: in full for the first finish of each kind, in three cities at most, well for a new best, little for the rest,
+and less each time on the same day.
+
+Whatever costs money or takes a place goes through `spend`, `buy`, `work` or `giveUp`, which answer later (`await` them): one step across all tabs, under a lock of the browser, with money and places asked for inside it. Then it
+is read again: where there are no locks and two tabs paid at the same instant, both see the two payments (`deals`, kept for a minute) and the later one takes its own back. A save that holds less than nothing begins again with nothing.
+
+**Garage** (v0.4.5). `owning/garage.js` takes in a car that stops at the kerb of the auto parts shop, or somebody on foot with the key for doors. The room (`owning/room.js`) is one mesh and a few
+colliders far below the shop, so the streets above stay loaded and nothing in the city changes. Layers of Three.js keep the two apart: the camera sees `INDOORS` or the city, and only cars, the player and
+the light are on both. The light is that of noon at any hour (`world.setIndoors`). `main.js` hands the fixed step to `garage.step` while the player is inside. Cars that come in are only shown there: their
+bodies stay in the street, with whatever is on the hook, and the pictures go back to them on leaving. The Haul Job starts at the same kerb, so a lone tow truck gets the job at its start and the garage beside it.
+
+**Own cars** (v0.4.5). `owning/owned-cars.js` gives each car of the ledger an entity of its own (`vehicle.owned` is its key), made when it is first needed and kept out of sight while it waits.
+In the garage they stand in the bays, to be looked at only; one that is driven out gets a body like any other car. Its colour and condition go into the save every `OWNING.look` seconds, when it comes
+back, and when the page closes. `wearOf` and `damage.restore` turn damage into the few numbers of the save and back, so dents come back on the same side but not to the centimetre. Buying papers leaves the
+city its own car: one of the traffic goes back to it, a parked one to its place. At most `OWNING.places` can be bought. The wrecks with dents (`DAMAGE.cars`) take room from the player's cars last. A new visit begins with all of them in the garage. One is out at a time: taking out another brings it home, and so does leaving it far behind for a while (`OWNING.left`).
+The same car may be out in several tabs. Each writes only what changed there since it last read or wrote, colour and condition each by itself, and takes over what is newer; paid work (`paid` on the car) is never undone by an older tab.
+`ui/cars-menu.js` is the page about all of them, opened in the garage at the bench or the desk: also those without a bay, should a save hold more than there is room for. There they are repaired and painted: `PALETTE` in `car-models.js` has the colours for each type. With the setting `freeGarage` nothing there costs money; a car whose papers were free is marked `free` and pays nothing back, or it would be a source of money. The small goals (`goals.js`) pay once for each player; what the save shows as done counts from the first start, and at most one is suggested at a time. The setting `startMoney` pays `OWNING.start` once for each player (`giveStart`).
+
 **Police** (v0.4). `police/police.js` goes through six phases: clear, report (somebody is on the phone), chase (a police car sees the player),
 search (they know where the player was), cooling (the level falls step by step) and arrest. `PHASES` says what may follow what; `end` ends everything at once.
 It moves on in `fixedUpdate` only, so it stands still with the game. `police/witnesses.js` listens to what happens: a police car that sees a crime knows at once, somebody in the street has to be near, have a free view and stay on
 the phone until the call is through (`react: 'call'`); fear, a fall or leaving ends it. `police/patrols.js` has their cars: the type `patrol`, a saloon with its own paint (`vehicles/car-livery.js`), made last so that other cars
 keep their numbers, and taken into the traffic in place of others (`traffic.setPatrols`). `vehicle.siren` starts the siren (`audio/siren.js`) and the roof lights, which change at most twice a second.
 `police/chase.js` sends them after the player: far off along the lanes (`traffic.setUrgent`; the others make way for a siren), within 60 m by eye (`traffic.pursue`, state `hunt`), with
-standard driving. All it knows of the player goes through `watch` and `police.lastSeen`; never read the player's place anywhere else in it. `police/roadblock.js` puts two cars across a street from level 4. `ui/wanted-view.js` shows the level. The level comes from points for each crime (`POLICE` in `config.js`), kept in `police/wanted.js`.
+standard driving. All it knows of the player goes through `watch` and `police.lastSeen`; never read the player's place anywhere else in it. `police/roadblock.js` puts two cars across a street from level 4. `police/foot.js` sends one or two officers on foot (drawn by `police/figure.js`) after a player whom no car can reach: slower than a sprint, along the way where the player was seen, and back to their car, which waits (`car.halt`); they add their eyes to `watch`. Past people, on the pavement too, police cars slow down (`care` in `chase.js`), and people jump aside for a siren and wait at the kerb. `ui/wanted-view.js` shows the level as five badges with one word. The level comes from points for each crime (`POLICE` in `config.js`), kept in `police/wanted.js`.
 Getting away: `police.area` is the circle in which they look, drawn on both maps; it shrinks, and time passes twice as fast for a player outside it. A change of car or colour that nobody saw is not known to them (`watch`), and somebody
-who does not move is seen from less far. `police/respray.js` paints the car at the auto parts shop. `police/arrest.js` catches who stands still for three seconds beside a police car, and `police/officer.js` draws the officer who gets out; the player then stands before the
-offices and nothing is lost. `police/duty.js` says when there are police at all. `police/advice.js` explains the first call, chase and search, once for each player (`told` in the save). Every observation carries the time when it was made (`police.now`): an older one raises the level and changes nothing else. Whoever keeps knowledge of a crime apart drops it through `police.whenEnded`. A car that crashed, or stood across the street, finds back into a lane or leaves once nobody looks (`recover`, `comeRound`). `?bench=1&load=1&chase=1` times a full chase.
+who does not move is seen from less far. `police/respray.js` paints the car at the auto parts shop. `police/arrest.js` catches who stands still for three seconds beside a police car or an officer on foot, and `police/officer.js` draws the officer who gets out; the player then stands before the
+offices, and it has cost a small part of the money (`OWNING.arrest`). `police/duty.js` says when there are police at all. `police/advice.js` explains the first call, chase and search, once for each player (`told` in the save). Every observation carries the time when it was made (`police.now`): an older one raises the level and changes nothing else. Whoever keeps knowledge of a crime apart drops it through `police.whenEnded`. A car that crashed, or stood across the street, finds back into a lane or leaves once nobody looks (`recover`, `comeRound`). `?bench=1&load=1&chase=1` times a full chase.
 
 **People in the street.** `walkers/pavements.js` makes a line along every pavement and one along the boardwalk, joined at the crossings and by straight ways past the houses; `CROWD.beside`: of those who appear, half do so in the street the player is in; `places.js` lists real benches, tables, shop
 windows, stalls and bus stops beside them. `walkers.js` is data only: each person has a role (`CROWD.roles`), picks a place that suits the hour, the weather

@@ -213,7 +213,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
       breath.update(dt);
       signals.update();
       const { state, boarding } = ctx.player;
-      mixer.setInside(ctx.cameraRig.view === 'first' && state.vehicleId !== null && !boarding); // the door is open until then
+      mixer.setInside(Boolean(ctx.garage?.inside) || (ctx.cameraRig.view === 'first' && state.vehicleId !== null && !boarding)); // the door is open until then
       since += dt;
       const passed = since;
       const move = since >= AUDIO.update;

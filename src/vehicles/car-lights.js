@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CITY_LIGHTS } from '../config.js';
 import { shared } from '../world/shader-kit.js';
-import { beamLeft } from './damage.js';
+import { beamLeft, lampLeft } from './damage.js';
 
 const { car: SPEC, beam } = CITY_LIGHTS;
 
@@ -45,14 +45,12 @@ export function createCarLights(ctx) {
     for (const side of [-1, 1]) {
       const lamp = side < 0 ? 0 : 1;
       const turning = blink && (car.blink === side || car.state === 'stunned');
-      if (damage?.lamps.front[lamp] ?? true) {
-        if (dark) glow(render, front, side, SPEC.head, dark);
-        if (turning) glow(render, front, side, SPEC.turn, 1);
-      }
-      if (!(damage?.lamps.back[lamp] ?? true)) continue;
-      if (turning) glow(render, back, side, SPEC.turn, 1);
-      else if (brake) glow(render, back, side, SPEC.brake, 1);
-      else if (dark) glow(render, back, side, SPEC.tail, dark);
+      const [head, tail] = [lampLeft(damage, 'front', lamp), lampLeft(damage, 'back', lamp)];
+      if (dark) glow(render, front, side, SPEC.head, dark * head);
+      if (turning) glow(render, front, side, SPEC.turn, head);
+      if (turning) glow(render, back, side, SPEC.turn, tail);
+      else if (brake) glow(render, back, side, SPEC.brake, tail);
+      else if (dark) glow(render, back, side, SPEC.tail, dark * tail);
     }
     if (car.reverse > 0) glow(render, back, 1, SPEC.reverse, 1);
   };
@@ -73,10 +71,10 @@ export function createCarLights(ctx) {
       lampsOn(on, car, speed);
       for (const side of [-1, 1]) {
         const lamp = side < 0 ? 0 : 1;
-        if (dark && (damage?.lamps.front[lamp] ?? true)) glow(render, front, side, SPEC.head, dark);
-        if (!(damage?.lamps.back[lamp] ?? true)) continue;
-        if (on.brake) glow(render, back, side, SPEC.brake, 1);
-        else if (dark) glow(render, back, side, SPEC.tail, dark);
+        const tail = lampLeft(damage, 'back', lamp);
+        if (dark) glow(render, front, side, SPEC.head, dark * lampLeft(damage, 'front', lamp));
+        if (on.brake) glow(render, back, side, SPEC.brake, tail);
+        else if (dark) glow(render, back, side, SPEC.tail, dark * tail);
       }
       if (on.reverse) glow(render, back, 1, SPEC.reverse, 1);
       const beams = dark * beamLeft(damage);
