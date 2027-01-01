@@ -93,11 +93,11 @@ tools/stamp.py      file versions and sizes in index.html
 
 ## Systems in detail
 
-**Start.** `index.html` loads only `ui/title.js` (the city name) and `start.js`. `start.js` stops with a
-message on a device with touch and no fine pointer, in a browser without import maps, and without
-WebGL 2. Otherwise it fetches every game file, counting bytes for the bar, and then adds `main.js`; the
-modules come from the browser's cache. `createGame` pauses between steps (`build-progress.js`), so the bar
-also moves while the city is built. Those pauses use messages, since animation frames stop in a hidden tab.
+**Start.** `index.html` starts `ui/title.js` and `start.js`. The loader checks module support and
+WebGL 2, then starts the stamped entry and requests its dependencies with `modulepreload`.
+The bar counts the stamped size of each completed module. Browsers without preload support
+load dependencies through the entry. Late events cannot overwrite building progress.
+`createGame` yields between steps via messages so the bar moves even when animation frames stop.
 
 **File versions.** `tools/stamp.py` follows the imports from `main.js` and writes an import map that gives
 each module the address `file.js?v=<hash>`. Relative imports are looked up in that map too, so no module
@@ -594,7 +594,11 @@ answer after a moment: `answer()` picks look, step back, shout, flee, film or he
 `REACT.forget` seconds. Somebody in the way of the player's car jumps aside, or not in time: then they fall, lie, sit up and get up, and badly hurt ones stay sitting until helped.
 At most `REACT.fall.most` lie at once, the rest are only pushed. Taking a car that somebody drives puts the driver on the ground beside it (`driver_pulled_out`) and lets a passenger run.
 
-## City and eastern region (0.5.0)
+## City and eastern region (0.5.1)
+
+The tall lamps at the mill use the streetlight texture. The shader raises the height cutoff
+around the hoist. Content version 4 keeps version 3's side-run key because the added props
+are outside the courses. The race and handling versions stay at 2.
 
 The map runs from −500 to 1500 on x and −1000 to 1000 on z, in metres. The city keeps its origin.
 The city plan supplies a seed and a junction height on the map to the east module worker at startup.

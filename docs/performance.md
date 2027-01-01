@@ -632,7 +632,9 @@ the others are one run each (low: six at night, three in a chase). The last colu
 | ultra | 0.4.6 | 16.38 / 8.6, 17.0 | 13.24 / 5.9, 17.0 | 16.58 / 9.6, 17.2 | 16.19 / 7.9, 16.9 |
 | ultra | 0.5.0 | 16.46 / 8.4, 17.2 | 13.25 / 5.5, 16.9 | 16.39 / 8.4, 17.3 | 14.36 / 3.1, 17.0 |
 
-Every limit is met but one: one of six runs on low at night had a single frame of 33.5 ms. It did not come back in the five repeats. Cause unknown.
+The first picture missed its target too. On high it took 2.49 s against 2.20 s in v0.4.0.
+The eastern straight also exceeded 11 ms GPU p95 on medium and high without added load.
+One of six runs on low at night had a single frame of 33.5 ms. It did not come back in the five repeats. Cause unknown.
 No run on the eastern straight had a frame over 17 ms. One chase on low took 12.1 ms of GPU; two repeats took 6.8.
 
 On high, five page loads each in turn, v0.4.0 and v0.5.0: first picture after 2.20 and 2.49 s (median), the graphics cost of the view at the start 6.13 and 6.57 ms.
@@ -644,3 +646,63 @@ Use the benchmark with `route=ring` for the long eastern straight. This checks s
 Also drive the bends and junctions by hand. Compare first picture against 0.4.0 in alternating runs
 at the same resolution, on mains power with other applications idle. Record the worst frame as well
 as the frame count over 20 ms. A desktop run on phone settings cannot establish phone performance.
+
+### Repair check for v0.5.1
+
+These timings describe the first release candidate. The final build restored the original
+city tree geometry, kept the lighter trees in the east and added module error handling.
+Final build timings are unverified because other windows covered the benchmark.
+
+On 2027-01-01, plugged in, visible Chrome, Intel Graphics 0x7DD5, 1920×1080.
+The local server alternated v0.5.0 and v0.5.1 for each case. Each drive measured 20 seconds.
+We replaced three pairs after foreground checks caught reminders or Teams above Chrome.
+All 64 accepted runs reported 60 fps and zero frames over 20 ms. Ordinary desktop apps
+remained open. No other test ran alongside the timings.
+
+Each cell gives GPU p95 / CPU p95, then worst frame in ms. Load uses three runs, with the
+median of each p95 and the worst frame across all three. Other cells use one run each.
+Night is 22:00 in a storm. Load, night and chase use `load=1` downtown. The last three
+columns use `route=ring` without load, with load, then with load at night in a storm.
+
+| Level | Version | Load | Night storm | Chase | Ring | Ring loaded | Ring loaded in storm |
+|---|---|---|---|---|---|---|---|
+| low | 0.5.0 | 7.08 / 4.2, 17.0 | 7.81 / 4.4, 16.9 | 6.88 / 4.5, 16.9 | 9.49 / 2.6, 16.9 | 9.78 / 3.0, 19.5 | 10.58 / 3.0, 17.0 |
+| low | 0.5.1 | 6.84 / 4.3, 17.0 | 7.56 / 4.5, 16.8 | 6.81 / 4.3, 16.9 | 8.46 / 2.9, 16.8 | 8.39 / 2.7, 16.9 | 9.61 / 2.9, 16.9 |
+| medium | 0.5.0 | 9.73 / 5.8, 16.9 | 9.13 / 5.4, 16.9 | 9.65 / 5.2, 17.0 | 12.39 / 3.0, 16.9 | 12.29 / 3.5, 17.0 | 11.41 / 3.2, 16.9 |
+| medium | 0.5.1 | 9.18 / 5.2, 17.1 | 8.78 / 5.0, 16.9 | 9.31 / 6.3, 16.9 | 10.88 / 3.0, 16.9 | 11.14 / 3.2, 16.9 | 10.31 / 3.6, 16.9 |
+| high | 0.5.0 | 10.11 / 5.8, 17.0 | 9.28 / 5.3, 16.9 | 10.07 / 5.6, 16.8 | 12.99 / 3.0, 17.0 | 12.87 / 3.4, 17.5 | 11.77 / 3.6, 16.9 |
+| high | 0.5.1 | 9.79 / 5.6, 17.5 | 9.10 / 5.3, 16.9 | 10.19 / 10.7, 16.9 | 11.49 / 3.1, 17.2 | 11.42 / 3.4, 16.9 | 10.68 / 3.3, 16.9 |
+| ultra | 0.5.0 | 16.36 / 8.0, 17.0 | 13.73 / 6.1, 17.0 | 16.35 / 8.1, 17.3 | 14.25 / 3.3, 16.9 | 13.88 / 3.5, 16.9 | 14.65 / 3.7, 17.0 |
+| ultra | 0.5.1 | 16.27 / 8.8, 16.9 | 13.67 / 5.6, 16.9 | 16.60 / 8.7, 18.9 | 13.80 / 3.4, 16.9 | 14.03 / 3.5, 16.9 | 14.48 / 3.5, 16.9 |
+
+**First picture.** High, city 1, five fresh pages per version in turn. The end point was the
+first animation frame that saw the game loop available. The final pair of medians was
+2.214 s for v0.4.0 and 2.312 s for v0.5.1, 62 ms above the 2.25 s target. During the
+following 1.5 seconds the five page averages came to 58.75 and 59.44 fps, worst frames
+66.7 and 56.0 ms respectively. Those cold frames fall outside the driving benchmark.
+
+Before edits, instrumentation gave 2.254 s and 2.571 s for v0.4.0 and v0.5.0.
+Median phases in ms (individual medians need not sum to the total) were 629 / 624 until
+the entry reached the progress setup, 483 / 491 through initial world setup, 41 / 104
+until vehicle creation, 430 / 618 from vehicle creation through activities, east attachment
+and other systems, 284 / 264 through chunk preload, and 427 / 419 in warm-up.
+Only 8 ms of the new path was spent waiting at the worker join. The largest increase
+was building systems. The marks cannot separate all costs inside that interval.
+
+Starting the module graph directly with preload links cut a second fetch pass on the local
+server. That trial took 2.294 s against 2.269 s. Starting shader compilation before chunk
+building took 2.384 s against 2.283 s, so the original warm-up order stays. The combined
+network still has to exist for routes and activities at startup. A separate five-pair
+high comparison of v0.5.0 and v0.5.1 with `gpu-cost.js` measured 7.05 and 6.98 ms for
+the worst view and 2.485 and 2.278 s for startup. Hosted and physical phone timings remain unmeasured.
+
+**Tree cost.** Removing eastern trees only for diagnosis took loaded medium from 12.50 to
+7.72 ms. The first lighter branches and crowns cut loaded high from 13.09 to 12.13 ms.
+The second attempt spread fewer leaf cards toward the canopy surface and drew close foliage
+first. It measured 11.60 ms on high and 10.92 on medium before the scenery edits. A high
+storm frame reached 49.9 ms during that trial. Its cause is unknown. In the final comparison
+the daytime loaded road still missed 11 ms by 0.14 ms on medium and 0.42 ms on high.
+Both storm runs met 11 ms. Ultra loaded daylight rose 0.15 ms on the ring. High chase CPU
+p95 rose from 5.6 to 10.7 ms in the replacement pair. Single runs do not establish a trend.
+The field revision removed 128 structure records and 16 painted rectangles in city 1.
+The solid structure list matched. Separate field GPU cost was not measured.

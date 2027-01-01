@@ -66,19 +66,21 @@
   }
 
   function failed(error) {
+    stopped = true;
     if (window.console) console.error(error);
-    message('Download failed', 'Part of the game could not be downloaded. Check your connection and try again.', 'Try again', function () {
+    message('Could not start the game', 'Part of the game failed to load. Check your connection and try again.', 'Try again', function () {
       location.reload();
     });
   }
 
+  var stopped = false; // Ignore late preload events once building starts or loading fails.
   function download() {
     var sizes = JSON.parse(document.getElementById('file-sizes').textContent);
-    var main = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports['./src/main.js'];
+    window.gameLoader.entry = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports['./src/main.js'];
     var files = Object.keys(sizes);
     var total = 0;
     var loaded = 0;
-    var stopped = false; // one file failed: the others must not write over the message
+
     files.forEach(function (file) { total += sizes[file]; });
     bar.hidden = false;
 
@@ -90,35 +92,26 @@
       status.textContent = 'Loading the game… ' + Math.round(share * 100) + '%';
     }
 
-    // Read to the end so the browser keeps the file; the modules then come from its cache.
-    function get(file) {
-      return fetch(file).then(function (response) {
-        if (!response.ok) throw new Error(file + ': ' + response.status);
-        if (!response.body) return response.arrayBuffer().then(function (data) { add(data.byteLength); });
-        var reader = response.body.getReader();
-        function next() {
-          return reader.read().then(function (part) {
-            if (part.done) return undefined;
-            add(part.value.length);
-            return next();
-          });
-        }
-        return next();
-      });
+    // Populate the module map directly. A separate fetch pass downloads the graph
+    // twice on no-store servers. Older browsers can load the entry on its own.
+    function preload(file) {
+      var link = document.createElement('link');
+      link.rel = 'modulepreload';
+      link.href = file;
+      link.onload = function () { add(sizes[file]); };
+      document.head.appendChild(link);
     }
 
     add(0);
-    Promise.all(files.map(get)).then(function () {
-      status.textContent = 'Building the city…';
-      var script = document.createElement('script');
-      script.type = 'module';
-      script.src = main;
-      script.onerror = function () { failed(new Error('Could not load ' + main)); };
-      document.body.appendChild(script);
-    }).catch(function (error) {
-      stopped = true;
-      failed(error);
-    });
+    var rel = document.createElement('link').relList;
+    if (rel && rel.supports && rel.supports('modulepreload')) files.forEach(preload);
+    var script = document.createElement('script');
+    script.type = 'module';
+    // Keep import() inside the module so old browsers can still parse this loader.
+    // The import map selects the stamped entry. The promise also catches syntax
+    // and evaluation errors that do not fire a script element's error event.
+    script.textContent = 'import(window.gameLoader.entry).catch(window.gameLoader.failed);';
+    document.body.appendChild(script);
   }
 
   function start() {
@@ -133,7 +126,12 @@
   /** The game reports back here while it builds the city. */
   window.gameLoader = {
     phone: isTouchOnly(), // touch controls, and nothing heavier than a phone can take
-    building: function (share) { progress(DOWNLOAD_SHARE + share * (1 - DOWNLOAD_SHARE)); },
+    failed: failed,
+    building: function (share) {
+      if (!stopped) status.textContent = 'Building the city…';
+      stopped = true;
+      progress(DOWNLOAD_SHARE + share * (1 - DOWNLOAD_SHARE));
+    },
     finished: function () { bar.hidden = true; }
   };
 

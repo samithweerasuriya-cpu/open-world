@@ -33,9 +33,9 @@ export default async function (test) {
       }
       return [...corners.keys()].sort();
     };
-    for (const shape of [0, 1, 2]) {
-      const fine = tree(shape, false);
-      const coarse = tree(shape, true);
+    for (const east of [false, true]) for (const shape of [0, 1, 2]) {
+      const fine = tree(shape, false, east);
+      const coarse = tree(shape, true, east);
       const from = fine.position.view();
       assert(fine.morphs.length === from.length && !coarse.morphs, `tree ${shape}: ${fine.morphs.length} of ${from.length}`);
       const turned = points(from.map((v, i) => v + fine.morphs[i]));

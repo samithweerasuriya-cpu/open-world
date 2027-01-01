@@ -38,6 +38,12 @@ const REAL_013 = '{"version":1,"settings":{"quality":"medium","sensitivity":1.5,
 const REAL_015 = '{"version":2,"settings":{"quality":"medium","sensitivity":1.5,"invertY":false,"frameLimit":null,"limitSuggested":false,"graphics":{},"touch":{"controls":"auto","size":1,"opacity":0.7,"left":false,"gas":false,"vibrate":true},"dayLength":24,"hours24":true,"weather":"auto","volume":0.5,"effects":1,"ambience":1,"muted":false},"races":{"1.1":{"3":{"coupe":88}},"2.1":{"1":{"coupe":61.5,"saloon":70.25},"7":{"offroader":80}}}}';
 
 export default async function (test) {
+  await test('the yard lamps leave v0.5.0 Farm Round times valid', () => {
+    const runs = { '2.2.3': { 1: { produce: 204.5 } } };
+    const save = createSave(storageOf({ [KEY]: JSON.stringify({ version: 2, runs }) }));
+    assert(createRunRecords(save, 1).best('produce') === 204.5);
+  });
+
   await test('two tabs keep the better result, whoever is last', () => {
     for (const order of [[0, 1], [1, 0]]) {
       const storage = storageOf();

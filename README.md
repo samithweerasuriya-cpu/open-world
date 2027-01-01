@@ -31,6 +31,12 @@ the people in the street take it when you drive on the pavement.
 | ![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg) | ![The market square with its stalls, and the clock tower beside the street](docs/media/square.jpg) |
 | **Get away from the police,** if somebody saw what you did. | **Walk across the market square** under the clock tower. |
 
+## New in 0.5.1
+
+The sawmill lights now reach the crane and timber stacks. Follow the eastern straight on foot
+for a striped stall, a table under the trees and mill supplies. Across the valley the rows
+turn with the fields. Loading and tree rendering take less time in our [local measurements](docs/performance.md).
+
 ## New in 0.5.0
 
 | Rillbarrow Farm | Reedwater Jetty |

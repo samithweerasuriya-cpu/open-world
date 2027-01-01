@@ -78,7 +78,10 @@ vec3 nightLight(vec3 at, vec3 n) {
   vec2 spot = (at.xz + n.xz * 2.0 - uCityArea.xy) * uCityArea.z;
   float pool = texture2D(uCityLight, spot).r * 2.0;
   vec2 rim = abs(spot - 0.5);
-  pool *= smoothstep(0.5, 0.44, max(rim.x, rim.y)) * smoothstep(${(lamp.height + 1.5).toFixed(1)}, ${(lamp.height - 3).toFixed(1)}, at.y);
+  // The tall yard lamps reach the hoist. Keep the ordinary cutoff elsewhere.
+  vec2 yard = abs(at.xz - vec2(1310.0, -378.0));
+  float height = at.y - 6.8 * (1.0 - smoothstep(16.0, 24.0, max(yard.x, yard.y)));
+  pool *= smoothstep(0.5, 0.44, max(rim.x, rim.y)) * smoothstep(${(lamp.height + 1.5).toFixed(1)}, ${(lamp.height - 3).toFixed(1)}, height);
   vec3 light = ${vec3(lamp.light)} * pool * (0.38 + 0.62 * max(n.y, 0.0)) * uNight;
   if (uBeam.w > 0.0) {
     vec3 ray = at - uBeam.xyz;

@@ -144,6 +144,11 @@ export function* east(seed, z) {
     box(x + 6.51, row * 1.2, y, 0.04, 0.92, 0.85, 0xc7955e, { solid: false });
   }
   yield;
+  // Light the sawn ends from the aisles, keeping the loading lane clear.
+  for (const x of [1260, 1280, 1300, 1320]) prop('lamp', x, -375, Math.PI / 2);
+  for (const x of [1296, 1324]) {
+    for (const y of [-386, -370]) prop('lamp', x, y, x < 1310 ? -Math.PI / 2 : Math.PI / 2, 2);
+  }
   // Overhead timber hoist above the stack by the saw shed.
   for (const x of [1299, 1321]) {
     for (const y of [-387, -369]) {
@@ -165,24 +170,47 @@ export function* east(seed, z) {
   for (const x of [969, 995]) prop('bench', x, 524);
   prop('lamp', 976, 518);
   paint(980, 646, 6, 260, 0x9c805d, -0.055);
-  for (const [x, y] of [[740, -325], [930, -325], [740, -570], [930, -570], [532, 322], [752, 338], [750, 582], [1160, 622]]) {
-    const shade = rng.pick([0xb69c54, 0x9e8545, 0x808142, 0x969143]);
-    paint(x, y, 156, 204, shade, -0.075);
-    // Break up the skyline without adding physics bodies or individual stalks.
+  // Centre, cross-ploughed, taper at either headland and the gap in the hedge.
+  const fields = [
+    [740, -325, false, 18, -6, 3], [930, -325, true, -16, 8, 8],
+    [740, -570, true, 12, 20, 5], [930, -570, false, -22, 14, 9],
+    [532, 322, false, 8, 24, 7], [752, 338, true, 20, -16, 3],
+    [750, 582, false, -10, -18, 5], [1160, 622, true, -12, 18, 8],
+  ];
+  for (const [x, y, across, left, right, gate] of fields) {
+    const shade = rng.pick([0xc4a35b, 0xa57b41, 0x758449, 0x999644]);
     const height = y < -450 ? 1.15 : x > 800 ? 0.65 : 0.33;
-    for (let i = -72; i <= 72; i += 6) {
-      if (i % 12 === 0) {
-        box(x + i + 2, -0.1, y, 3.6, height, 196, shade, { solid: false, topX: 1.7 });
-        for (const side of [-1, 1]) {
-          if (Math.abs(i) < 12) continue;
-          box(x + i, -0.1, y + side * 104, 12.1, 1.45 + (i % 5) * 0.09, 2.4,
-            i % 24 ? 0x556035 : 0x616936, { solid: false, topZ: 1.3 });
-        }
+    const width = across ? 204 : 156, depth = across ? 156 : 204;
+    // Fit the same footprint with fewer rows. Turn the whole row, including
+    // the soil, hedge and fence, by exchanging the two horizontal axes.
+    const at = (u, v) => across ? [x + v, y + u] : [x + u, y + v];
+    const span = (w, d) => across ? [d, w] : [w, d];
+    const step = width / 12;
+    const previous = new Map();
+    for (let i = 0; i < 12; i++) {
+      const u = (i - 5.5) * step;
+      const cut = (slope) => Math.max(0, slope * (i - 5.5) / 6);
+      const lo = -depth / 2 + cut(left), hi = depth / 2 - cut(right);
+      const mid = (lo + hi) / 2, length = hi - lo;
+      paint(...at(u, mid), ...span(step, length), shade, -0.075);
+      paint(...at(u - step * 0.3, mid), ...span(1.2, length - 2), 0x796341, -0.055);
+      const [cx, cz] = at(u, mid);
+      const [cw, cd] = span(4, length - 6);
+      box(cx, -0.1, cz, cw, height, cd,
+        shade, { solid: false, ...(across ? { topZ: 1.9 } : { topX: 1.9 }) });
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? lo : hi;
+        const [a, b] = at(u, edge);
+        box(a, -0.1, b, 0.21, 1.3, 0.21, wood, { solid: false });
+        if (i && i !== gate && i !== gate + 1) beam(a, 0.73, b, previous.get(side), 0.14, wood);
+        previous.set(side, [a, 0.73, b]);
+        if (i === gate || i === gate + 1 || (side > 0 && i === 0)) continue;
+        const [hx, hz] = at(u, edge + side * 2);
+        const [w, d] = span(step + 0.2, 2.4);
+        box(hx, -0.1, hz, w, 1.15 + ((i + gate) % 5) * 0.16, d,
+          i % 3 ? 0x556035 : 0x6a7038, { solid: false, ...(across ? { topX: 1.3 } : { topZ: 1.3 }) });
       }
-      paint(x + i, y, 1, 202, 0x796341, -0.055);
-      for (const end of [-1, 1]) box(x + i, -0.1, y + end * 102, 0.21, 1.3, 0.21, wood, { solid: false });
     }
-    for (const s of [-1, 1]) box(x, 0.73, y + s * 102, 148, 0.14, 0.14, wood, { solid: false });
     for (let i = 0; i < 9; i++) drum(x + rng.range(-65, 65), -0.1, y + rng.range(-90, 90), 1.7, 1.6, 1.65, 0xc29f58);
     yield;
   }
@@ -246,6 +274,29 @@ export function* east(seed, z) {
     }
     yield;
   }
+  // Use the clear strip between the shoulder posts and the windbreaks.
+  // Append after the groves so their random stream and prop order stay intact.
+  paint(1351, -188, 7, 14, 0x968365, -0.065);
+  prop('stall', 1349, -188, -Math.PI / 2);
+  prop('crate', 1350, -190, 0.2);
+  prop('crate', 1350.8, -190.2, -0.1);
+  prop('aBoard', 1352, -186, 0.45);
+  prop('lamp', 1349, -192, Math.PI);
+  prop('bench', 1349, -184, -Math.PI / 2);
+
+  paint(1369, 268, 7, 12, 0x958771, -0.065);
+  prop('cafeTable', 1369, 267, 0.2);
+  prop('bench', 1371, 270, Math.PI / 2);
+  prop('bin', 1368, 272);
+  prop('lamp', 1371, 265, Math.PI / 2);
+  prop('planter', 1371, 268);
+
+  paint(1350, -512, 6, 10, 0x847965, -0.065);
+  prop('pallet', 1349, -510, 0.2);
+  prop('cableDrum', 1350, -512);
+  prop('cableDrum', 1349, -513, 0.6);
+  prop('barrel', 1351, -514);
+  prop('lamp', 1349, -516, Math.PI);
   return { points, links, structures, props, markings, decals, walks, z };
 }
 

@@ -30,16 +30,16 @@ const unit = (v) => {
   return v.map((c) => c / length);
 };
 
-/** Tapered limb between two points, five-sided. */
-function limb(g, a, b, r0, r1, hex) {
+/** Tapered limb between two points. */
+function limb(g, a, b, r0, r1, hex, sides = 5) {
   const dir = unit(b.map((v, i) => v - a[i]));
   const side = unit([dir[2] + 0.01, 0, -dir[0] + 0.02]);
   const other = [dir[1] * side[2] - dir[2] * side[1], dir[2] * side[0] - dir[0] * side[2], dir[0] * side[1] - dir[1] * side[0]];
   const ring = (p, r, k) => {
-    const t = (k / 5) * Math.PI * 2;
+    const t = (k / sides) * Math.PI * 2;
     return p.map((v, i) => v + (side[i] * Math.cos(t) + other[i] * Math.sin(t)) * r);
   };
-  for (let k = 0; k < 5; k++) g.quad(ring(a, r0, k + 1), ring(a, r0, k), ring(b, r1, k), ring(b, r1, k + 1), hex, BARK_UV);
+  for (let k = 0; k < sides; k++) g.quad(ring(a, r0, k + 1), ring(a, r0, k), ring(b, r1, k), ring(b, r1, k + 1), hex, BARK_UV);
 }
 
 const CROWNS = [
@@ -50,25 +50,31 @@ const CROWNS = [
   { trunk: 2.2, lumps: [[0.1, 4.3, 0, 1.15, 0.8], [1.45, 3.85, 0.45, 0.8, 0.75], [-1.4, 3.95, -0.4, 0.82, 0.75], [-0.5, 3.8, 1.15, 0.78, 0.75], [0.4, 4.05, -1.2, 0.78, 0.75], [0.85, 4.85, -0.35, 0.65, 0.8], [-0.75, 4.95, 0.2, 0.68, 0.8], [0.7, 4.3, 0.95, 0.6, 0.75]] },
 ];
 
-const LEAVES = { cards: 176, size: 0.52, keep: 5, grow: 1.9, inward: 0.2 }; // of keep cards the coarse tree has one, larger and further in
+const CITY_LEAVES = { cards: 176, size: 0.52, keep: 5, grow: 1.9, inward: 0.2, inner: 0.42, outer: 0.88 };
+const EAST_LEAVES = { cards: 84, size: 0.65, keep: 5, grow: 1.78, inward: 0.21, inner: 0.59, outer: 0.9 };
 
 /**
- * Leaf cards scattered through overlapping lumps. Instance colour gives the leaf hue. The coarse tree has a few of the
- * cards of the fine one. The fine one carries in `morphs` how each corner gets there, so that the change is not seen.
+ * The fine crown morphs into the coarse one. The eastern groves use fewer,
+ * larger leaf cards at both distances and one straight taper per branch.
  */
-export function tree(shape, coarse) {
-  const { cards, size, keep, grow, inward } = LEAVES;
+export function tree(shape, coarse, east = false) {
+  const { cards, size, keep, grow, inward, inner, outer } = east ? EAST_LEAVES : CITY_LEAVES;
+  const sides = east ? 3 : 5;
   const g = new GeoBuilder();
   const rng = createRng('tree', shape);
   const { trunk, lumps } = CROWNS[shape];
   const BARK = 0x9a8c7e;
-  limb(g, [0, -0.1, 0], [0.01, 0.3, 0.01], 0.23, 0.15, BARK);
-  limb(g, [0.01, 0.3, 0.01], [0.05, trunk, 0.03], 0.15, 0.115, BARK);
+  limb(g, [0, -0.1, 0], [0.01, 0.3, 0.01], 0.23, 0.15, BARK, sides);
+  limb(g, [0.01, 0.3, 0.01], [0.05, trunk, 0.03], 0.15, 0.115, BARK, sides);
   for (const [x, y, z] of lumps) {
-    // Each branch leaves the trunk steeply and bends outwards.
-    const bend = [x * 0.35 + 0.05, trunk + (y - trunk) * 0.55, z * 0.35 + 0.03];
-    limb(g, [0.05, trunk - 0.12, 0.03], bend, 0.08, 0.05, BARK);
-    limb(g, bend, [x * 0.85, y + 0.1, z * 0.85], 0.05, 0.02, BARK);
+    const start = [0.05, trunk - 0.12, 0.03];
+    const tip = [x * 0.85, y + 0.1, z * 0.85];
+    if (east) limb(g, start, tip, 0.085, 0.02, BARK, sides);
+    else {
+      const bend = [x * 0.35 + 0.05, trunk + (y - trunk) * 0.55, z * 0.35 + 0.03];
+      limb(g, start, bend, 0.08, 0.05, BARK);
+      limb(g, bend, tip, 0.05, 0.02, BARK);
+    }
   }
   const morphs = new Array(g.position.length).fill(0); // the wood stays
   const volume = lumps.reduce((sum, l) => sum + l[3] ** 2, 0);
@@ -80,7 +86,7 @@ export function tree(shape, coarse) {
       const turn = i * 2.39996 + rng.range(-0.3, 0.3);
       const flat = Math.sqrt(1 - h * h);
       const out = [Math.cos(turn) * flat, h, Math.sin(turn) * flat];
-      const depth = rng.range(0.42, 0.88) * r; // inside the lump, so no card sticks out alone
+      const depth = rng.range(inner, outer) * r; // inside the lump, so no card sticks out alone
       const centre = [x + out[0] * depth, y + out[1] * depth * squash, z + out[2] * depth];
       const tilt = unit([out[0] + rng.range(-0.7, 0.7), out[1] + rng.range(-0.5, 0.7), out[2] + rng.range(-0.7, 0.7)]);
       const right = unit([tilt[2], 0.001, -tilt[0]]);
@@ -351,9 +357,10 @@ const PROP_TYPES = {
   scrub: { near: () => scrub(9, false), far: () => scrub(3, true), split: 45, range: 230, material: 'foliage' },
   ...STREET_LIFE,
 };
-for (let i = 0; i < CROWNS.length; i++) {
-  PROP_TYPES[`tree${i}`] = {
-    near: () => tree(i, false), far: () => tree(i, true), split: 62, range: 999, material: 'foliage', shadow: true, blob: 1.1,
+const treeName = (i, east) => `tree${i + (east ? CROWNS.length : 0)}`;
+for (const east of [false, true]) for (let i = 0; i < CROWNS.length; i++) {
+  PROP_TYPES[treeName(i, east)] = {
+    near: () => tree(i, false, east), far: () => tree(i, true, east), split: 62, range: 999, material: 'foliage', shadow: true, blob: 1.1,
   };
 }
 export const PROP_NAMES = Object.keys(PROP_TYPES);
@@ -407,6 +414,7 @@ export function createProps(scene, materials) {
       far: type.far ? makeMesh(buildShape(type.far(), leafy), material, farCount, { color: options.color }) : null,
     };
     types[name].near.receiveShadow = !leafy;
+    if (leafy) types[name].far.renderOrder = 1;
   }
   const blobs = makeMesh(createBlobGeometry(), materials.decals, BLOB_CAPACITY);
   const nearReach = ({ life: street, split }) => (street ? Math.max(PROPS_NEAR, split * reach) : split * reach);
@@ -506,7 +514,7 @@ export function createProps(scene, materials) {
         let hues = STRAWS;
         if (name === 'tree' || name === 'treeRust') {
           hues = name === 'tree' ? GREENS : RUSTS;
-          name = `tree${pick % CROWNS.length}`;
+          name = treeName(pick % CROWNS.length, prop.east);
         }
         matrix.compose(position.set(prop.x, prop.y, prop.z), rotation.setFromAxisAngle(UP, prop.yaw), scale.setScalar(prop.scale));
         const list = (lists[name] ??= { matrices: [], colors: [], ranks: [], props: [], moved: null });
@@ -596,6 +604,8 @@ export function createProps(scene, materials) {
         chunk.distance = Math.max(0, Math.hypot(chunk.x - x, chunk.z - z) - CHUNK_RADIUS);
         inView.push(chunk);
       }
+      // Draw nearby foliage first so it can hide the layers behind it.
+      inView.sort((a, b) => a.distance - b.distance);
       for (const name in types) {
         const { near, far, range, blob } = types[name];
         const share = types[name].life ? life : 1;

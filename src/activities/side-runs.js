@@ -12,7 +12,8 @@ import { CONTENT_VERSION } from '../world/city-plan.js';
 import { formatPair, formatTime, NOT_KEPT, RACE_RULES, roundTime } from './race.js';
 
 /** Results are only compared when they were made on the same streets, with the same handling and the same things to break. */
-export const RUN_RULES = `${RACE_RULES}.${CONTENT_VERSION}`;
+// Content 4 changes scenery off the courses. Keep the records and shared links of 3.
+export const RUN_RULES = `${RACE_RULES}.${CONTENT_VERSION === 4 ? 3 : CONTENT_VERSION}`;
 
 const less = (a, b) => a < b;
 const more = (a, b) => a > b;

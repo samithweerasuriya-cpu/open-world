@@ -6,6 +6,13 @@ import { CAR_NAMES } from '../names.js';
  */
 export const NEWS = [
   {
+    version: '0.5.1', title: 'Along the eastern straight', items: [
+      'Look for the lit crane and timber stacks at the sawmill after dark.',
+      'Pull over by the striped stall or the chairs among the trees. Look across the fields from the farm.',
+      'The game loads faster and the trees take less work to draw.',
+    ],
+  },
+  {
     version: '0.5.0', title: 'East of the city', items: [
       'Drive east past the yards to the new ring road. Visit the farm, the petrol station and the sawmill.',
       'Race through the forest or pick up a delivery at the farm.',

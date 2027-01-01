@@ -160,6 +160,7 @@ export function attachEast(plan, region) {
     }
   }
   for (const kind of ['structures', 'props', 'markings', 'decals']) for (const item of region[kind]) {
+    if (item.type === 'tree' || item.type === 'treeRust') item.east = true;
     plan.chunks.get(CHUNK(item.x) + ',' + CHUNK(item.z))[kind].push(item);
   }
 }
