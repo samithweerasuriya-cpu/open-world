@@ -1,3 +1,4 @@
+import { nearStarts } from './near-starts.js';
 import { HUNTED } from '../police/duty.js';
 import { RACE } from '../config.js';
 import { yawOf } from '../core/transform.js';
@@ -69,6 +70,7 @@ export function formatTime(seconds) {
  */
 export function createRace(ctx, courses) {
   const { events, input, vehicles, player, entities, plan } = ctx;
+  const startsHere = nearStarts(courses, RACE.startReach);
   const records = createRecords(ctx.save, plan.seed);
   const race = {
     courses,
@@ -111,7 +113,16 @@ export function createRace(ctx, courses) {
       race.courseId = course;
       const own = player.state.vehicleId;
       if (own !== null && entities.get(own, 'vehicle').type === car) race.vehicleId = own;
-      else for (const [id, vehicle] of entities.all('vehicle')) if (vehicle.type === car && id !== own) { race.vehicleId = id; break; }
+      else {
+        const waiting = ctx.owned?.waiting.find(([, v]) => v.type === car);
+        race.vehicleId = vehicles.forChallenge(car);
+        if (race.vehicleId === null && waiting) race.vehicleId = ctx.owned.takeOut(waiting[0], race.course.start);
+        if (race.vehicleId === null) return void ctx.hud.toast('That car is unavailable in this city.');
+        if (entities.get(race.vehicleId, 'vehicle').needsRepair) {
+          ctx.navigation.set(578, -310);
+          return void ctx.hud.toast('Repair the car in the barn first. Its location is on your map.', 6);
+        }
+      }
       race.phase = 'finished'; // so that `begin` takes that car
       race.begin();
     },
@@ -156,7 +167,7 @@ export function createRace(ctx, courses) {
       const { x, z } = ctx.focus.position;
       race.atStart = false;
       if (!race.active) {
-        for (const id in courses) {
+        for (const id of startsHere(x, z)) {
           if (Math.hypot(x - courses[id].start.x, z - courses[id].start.z) >= RACE.startReach) continue;
           race.atStart = true;
           if (id !== race.courseId) race.phase = 'idle'; // the result of another course has been read

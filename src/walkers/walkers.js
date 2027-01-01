@@ -40,7 +40,27 @@ export function outAt(minutes, rain = 0) {
 export function createWalkers(ctx, { sight, signals, traffic }) {
   const { plan } = ctx;
   const pavements = createPavements(plan);
-  const places = createPlaces(plan, pavements);
+  const places = [];
+  const byChunk = new Map();
+  let cellX, cellZ;
+  function nearbyPlaces() {
+    const x = Math.floor(ctx.focus.position.x / 128);
+    const z = Math.floor(ctx.focus.position.z / 128);
+    if (x === cellX && z === cellZ) return;
+    cellX = x;
+    cellZ = z;
+    for (const [chunk, list] of byChunk) {
+      if (Math.max(Math.abs(chunk.cx - x), Math.abs(chunk.cz - z)) > 2 && !list.some((p) => p.taken)) byChunk.delete(chunk);
+    }
+    places.length = 0;
+    for (let a = x - 2; a <= x + 2; a++) for (let b = z - 2; b <= z + 2; b++) {
+      const chunk = plan.chunks.get(a + ',' + b);
+      if (!chunk) continue;
+      if (!byChunk.has(chunk)) byChunk.set(chunk, createPlaces({ chunks: [chunk] }, pavements));
+      places.push(...byChunk.get(chunk));
+    }
+  }
+  nearbyPlaces();
   const rng = createRng(plan.seed, 'walkers');
   const isOpen = (crossing) => !traffic?.isClosed(crossing.segment);
 
@@ -127,6 +147,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     const { x: cx, z: cz } = ctx.focus.position;
     let best = null;
     for (let i = 0; i < 14; i++) {
+      if (!places.length) break;
       const place = rng.pick(places);
       if (place.taken || place === person.last || (place.prop && ctx.world.props?.isKnockedOver(place.prop))) continue;
       const away = Math.hypot(place.x - person.x, place.z - person.z);
@@ -576,11 +597,12 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     active.push(person);
     stats.spawned += 1;
   };
+  const trails = plan.region ? pavements.walks.filter((walk) => walk.points[0].x > 420) : [];
   const spawn = (anywhere) => {
     const centre = ctx.focus.position;
     const { hour, rain } = now();
     for (let i = 0; i < (anywhere ? 30 : 10); i++) {
-      if (anywhere && rng.chance(0.4)) {
+      if (anywhere && places.length && rng.chance(0.4)) {
         // Somebody who is already where they wanted to be.
         const place = rng.pick(places);
         const far = Math.hypot(place.x - centre.x, place.z - centre.z);
@@ -597,7 +619,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
       }
       // Many of them in the street the player is in, where they are seen, the others round about.
       const here = beside.length && rng.chance(CROWD.beside.share) ? rng.pick(beside) : null;
-      const walk = here?.walk ?? rng.pick(pavements.walks);
+      const walk = here?.walk ?? rng.pick(centre.x > 470 && trails.length ? trails : pavements.walks);
       const along = here ? here.s + rng.range(-1, 1) * reachNow() : rng.range(0, walk.length);
       if (!walk.closed && (along < 0 || along > walk.length)) continue;
       const s = ((along % walk.length) + walk.length) % walk.length;
@@ -631,7 +653,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     return false;
   };
   const reachNow = () => Math.min(CROWD.reach, (ctx.quality?.viewDistance ?? 400) * 0.6);
-  const wanted = () => Math.round(amount * (share ?? outAt(ctx.clock.minutes, ctx.weather?.now.rain ?? 0)));
+  const wanted = () => Math.round(amount * (ctx.focus.position.x > 470 ? 0.18 : 1) * (share ?? outAt(ctx.clock.minutes, ctx.weather?.now.rain ?? 0)));
   const population = () => {
     sight.aim(ctx.camera, ctx.quality.viewDistance);
     const { x, z } = ctx.focus.position;
@@ -681,6 +703,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     due -= dt;
     if (due <= 0) {
       due = 0.2;
+      nearbyPlaces();
       population();
     }
     for (let i = active.length - 1; i >= 0; i--) {
@@ -769,6 +792,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     },
     fill() {
       if (!amount) return;
+      nearbyPlaces();
       started = true;
       lookAround();
       for (let i = 0; i < 80 && active.length < wanted(); i++) spawn(true);

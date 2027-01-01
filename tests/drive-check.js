@@ -278,7 +278,7 @@ export function safety(game, driving, type = null) {
   // Every land edge, flat out in the car that climbs best.
   s.drive(offroader);
   const rover = s.transform(offroader);
-  report.edges = [[430, 150, -Math.PI / 2], [100, -425, 0], [100, 425, Math.PI], [-262, -425, 0]].map(([x, z, yaw]) => {
+  report.edges = [[1430, g.plan.region.z, -Math.PI / 2], [100, -425, 0], [100, 425, Math.PI], [-262, -425, 0]].map(([x, z, yaw]) => {
     s.place(offroader, x, z, yaw);
     let most = 0;
     s.sim(9, ['forward'], () => {
@@ -305,8 +305,10 @@ export function safety(game, driving, type = null) {
       }
     }
   };
-  for (const id of s.ids().slice(3, 11)) {
-    const p = s.transform(id).position;
+  // Use the first eight city parking sites as before streaming. Live entity order
+  // now includes hidden traffic reserves five kilometres beyond the map.
+  const sites = g.plan.parking.filter((p) => !g.plan.spawn.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 8));
+  for (const p of sites.slice(0, 8)) {
     g.world.preload(p.x, p.z);
     s.sim(0.05);
     // Walk into the nearest wall, then look around.

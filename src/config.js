@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.4.6';
+export const GAME_VERSION = '0.5.0';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -15,7 +15,7 @@ export const CHUNK_MAX = 4;
 export const SEA_LEVEL = -0.75;
 export const PAVEMENT_HEIGHT = 0.15;
 export const DECK_HEIGHT = 0.04; // boardwalk and docks
-export const PLAY_LIMIT = 500; // invisible wall behind the ridge, metres from centre
+export const PLAY_LIMIT = 500; // original city generation extent. Live edges are in world/regions.js.
 
 export const SAFETY = {
   resetAgain: 5, // seconds in which a second R means the road, and in which the message about it is shown
@@ -148,11 +148,11 @@ export const GOAL = { near: 22, shown: 7 };
 
 export const MAP = {
   roomFor: { width: 900, height: 700 }, // in smaller windows the legend begins folded away
-  extent: 520, // metres from the centre to the edge of the drawing
-  pixelsPerMetre: 2,
+  centre: 500, extent: 1020, // metres from the centre to the edge of the drawing
+  pixelsPerMetre: 1,
   footScale: 1.05, // minimap pixels per metre
   carScale: 0.62,
-  minZoom: 0.6,
+  minZoom: 0.25,
   maxZoom: 5,
   arrive: 16, // metres from a waypoint that count as there
   offRoute: 28, // metres from the route before it is planned again
@@ -409,6 +409,7 @@ export const RUMBLE = {
 /** Small activities, see activities/side-runs.js. Metres; slow: m/s below which a parcel counts as delivered. shown: seconds the result stays, tidyEvery: between two tries to put back what somebody stood on. */
 export const RUNS = {
   startReach: 7, shown: 12, tidyEvery: 0.5,
+  produce: { slow: 3 },
   delivery: { stops: 4, apart: 110, radius: 8, slow: 3 },
   smash: { seconds: 60 },
   // slip in degrees, pace in m/s; worth: points for a degree at 1 m/s in a second. keep: seconds a slide may rest and go on.
@@ -582,10 +583,10 @@ export const REACT = {
  */
 export const OWNING = {
   places: 4, more: [500, 700, 1000, 1400],
-  reward: { race: { loop: 380, short: 180, harbour: 320 }, delivery: 250, smash: 180, drift: 220, tow: 380, taxi: 280, trap: 80, boat: 120, photo: 130 },
+  reward: { race: { loop: 380, short: 180, harbour: 320, ring: 450 }, produce: 310, delivery: 250, smash: 180, drift: 220, tow: 380, taxi: 280, trap: 80, boat: 120, photo: 130 },
   best: 0.7, again: 0.5, fade: 0.92, least: 10, cities: 3, shown: 5, enough: { smash: 8, drift: 300 },
-  price: { saloon: 750, offroader: 1700, coupe: 3000, towtruck: 2100, rear: 3300, estate: 3600, wedge: 6500, firetruck: 2600, icecream: 1700, sweeper: 1200, buggy: 1100, bike: 1400 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
-  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150, rear: 150, estate: 160, wedge: 200, firetruck: 180, icecream: 110, sweeper: 110, buggy: 70, bike: 60 },
+  price: { saloon: 750, offroader: 1700, coupe: 3000, towtruck: 2100, rear: 3300, estate: 3600, wedge: 6500, firetruck: 2600, icecream: 1700, sweeper: 1200, roadster: 4200, buggy: 1100, bike: 1400 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
+  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150, rear: 150, estate: 160, wedge: 200, firetruck: 180, icecream: 110, sweeper: 110, roadster: 150, buggy: 70, bike: 60 },
   arrest: { share: 0.05, least: 20, most: 250 }, start: 1000,
   save: { most: 1e9, fold: 48, visits: 40, folded: 40, cars: 24, gone: 20, claims: 1000, deals: 20, recent: 10, settle: [40, 120], rounds: 2 },
 };

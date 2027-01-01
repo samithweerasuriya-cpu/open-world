@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.js';
-import { CARRIER_NAMES, GRAFFITI_WORDS, PLATE_REGION, POSTER_LINES, SHOP_NAMES, STREET_NAMES } from '../names.js';
+import { CARRIER_NAMES, GRAFFITI_WORDS, PLATE_REGION, PLACE_NAMES, POSTER_LINES, SHOP_NAMES, STREET_NAMES } from '../names.js';
 
 const FONT = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
 const rgb = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
@@ -445,7 +445,8 @@ for (let i = 0; i < 4; i++) tiles[`tag${i}`] = rect(i * 512, 512, 512, 256);
 tiles.tag4 = rect(0, 768, 512, 256);
 tiles.arrow = rect(512, 768, 128, 256);
 tiles.busStop = rect(640, 768, 128, 256);
-tiles.carrier0 = rect(1024, 768, 512, 64);
+tiles.carrier0 = rect(1024, 768, 352, 64);
+tiles.fuel = rect(1376, 768, 160, 64);
 tiles.carrier1 = rect(1536, 768, 512, 64);
 const STREETS = [...STREET_NAMES.z, ...STREET_NAMES.x, ...STREET_NAMES.d];
 const SMALL_SIGN = 28; // nine of them in the gap beside the bus stop sign
@@ -672,10 +673,16 @@ export function createDecalAtlas() {
     g.fillStyle = '#2f4d63';
     ['4', '11', '27', '30'].forEach((n, i) => fitText(g, n, 64, 108 + i * 32, 70, 14));
   });
-  CARRIER_NAMES.forEach((name, i) => cell(1024 + i * 512, 768, 512, 64, () => {
+  CARRIER_NAMES.forEach((name, i) => cell(1024 + i * 512, 768, i ? 512 : 352, 64, () => {
     g.fillStyle = 'rgba(226,223,212,0.88)';
-    fitText(g, name, 256, 34, 490, 62, '900');
+    fitText(g, name, i ? 256 : 176, 34, i ? 490 : 340, 62, '900');
   }));
+  cell(1376, 768, 160, 64, () => {
+    g.fillStyle = '#fff3ca';
+    g.fillRect(0, 0, 160, 64);
+    g.fillStyle = '#962a1c';
+    fitText(g, PLACE_NAMES.fuel.toUpperCase(), 80, 34, 150, 32, '900');
+  });
   STREETS.forEach((name, i) => {
     const [x, y] = streetCell(i);
     const h = i < 12 ? 64 : SMALL_SIGN;

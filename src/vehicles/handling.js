@@ -369,7 +369,13 @@ HANDLING.estate = {
   suspension: { stiffness: 18, compression: 2, relaxation: 2.6, restLength: 0.52, travel: 0.42 },
 };
 
-/** The saloon with a stronger engine and brakes. Every car can get away from it: the coupe on the straight, the others off the road and round corners. */
+/** A short, light two-seater. Long top gear for the eastern straight. */
+HANDLING.roadster = {
+  ...HANDLING.coupe, mass: 960, acceleration: 8.6, topSpeed: 196, brake: 10.8, slideLimit: 34,
+  engine: { idle: 970, redline: 6900, gears: [58, 97, 142, 182, 270], lazy: 0.07 },
+};
+
+/** The saloon with a stronger engine and brakes. */
 HANDLING.patrol = {
   ...HANDLING.saloon, mass: 1520, acceleration: 6.2, topSpeed: 160, brake: 10,
   engine: { ...HANDLING.saloon.engine, gears: [50, 86, 124, 158, 240] },

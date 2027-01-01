@@ -1,4 +1,5 @@
-import { PLAYER, PLAY_LIMIT, SAFETY } from '../config.js';
+import { BOUNDS, CITY_EDGE } from '../world/regions.js';
+import { PLAYER, SAFETY } from '../config.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 import { BODIES } from '../vehicles/car-models.js';
 import { WORLD } from '../worlds/world.js';
@@ -10,7 +11,7 @@ const FEET = PLAYER.halfHeight + PLAYER.radius;
  *   fell through the world   player returns to the last safe spot, a car to the nearest road
  *   deep water on foot       back to the last safe spot
  *   deep water in a car      engine floods, then car and driver return to the nearest road
- *   map edge                 the ridge and an invisible wall stop you, with a message
+ *   map edge                 the boundary walls stop you, with a message
  */
 export function createSafetySystem(ctx) {
   const { entities, plan, player, vehicles, hud, input } = ctx;
@@ -103,7 +104,8 @@ export function createSafetySystem(ctx) {
       }
 
       const { x, z } = ctx.focus.position;
-      if (Math.max(Math.abs(x), Math.abs(z)) > PLAY_LIMIT - 8 && edgeToast <= 0) {
+      if (Math.min(x - BOUNDS.west, BOUNDS.east - x, z - BOUNDS.north, BOUNDS.south - z,
+        Math.max(x - CITY_EDGE.x, CITY_EDGE.z - Math.abs(z))) < 8 && edgeToast <= 0) {
         edgeToast = 6;
         hud.toast('Edge of the map');
       }

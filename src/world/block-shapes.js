@@ -1,4 +1,5 @@
 import { PAVEMENT_HEIGHT } from '../config.js';
+import { shapesAt } from '../roads/near-grid.js';
 import { convexPieces, boundsOf, insetPolygon, insidePolygon } from './polygon.js';
 
 export const KERB_WIDTH = 0.2;
@@ -31,7 +32,7 @@ export function shapeGround({ blocks }) {
 
 /** The block a point lies on, or null on the streets and outside the city. */
 export function blockAt({ blocks }, x, z) {
-  for (const block of blocks) {
+  for (const block of shapesAt(blocks, x, z)) {
     if (x < block.x0 || x > block.x1 || z < block.z0 || z > block.z1) continue;
     if (insidePolygon(block.points, x, z)) return block;
   }

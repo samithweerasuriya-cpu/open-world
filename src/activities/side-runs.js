@@ -1,3 +1,4 @@
+import { nearStarts } from './near-starts.js';
 import { HUNTED } from '../police/duty.js';
 import { RUNS } from '../config.js';
 import { streetAt } from '../ui/street-sign.js';
@@ -17,6 +18,7 @@ const less = (a, b) => a < b;
 const more = (a, b) => a > b;
 /** Which way is better and what is counted. The four speed traps have no start: driving past one is enough, see speed-traps.js. */
 export const RUN_KINDS = {
+  produce: { better: less, most: 3600, unit: 'time' },
   delivery: { better: less, most: 3600, unit: 'time' },
   smash: { better: more, most: 9999, unit: 'things' },
   drift: { better: more, most: 999_999, unit: 'points', car: 'coupe' },
@@ -94,6 +96,7 @@ export function createRunRecords(save, seed, rules = RUN_RULES) {
  */
 export function createSideRuns(ctx, plans) {
   const { events, input, player, entities, race, plan } = ctx;
+  const startsHere = nearStarts(plans, RUNS.startReach);
   const records = createRunRecords(ctx.save, plan.seed);
   let blocked = []; // props that could not be put back yet, because somebody stands there
   let due = 0;
@@ -153,7 +156,7 @@ export function createSideRuns(ctx, plans) {
       if (runs.kind === 'drift') return runs.slide > 0 ? `${resultText('drift', runs.count)}, this slide ${Math.round(runs.slide)}` : resultText('drift', runs.count);
       if (runs.kind === 'tow') return runs.onHook ? 'Bring it to the yard and stop there' : 'Back up to the marked car and hook it up';
       if (runs.kind === 'taxi') return `Passenger ${(runs.index >> 1) + 1} of ${plans.taxi.stops.length / 2}: stop ${runs.index % 2 ? 'at' : 'for them at'} ${runs.target.name}`;
-      return `Parcel ${runs.index + 1} of ${plans.delivery.stops.length} to ${runs.target.name}: stop there`;
+      return `Parcel ${runs.index + 1} of ${plans[runs.kind].stops.length} to ${runs.target.name}: stop there`;
     },
     /** Why this car will not do, or ''. */
     refusal(kind) {
@@ -203,7 +206,7 @@ export function createSideRuns(ctx, plans) {
         if (runs.phase !== 'idle') runs.stop();
         return;
       }
-      if (!runs.active && !ctx.garage?.claims) for (const kind in plans) {
+      if (!runs.active && !ctx.garage?.claims) for (const kind of startsHere(x, z)) {
         const { start } = plans[kind];
         if (!race.atStart && exact.hypot(x - start.x, z - start.z) < RUNS.startReach) runs.atStart = kind;
       }
@@ -227,7 +230,7 @@ export function createSideRuns(ctx, plans) {
       }
       if (runs.kind === 'drift') return slideOn(dt);
       if (runs.time >= RUN_KINDS[runs.kind].most) {
-        ctx.hud.toast(runs.kind === 'delivery' ? 'Time is up: the parcels went back' : 'Time is up');
+        ctx.hud.toast((runs.kind === 'delivery' || runs.kind === 'produce') ? 'Time is up: the parcels went back' : 'Time is up');
         return runs.stop();
       }
       if (runs.kind === 'tow') return tow();
@@ -237,7 +240,7 @@ export function createSideRuns(ctx, plans) {
       runs.index += 1;
       if (runs.index < plans[runs.kind].stops.length) {
         events.emit('run_step', { kind: runs.kind, step: runs.index });
-        ctx.hud.toast(runs.kind === 'delivery' ? `Delivered. Next: ${runs.target.name}` : runs.index % 2 ? `To ${runs.target.name}, please` : `Thank you. The next one waits at ${runs.target.name}`);
+        ctx.hud.toast((runs.kind === 'delivery' || runs.kind === 'produce') ? `Delivered. Next: ${runs.target.name}` : runs.index % 2 ? `To ${runs.target.name}, please` : `Thank you. The next one waits at ${runs.target.name}`);
         return;
       }
       const value = roundTime(runs.time);
@@ -321,7 +324,7 @@ export function createSideRuns(ctx, plans) {
     }
   });
   events.on('vehicle_entered', () => {
-    if (runs.wrongCar) ctx.hud.toast(`${runs.kind === 'delivery' ? 'The parcels are in' : 'This only counts in'} the other car: ${CAR_NAMES[entities.get(runs.vehicleId, 'vehicle').type]}`);
+    if (runs.wrongCar) ctx.hud.toast(`${(runs.kind === 'delivery' || runs.kind === 'produce') ? 'The parcels are in' : 'This only counts in'} the other car: ${CAR_NAMES[entities.get(runs.vehicleId, 'vehicle').type]}`);
   });
   events.on('player_knocked_out', () => runs.stop());
   return runs;
@@ -340,6 +343,7 @@ export function resultText(kind, value) {
 export const resultPair = (kind, a, b) => (isTimed(kind) ? formatPair(a, b) : [resultText(kind, a), resultText(kind, b)]);
 
 const CHALLENGES = {
+  produce: (aim) => `finish the farm deliveries in under ${aim}`,
   delivery: (aim) => `deliver the parcels in under ${aim}`,
   smash: (aim) => `break more than ${aim} in ${RUNS.smash.seconds} seconds`,
   drift: (aim) => `slide for more than ${aim} in ${RUNS.drift.seconds} seconds`,

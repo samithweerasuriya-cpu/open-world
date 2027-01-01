@@ -37,6 +37,17 @@ function storageOf(limit = Infinity) {
 }
 
 export default async function challengeTests(test) {
+  await test('a ghost can cross the old edge and return from the far side of the ring', () => {
+    const path = createPath();
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    for (const x of [400, 1360, 400]) path.add({ x, y: 1, z: x === 400 ? -300 : -780 }, q);
+    const read = readPath(path.toText(), 0.15);
+    placeAt(read, 0.15, 0.1, p, q);
+    assert(p.x === 1360 && p.z === -780, 'the far straight does not wrap');
+    placeAt(read, 0.15, 0, p, q);
+    assert(p.x === 400, 'first sample kept');
+  });
   await test('a challenge link comes back as the same city, car and time', () => {
     const link = challengeLink({ seed: 42, car: 'coupe', time: 83.417 }, 'https://example.org/open-world/?seed=9&debug=1&quality=low#x');
     assert(link.startsWith('https://example.org/open-world/?seed=42&race='), link);

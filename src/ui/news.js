@@ -1,8 +1,18 @@
+import { CAR_NAMES } from '../names.js';
+
 /**
  * What the page "What's new" says. A release adds itself in front, in the words of the player; the oldest may go. Next: only what the README announces.
  * @type {{ version: string, title: string, items: string[] }[]}
  */
 export const NEWS = [
+  {
+    version: '0.5.0', title: 'East of the city', items: [
+      'Drive east past the yards to the new ring road. Visit the farm, the petrol station and the sawmill.',
+      'Race through the forest or pick up a delivery at the farm.',
+      'Three more tin boats are hidden out east. Take a walk along the jetty.',
+      `The ${CAR_NAMES.roadster} waits under a sheet in the barn. Get in and use reset twice to get it running.`,
+    ],
+  },
   {
     version: '0.4.6', title: 'New vehicles', items: [
       'Three new cars: a small round one, a tall estate that tows, and one that is lower and faster than all others.',
@@ -36,7 +46,7 @@ export const NEWS = [
 
 /** In this order, without dates. */
 export const NEXT = [
-  ['A bigger map', 'suburbs, farmland, hills and a beach town around the city, with wildlife'],
+  ['A bigger map', 'suburbs, hills and a beach town around the city, with wildlife'],
   ['Better looks, bit by bit', 'finer buildings, shops, harbour and water'],
   ['Combat', 'stylised, with no gore'],
   ['Missions and a story', 'side jobs and a safehouse'],

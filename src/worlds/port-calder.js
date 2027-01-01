@@ -44,7 +44,7 @@ export const PORT_CALDER = {
   rare: { rear: 0.05, estate: 0.04, wedge: 0.015 },
   workhorse: 'towtruck',
   bike: { type: 'bike', count: 6 },
-  specials: ['firetruck', 'icecream', 'sweeper', 'buggy'],
+  specials: ['firetruck', 'icecream', 'sweeper', 'buggy', 'roadster'],
   patrol: 'patrol',
   hazards: { deepWater: true, falls: true },
 };

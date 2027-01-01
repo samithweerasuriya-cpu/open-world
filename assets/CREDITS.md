@@ -82,3 +82,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Countryside (0.5.0)
+
+The game generates the fields, mill, barn, jetty, fuel pumps, racing car and its cover in code. The countryside reuses the existing surface and character assets listed above.

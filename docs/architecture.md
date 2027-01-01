@@ -53,7 +53,8 @@ src/
                     windows, cars and puddles reflect; underfoot.js tells what is underfoot
   render/           last-pass.js: contact shade, reflections and bloom for ultra
   roads/            street-plan.js draws the streets of a seed, road-network.js turns them into junctions, segments and
-                    blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street
+                    blocks, lane-graph.js the lanes; polyline.js and nearest-road.js for anything that follows a street,
+                    near-grid.js finds the few lines or blocks near a place, so that a search does not grow with the map
   owning/           ledger.js is the money and the cars of the player, earning.js what pays, goals.js the small goals, garage.js and room.js the garage, owned-cars.js the cars of the player in this city (v0.4.5), deeds.js what opens the papers of the specials (v0.4.6)
   police/           police.js is the one state of the police, wanted.js the level, witnesses.js who tells them, patrols.js their cars, chase.js and roadblock.js what those do, foot.js officers on foot, arrest.js, officer.js, figure.js, advice.js and respray.js the ends of a chase, duty.js when there are any (v0.4)
   player/           on-foot controller (walker.js moves the capsule), enter and exit, safety rules,
@@ -592,3 +593,30 @@ Cars with somebody at the wheel cannot be hooked. Its engine is the recording of
 answer after a moment: `answer()` picks look, step back, shout, flee, film or help from the temperament, the distance and how wary they already are, which fades in
 `REACT.forget` seconds. Somebody in the way of the player's car jumps aside, or not in time: then they fall, lie, sit up and get up, and badly hurt ones stay sitting until helped.
 At most `REACT.fall.most` lie at once, the rest are only pushed. Taking a car that somebody drives puts the driver on the ground beside it (`driver_pulled_out`) and lets a passenger run.
+
+## City and eastern region (0.5.0)
+
+The map runs from −500 to 1500 on x and −1000 to 1000 on z, in metres. The city keeps its origin.
+The city plan supplies a seed and a junction height on the map to the east module worker at startup.
+If workers fail, the same generator yields between groups of scenery, giving the browser a turn every
+two milliseconds of work. Only plain records cross the worker boundary.
+
+Plan the old courses, activities, traps and finds before calling attachEast. The combined network
+keeps the old lanes and appends new lanes and turns at the gate. Route searches, traffic, police and
+both maps use the combined plan. Only the new circuit uses the outer lanes for a race.
+The old ghost format uses 2 cm steps. A horizontal coordinate outside 655 m switches the recording
+to 5 cm horizontal steps and adds a leading tilde. Height and rotation keep their old precision.
+
+Parked cars keep a reserved number, colour and home. On leaving a cell the game can release their
+components and reuse the visual slots. A moved car keeps its pose and wear. Active cars, owned cars,
+the last driven car, the car on the hook, job and race cars and unique vehicles stay available.
+Walkers look up their waiting places nearby and activities reuse a pool of markers.
+
+The map extent includes two closed corners. West of x = 420 the original ridges and invisible
+walls still stop the player at z = ±500. The eastern road leaves the old outer junction at x = 405.
+During attachment only, clear its shoulders and slide any obstructing power mast along the line
+with both of its crossbars. The city generator and its random streams stay independent of the region.
+
+The road mesh and colliders use the same clipped bend polygons. The surface lookup checks the
+unclipped polygons for footsteps, tyre sounds, dust and tracks. Hedges, crops and mailboxes share
+the scenery batches without adding physics bodies. Trees still use the normal prop system.

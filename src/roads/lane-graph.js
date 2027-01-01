@@ -1,4 +1,5 @@
 import * as exact from '../core/exact-math.js';
+import { linesNear } from './near-grid.js';
 import { closestOn, cutLine, directionFrom, lengthsOf, meeting, offsetLine, pointAlong, simplify, tightestRadius } from './polyline.js';
 
 /**
@@ -165,6 +166,12 @@ function turnPoints(from, to, turn, junction) {
   return points;
 }
 
+const lanes = new WeakMap(); // edges -> only the lanes among them
+const lanesOf = ({ edges }) => {
+  if (!lanes.has(edges)) lanes.set(edges, edges.filter((edge) => edge.kind === 'lane'));
+  return lanes.get(edges);
+};
+
 /**
  * Closest point on any lane, with the lane's direction.
  * @returns {{ x: number, z: number, dirX: number, dirZ: number, edge: any, along: number, distance: number }}
@@ -172,8 +179,7 @@ function turnPoints(from, to, turn, junction) {
 export function nearestLanePoint(graph, x, z) {
   let best = null;
   let spare = {};
-  for (const edge of graph.edges) {
-    if (edge.kind !== 'lane') continue;
+  for (const edge of linesNear(lanesOf(graph), x, z)) {
     const found = closestOn(edge, x, z, spare);
     if (best && !exact.clearlyLess(found.distance, best.distance)) continue;
     spare = best ?? {};

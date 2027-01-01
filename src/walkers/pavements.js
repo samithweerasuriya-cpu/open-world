@@ -1,4 +1,5 @@
 import * as exact from '../core/exact-math.js';
+import { linesNear } from '../roads/near-grid.js';
 import { closestOn, lengthsOf, pointAlong } from '../roads/polyline.js';
 import { distanceToEdge, insetPolygon, withoutRepeats } from '../world/polygon.js';
 import { PROP_BEHAVIOUR } from '../world/prop-behaviour.js';
@@ -79,7 +80,7 @@ export function createPavements(plan) {
   /** The pavement a point lies on. */
   const nearest = (x, z, most = 2.4) => {
     let best = null;
-    for (const walk of walks) {
+    for (const walk of linesNear(walks, x, z)) {
       closestOn(walk, x, z, found);
       if (found.distance < most && (!best || found.distance < best.distance)) best = { walk, s: found.along, across: found.across, distance: found.distance, x: found.x, z: found.z };
     }
@@ -91,6 +92,7 @@ export function createPavements(plan) {
     walk.nodes.push(node);
     return node;
   };
+  for (const path of plan.region?.walks ?? []) addWalk(path, false);
   for (const segment of network.segments) {
     if (segment.kind === 'outer') continue;
     for (const [s, junction, atStart] of [[segment.startClear + STRIPES, segment.a, true], [segment.length - segment.endClear - STRIPES, segment.b, false]]) {

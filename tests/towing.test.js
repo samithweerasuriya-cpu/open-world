@@ -18,7 +18,7 @@ import { assert } from './run.js';
 const between = (value, from, to, what) => assert(value >= from && value <= to, `${what}: ${value.toFixed(2)}, not ${from} to ${to}`);
 
 /** A paved yard with the real cars, their bodies and the real winch, and nothing else of the game. */
-async function createYard() {
+async function createYard(stream = false) {
   const physics = await createPhysics();
   const { RAPIER, world: bodies } = physics;
   bodies.createCollider(RAPIER.ColliderDesc.cuboid(400, 1, 400).setTranslation(0, -1, 0).setFriction(0.8).setCollisionGroups(0x0001ffff));
@@ -35,6 +35,12 @@ async function createYard() {
       axis: (a, b) => Number(held.has(b)) - Number(held.has(a)),
     },
   };
+  if (stream) {
+    ctx.east = { z: 0 };
+    ctx.focus = { position: { x: 0, z: 0 } };
+    solid = (x) => x < 78;
+    for (let x = 80; x < 200; x += 10) ctx.plan.parking.push({ x, z: 0, dirX: 0, dirZ: -1 });
+  }
   const vehicles = (ctx.vehicles = createVehicleSystem(ctx));
   const towing = (ctx.towing = createTowing(ctx));
   const told = [];
@@ -191,6 +197,26 @@ export default async function towingTests(test) {
     assert(sum === 83238583, `handling of the first three: ${sum}`);
   });
 
+  await test('parked cars release their components, preserving the hook and both activities', async () => {
+    const { ctx } = await createYard(true);
+    const cars = ctx.entities.all('vehicle');
+    const ids = [...cars].filter(([, v]) => v.home.x >= 80 && !WORLD.specials.includes(v.type)).map(([id]) => id);
+    const n = cars.size;
+    const barn = ctx.vehicles.specials.find((id) => cars.get(id).type === 'roadster');
+    assert(cars.get(barn)?.needsRepair, 'the barn racer needs a repair');
+    ctx.towing.state.vehicleId = ids[0];
+    ctx.race = { vehicleId: ids[1] };
+    ctx.runs = { vehicleId: ids[2], carId: ids[3] };
+    for (let i = 0; i < 10; i++) {
+      ctx.focus.position.x = -1200;
+      ctx.vehicles.fixedUpdate(1 / 60);
+      assert(cars.size === n - ids.length + 4 && ids.slice(0, 4).every((id) => cars.has(id)), 'only the protected cars remain');
+      ctx.focus.position.x = 0;
+      ctx.vehicles.fixedUpdate(1 / 60);
+      assert(cars.size === n && ids.every((id) => cars.has(id)), 'same cars once');
+      assert(cars.get(barn)?.needsRepair && [...cars.values()].filter((v) => v.type === 'roadster').length === 1, 'same barn racer once');
+    }
+  });
   const yard = await createYard();
   const { towing, run, press, pose, told, truck } = yard;
   const { state } = towing;

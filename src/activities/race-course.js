@@ -94,6 +94,37 @@ export function planCourse({ seed, network }) {
   return courseOf(network, startLane, edges);
 }
 
+/** Follow the ring clockwise. Sample the long straights too, so a field cannot bypass a corner.
+ * @param {object} network extended lane graph */
+export function planRing({ graph, segments }) {
+  const lanes = segments.filter((s) => s.rural).slice(1, -1).map((s) => graph.edges.find((e) => e.segment === s.id && e.forward));
+  const start = lanes[0];
+  const points = [pointAlong(start, start.length / 2)];
+  const checkpoints = [];
+  let length = 0;
+  function append(p, gate = false) {
+    const last = points.at(-1);
+    length += exact.hypot(p.x - last.x, p.z - last.z);
+    points.push({ x: p.x, z: p.z });
+    if (gate) checkpoints.push({ x: p.x, z: p.z, at: points.length - 1, radius: 7 });
+  }
+  for (let i = 0; i <= lanes.length; i++) {
+    const lane = lanes[i % lanes.length];
+    const from = i ? 0 : lane.length / 2;
+    const end = i === lanes.length ? lane.length / 2 : lane.length;
+    const bend = lane.points.length > 2;
+    const n = Math.ceil((end - from) / (bend ? 9 : 120));
+    for (let j = 1; j < n; j++) append(pointAlong(lane, from + j * (end - from) / n), !bend || j === Math.floor(n / 2));
+    if (i === lanes.length) break;
+    if (!bend) append(pointAlong(lane, end - 25), true);
+    const next = lanes[(i + 1) % lanes.length];
+    const turn = graph.nodes[lane.to].out.map((id) => graph.edges[id]).find((e) => e.to === next.from);
+    for (const p of turn.points) append(p);
+  }
+  append(points[0], true);
+  return { start: points[0], points, length, checkpoints };
+}
+
 /** The line and the checkpoints of a loop of lanes that ends where it began. */
 function courseOf({ segments }, startLane, edges) {
   const line = middle(startLane);

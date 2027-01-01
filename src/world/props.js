@@ -395,7 +395,7 @@ export function createProps(scene, materials) {
     return mesh;
   };
   const types = {};
-  const CAPACITY = { lamp: [220, 1100], scrub: [260, 1500], rubble: [420], bin: [360], bollard: [160] };
+  const CAPACITY = { tree: [320, 1100], lamp: [220, 1100], scrub: [260, 1500], rubble: [420], bin: [360], bollard: [160] };
   for (const [name, type] of Object.entries(PROP_TYPES)) {
     const leafy = type.material === 'foliage';
     const material = materials[type.material ?? 'plain'];

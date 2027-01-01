@@ -155,6 +155,12 @@ export function createCityLights(scene, plan, props, signs = []) {
   let hadCar = 0;
   return {
     lamps,
+    addLamps(places) {
+      for (const prop of places) if (prop.type === 'lamp') {
+        const arm = lamp.arm * prop.scale;
+        lamps.push({ x: prop.x - Math.sin(prop.yaw) * arm, y: prop.y + lamp.height * prop.scale, z: prop.z - Math.cos(prop.yaw) * arm, prop });
+      }
+    },
     doors,
     picture,
     get glowCount() {

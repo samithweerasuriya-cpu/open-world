@@ -43,15 +43,19 @@ export function createMarkers(ctx) {
     mesh.position.set(spot.x, Math.max(0.03, plan.terrain.height(spot.x, spot.z)), spot.z);
     mesh.scale.set(radius, 1, radius);
   };
-  const startRing = (spot, height, radius) => {
-    const ring = make(0x5fc2b0, height);
-    put(ring, spot, radius);
-    return ring;
+  const starts = [];
+  const showStarts = (items, height, radius, count) => {
+    const { x, z } = ctx.focus.position;
+    for (const id in items) {
+      const { start } = items[id];
+      if (Math.hypot(x - start.x, z - start.z) > ctx.quality.viewDistance) continue;
+      const ring = starts[count] ??= make(0x5fc2b0, 1);
+      put(ring, start, radius);
+      ring.scale.y = height;
+      count++;
+    }
+    return count;
   };
-  const starts = [
-    ...Object.values(race.courses).map((course) => startRing(course.start, 3, 3.2)),
-    ...Object.values(runs.plans).map((plan) => startRing(plan.start, 2.4, 2.6)),
-  ];
   let time = 0;
   return {
     update(dt) {
@@ -63,7 +67,8 @@ export function createMarkers(ctx) {
       const car = ctx.leftCar.position;
       put(ownCar, car && Math.hypot(car.x - ctx.focus.position.x, car.z - ctx.focus.position.z) > LEFT_CAR.ring ? car : null, 3); // beside it the ring would be in the way
       put(waypoint, navigation.waypoint, 2.2);
-      for (const ring of starts) ring.visible = !race.active && !runs.active;
+      const shown = race.active || runs.active ? 0 : showStarts(runs.plans, 2.4, 2.6, showStarts(race.courses, 3, 3.2, 0));
+      for (let i = shown; i < starts.length; i++) starts[i].visible = false;
       current.material.opacity = 0.85 + 0.15 * Math.sin(time * 4);
     },
   };

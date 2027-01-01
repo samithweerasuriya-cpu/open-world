@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BOUNDS } from './regions.js';
 import { createRng } from '../core/rng.js';
 import { GeoBuilder } from './geo-builder.js';
 import { shared, SHARED_GLSL } from './shader-kit.js';
@@ -26,7 +27,7 @@ export function createSkyline(scene, seed) {
         const height = low * rng.range(0.6, 1) + (high - low) * group;
         const [w, d] = [rng.range(14, 34), rng.range(14, 30)];
         const off = away + rng.range(-25, 25);
-        const [x, z] = side === 'east' ? [off, along] : [along, side === 'north' ? -off : off];
+        const [x, z] = side === 'east' ? [BOUNDS.east + off - 500, along] : [along, side === 'north' ? BOUNDS.north - off + 500 : BOUNDS.south + off - 500];
         g.alpha = Math.min(0.95, haze + rng.range(-0.05, 0.05));
         g.box(x, -5, z, w, height, d, 0xffffff);
         if (rng.chance(0.4)) g.box(x, height - 5, z, w * 0.55, rng.range(4, 14), d * 0.55, 0xffffff);

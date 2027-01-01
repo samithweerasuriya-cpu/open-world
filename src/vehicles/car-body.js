@@ -29,6 +29,9 @@ STYLES.estate = {
 STYLES.wedge = {
   front: [0.56, 2.7], back: [0.3, 3.8], nose: 0.19, tail: 0, crown: 0.02, roof: 0.03, lamp: 0.09, flare: 0.03, pillar: [0.72, 0.4], posts: [], doors: 1, sill: -0.02, fender: 0.06, lift: 0.085,
 };
+STYLES.roadster = {
+  ...STYLES.coupe, front: [0.77, 2.25], back: [0.58, 2.35], nose: 0.125, tail: 0.055, crown: 0.06, flare: 0.04,
+};
 STYLES.buggy = {
   front: [0.62, 2.6], back: [0.46, 2.9], nose: 0.05, tail: 0.02, crown: 0.03, roof: 0.03, lamp: 0.04, flare: 0.03, pillar: [0.2, 0.16], posts: [], doors: 1, sill: -0.03, fender: 0.05, lift: 0.07,
 };

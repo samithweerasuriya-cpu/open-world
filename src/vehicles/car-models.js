@@ -86,7 +86,14 @@ BODIES.sweeper = {
   deck: [0.04, 2.08, 0.72], brushes: [0.78, -2.02],
   colors: [0xa8582a],
 };
-/** Welded from scrap, in the wasteland. cage: pipes instead of a cabin, and only a windscreen. */
+/** An open cockpit with only a windscreen. */
+BODIES.roadster = {
+  like: 'rear', open: true, width: 1.78, length: 4.13, hull: 0.51, clearance: 0.18,
+  cabin: { z0: -0.4, z1: 1.25, t0: -0.12, t1: 1, height: 0.57, width: 1.48, topWidth: 1.33 },
+  wheel: { radius: 0.33, width: 0.24, front: -1.34, back: 1.29, track: 0.77 },
+  eye: [-0.33, 0.57, 0.36], colors: [0x1c5143],
+};
+/** A scrap frame and a windscreen. */
 BODIES.buggy = {
   width: 1.74, length: 3.5, hull: 0.46, clearance: 0.4, cage: true,
   cabin: { z0: -0.8, z1: 0.72, t0: -0.42, t1: 0.6, height: 0.76, width: 1.5, topWidth: 1.2 },
@@ -142,6 +149,7 @@ export const PAINTS = {
 const without = (...ids) => Object.keys(PAINTS).filter((id) => !ids.includes(id));
 /** The choice for each car of the player, ids of PAINTS. */
 export const PALETTE = {
+  roadster: without('slate', 'soot', 'works'),
   saloon: without('ochre', 'plum', 'works'), coupe: without('sand', 'moss', 'works'), offroader: without('plum', 'ash', 'works'), towtruck: without('plum', 'soot', 'ochre'), rear: without('ash', 'works', 'sand'), estate: without('works', 'ochre'), wedge: without('works', 'sand'), buggy: without('rain', 'ash', 'plum'), bike: without('sand', 'works', 'moss'), icecream: without('soot', 'works', 'rust', 'plum'), sweeper: without('soot', 'plum', 'works'), firetruck: without('plum', 'soot', 'moss', 'sand', 'rain'),
 };
 /** Can a car of this type have this colour? */
@@ -173,7 +181,7 @@ export function buildCarGeometry(id) {
   const glass = new GeoBuilder();
   loftSkin(paint, skin);
   const cabin = new GeoBuilder();
-  if (!body.cage) loftCabin(cabin, trim, skin);
+  if (!body.cage && !body.open) loftCabin(cabin, trim, skin);
 
   // Dark underside, narrower between the wheels than the skin, and the wells round the wheels.
   trim.box(0, -belt + 0.02, 0, W * 0.5, H * 0.62, L * 0.86, BLACK, { bottom: true });
@@ -186,7 +194,7 @@ export function buildCarGeometry(id) {
   const g = 0.02;
   const top = belt + c.height;
   const [bw, tw] = [c.width / 2, c.topWidth / 2];
-  if (body.cage) glass.quad([bw - g, belt, c.z0 + g], [-bw + g, belt, c.z0 + g], [-tw + g, top - 0.12, mix(c.z0, c.t0, 0.84) + g], [tw - g, top - 0.12, mix(c.z0, c.t0, 0.84) + g], 0x2a3134);
+  if (body.cage || body.open) glass.quad([bw - g, belt, c.z0 + g], [-bw + g, belt, c.z0 + g], [-tw + g, top - 0.12, mix(c.z0, c.t0, 0.84) + g], [tw - g, top - 0.12, mix(c.z0, c.t0, 0.84) + g], 0x2a3134);
   else glass.hexa([
     [-bw + g, belt, c.z0 + g], [bw - g, belt, c.z0 + g], [bw - g, belt, c.z1 - g], [-bw + g, belt, c.z1 - g],
     [-tw + g, top, c.t0 + g], [tw - g, top, c.t0 + g], [tw - g, top, c.t1 - g], [-tw + g, top, c.t1 - g],
@@ -197,7 +205,14 @@ export function buildCarGeometry(id) {
   const handle = doorPoint(new THREE.Vector3(), id, 1, 0, 'handle').toArray();
   addSides(paint, trim, skin, shape, handle);
   if (body.cage) addCage(trim, skin);
-  else addTop(paint, trim, skin, shape);
+  else if (body.open) {
+    for (const side of [-1, 1]) {
+      trim.box(side * 0.695, belt, -0.26, 0.04, 0.46, 0.05, 0xb0aca0);
+      trim.box(side * 0.4, belt + 0.014, 1.48, 0.32, 0.05, 0.42, 0x1c1a16);
+    }
+    trim.box(0, top - 0.12, -0.16, 1.43, 0.035, 0.04, 0xc7c3b8);
+    trim.box(0, belt + 0.06, 0.9, 1.36, 0.12, 0.23, 0x593728);
+  } else addTop(paint, trim, skin, shape);
   if (body.bar !== undefined) addLivery(trim, skin, body.bar);
   if (body.boom) addDeck(paint, trim, skin, body.boom);
   if (body.cannon) addPump(paint, trim, skin, body);
@@ -312,11 +327,18 @@ function buildFar(id, detail) {
   const { belt, c, W, H, L, wheel, sill, hub, style } = skin;
   const g = new GeoBuilder();
   loftSkin(g, skin);
-  if (!body.cage) loftCabin(g, null, skin);
+  if (!body.cage && !body.open) loftCabin(g, null, skin);
   g.smooth(58);
   if (body.cage) addCage(g, skin, detail);
   const [bw, tw, top] = [c.width / 2 - 0.02, c.topWidth / 2 - 0.02, belt + c.height];
-  if (!body.cage) g.hexa([[-bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z1 - 0.02], [-bw, belt - 0.02, c.z1 - 0.02], [-tw, top, c.t0 + 0.02], [tw, top, c.t0 + 0.02], [tw, top, c.t1 - 0.02], [-tw, top, c.t1 - 0.02]], 0x3d464b, { top: null });
+  if (body.open) {
+    const z = mix(c.z0, c.t0, 0.84);
+    const screen = [[bw, belt, c.z0], [-bw, belt, c.z0], [-tw, top - 0.12, z], [tw, top - 0.12, z]];
+    g.quad(...screen, 0x394447);
+    g.quad(...screen.reverse(), 0x394447);
+    g.box(0, belt + 0.06, 0.9, 1.36, 0.12, 0.23, 0x593728);
+  }
+  if (!body.cage && !body.open) g.hexa([[-bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z0 + 0.02], [bw, belt - 0.02, c.z1 - 0.02], [-bw, belt - 0.02, c.z1 - 0.02], [-tw, top, c.t0 + 0.02], [tw, top, c.t0 + 0.02], [tw, top, c.t1 - 0.02], [-tw, top, c.t1 - 0.02]], 0x3d464b, { top: null });
   g.box(0, -belt - 0.01, 0, W * 0.84, H * 0.55, L * 0.88, BLACK, { bottom: true });
   const [nose, tail] = [skin.shoulder(-L / 2), skin.shoulder(L / 2)];
   const cuts = detail ? 3 : 1;

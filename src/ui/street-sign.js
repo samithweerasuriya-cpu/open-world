@@ -1,4 +1,4 @@
-import { streetName } from '../names.js';
+import { REGION_NAMES, streetName } from '../names.js';
 import { nearestRoad } from '../roads/nearest-road.js';
 
 const PAVEMENT = 4.5; // metres beside the road that still count as being on it
@@ -27,6 +27,7 @@ export function streetAt(network, x, z, current = null) {
 /** Shows the street name for a moment when it changes. */
 export function createStreetSign(ctx) {
   const sign = document.getElementById('street');
+  let region = 0;
   let street = null;
   let wait = 0;
   let left = 0;
@@ -37,6 +38,11 @@ export function createStreetSign(ctx) {
       if ((wait -= dt) > 0) return;
       wait = 0.2;
       const { x, z } = ctx.focus.position;
+      const next = Number(x > (region ? 418 : 430));
+      if (next !== region) {
+        region = next;
+        ctx.hud.toast(REGION_NAMES[next], SHOW_FOR);
+      }
       const now = streetAt(ctx.plan.network, x, z, street);
       if (now === null || now === street) return;
       street = now;

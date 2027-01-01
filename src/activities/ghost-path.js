@@ -5,6 +5,7 @@
 export const GHOST_RATE = 10;
 const NUMBERS = 7;
 const METRE = 50; // steps of 2 cm, up to 655 m from the middle
+const WIDE = 20; // 5 cm out to 1638 m, tagged only when a route leaves the old range
 const TURN = 32767;
 /** The longest race whose way is kept, in seconds. A longer one keeps its best time without a ghost. */
 export const LONGEST_GHOST = 900;
@@ -13,13 +14,14 @@ export const LONGEST_GHOST = 900;
 export const samplesFor = (time) => Math.floor(time * GHOST_RATE + 1e-6) + 2;
 const MOST_SAMPLES = samplesFor(LONGEST_GHOST);
 /** Characters of the longest path as text. */
-export const MOST_PATH_TEXT = Math.ceil((MOST_SAMPLES * NUMBERS * 2) / 3) * 4;
+export const MOST_PATH_TEXT = Math.ceil((MOST_SAMPLES * NUMBERS * 2) / 3) * 4 + 1;
 
 export function createPath() {
   const data = new Int16Array(MOST_SAMPLES * NUMBERS);
   let count = 0;
+  let scale = METRE;
   return {
-    clear: () => (count = 0),
+    clear() { count = 0; scale = METRE; },
     get count() {
       return count;
     },
@@ -27,9 +29,16 @@ export function createPath() {
     add(p, q) {
       if ((count + 1) * NUMBERS > data.length) return false;
       const at = count * NUMBERS;
-      data[at] = Math.round(p.x * METRE);
+      if (scale === METRE && Math.max(Math.abs(p.x), Math.abs(p.z)) > 655) {
+        scale = WIDE;
+        for (let i = 0; i < at; i += NUMBERS) {
+          data[i] = Math.round(data[i] * WIDE / METRE);
+          data[i + 2] = Math.round(data[i + 2] * WIDE / METRE);
+        }
+      }
+      data[at] = Math.round(p.x * scale);
       data[at + 1] = Math.round(p.y * METRE);
-      data[at + 2] = Math.round(p.z * METRE);
+      data[at + 2] = Math.round(p.z * scale);
       data[at + 3] = Math.round(q.x * TURN);
       data[at + 4] = Math.round(q.y * TURN);
       data[at + 5] = Math.round(q.z * TURN);
@@ -41,7 +50,7 @@ export function createPath() {
       const bytes = new Uint8Array(data.buffer, 0, count * NUMBERS * 2);
       let text = '';
       for (let i = 0; i < bytes.length; i += 4096) text += String.fromCharCode(...bytes.subarray(i, i + 4096));
-      return btoa(text);
+      return (scale === WIDE ? '~' : '') + btoa(text);
     },
   };
 }
@@ -51,14 +60,16 @@ export function readPath(text, time) {
   if (typeof text !== 'string' || !Number.isFinite(time) || time <= 0 || time > LONGEST_GHOST) return null;
   let raw;
   try {
-    raw = atob(text);
+    raw = atob(text.startsWith('~') ? text.slice(1) : text);
   } catch {
     return null;
   }
   if (raw.length !== samplesFor(time) * NUMBERS * 2) return null;
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return new Int16Array(bytes.buffer);
+  const path = new Int16Array(bytes.buffer);
+  if (text.startsWith('~')) path.scale = WIDE;
+  return path;
 }
 
 /** Where the car was, smoothly between two samples. `position` and `rotation` are written to. */
@@ -71,7 +82,8 @@ export function placeAt(path, total, time, position, rotation) {
   const share = to > from ? Math.min(1, (t - from) / (to - from)) : 1;
   const [a, b] = [i * NUMBERS, (i + 1) * NUMBERS];
   const mix = (k) => path[a + k] + (path[b + k] - path[a + k]) * share;
-  position.set(mix(0) / METRE, mix(1) / METRE, mix(2) / METRE);
+  const scale = path.scale ?? METRE;
+  position.set(mix(0) / scale, mix(1) / METRE, mix(2) / scale);
   // The same turn can be written with either sign.
   let same = 0;
   for (let k = 3; k < 7; k++) same += path[a + k] * path[b + k];

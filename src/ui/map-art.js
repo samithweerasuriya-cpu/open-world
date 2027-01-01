@@ -25,18 +25,33 @@ export function drawCity(plan) {
   canvas.width = canvas.height = size;
   const g = canvas.getContext('2d');
   g.scale(MAP.pixelsPerMetre, MAP.pixelsPerMetre);
-  g.translate(MAP.extent, MAP.extent);
+  g.translate(MAP.extent - MAP.centre, MAP.extent);
   const fill = (color, x0, z0, x1, z1) => {
     g.fillStyle = color;
     rectOf(g, { x0, z0, x1, z1 });
   };
   const E = MAP.extent;
   const shore = cityRect.x0 - 14;
-  fill(MAP_COLORS.sea, -E, -E, E, E);
+  fill(MAP_COLORS.sea, MAP.centre - E, -E, MAP.centre + E, E);
   fill(MAP_COLORS.sand, shore - 26, -E, shore + 20, E);
-  fill(MAP_COLORS.land, shore, -E, E, E);
+  fill(MAP_COLORS.land, shore, -E, MAP.centre + E, E);
+  if (plan.region) {
+    g.fillStyle = MAP_COLORS.park;
+    g.fillRect(420, -1000, 1080, 2000);
+    for (const m of plan.region.markings) if (m.sx > 5 && m.sz > 5) {
+      g.fillStyle = '#' + m.hex.toString(16).padStart(6, '0');
+      g.fillRect(m.x - m.sx / 2, m.z - m.sz / 2, m.sx, m.sz);
+    }
+    g.fillStyle = MAP_COLORS.sea;
+    g.beginPath();
+    g.ellipse(980, 385, 151, 123, 0, 0, 2 * Math.PI);
+    g.fill();
+    g.fillStyle = MAP_COLORS.deck;
+    g.fillRect(978, 479, 4, 37);
+  }
   g.fillStyle = MAP_COLORS.road;
   for (const r of [cityRect, ...outerRects]) rectOf(g, r);
+  for (const piece of plan.network.curves ?? []) shapeOf(g, piece.points);
   for (const b of blocks) {
     g.fillStyle = b.kind === 'verge' ? MAP_COLORS.land : MAP_COLORS.block;
     shapeOf(g, b.points);
@@ -68,7 +83,7 @@ export function drawCity(plan) {
 }
 
 /** Put the finished drawing into a context already scaled to metres. */
-export const paintCity = (g, city) => g.drawImage(city, -MAP.extent, -MAP.extent, MAP.extent * 2, MAP.extent * 2);
+export const paintCity = (g, city) => g.drawImage(city, MAP.centre - MAP.extent, -MAP.extent, MAP.extent * 2, MAP.extent * 2);
 
 // Icons: simple shapes on a 24 x 24 grid, white on a coloured disc.
 const path = (g, ...points) => {
@@ -214,7 +229,7 @@ const cache = new Map();
 export function iconOf(type, size) {
   const key = `${type}:${size}`;
   if (cache.has(key)) return cache.get(key);
-  const [color, draw] = ICONS[type];
+  const [color, draw] = ICONS[type] ?? ICONS[({ farm: 'park', mill: 'factory', fuel: 'carPark', lake: 'boardwalk' })[type]];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size * 2;
   const g = canvas.getContext('2d');

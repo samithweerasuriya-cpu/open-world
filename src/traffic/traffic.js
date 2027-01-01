@@ -1038,6 +1038,7 @@ export function createTraffic(ctx, { sight, signals }) {
   const isPatrol = (car) => car.vehicle.type === WORLD.patrol;
   /** Police cars there should be now: all that are called, else at most one in four, or a quiet street would hold little else. */
   const patrolsNow = () => called ? patrols : Math.min(patrols, Math.floor(wanted() / 4));
+  const countryLanes = network.graph.edges.filter((edge) => edge.kind === 'lane' && network.segments[edge.segment].rural);
   const spawn = (anywhere) => {
     // Police cars take the place of others: first, until enough of them are out.
     const away = cars.filter((car) => car.state === 'away');
@@ -1048,7 +1049,7 @@ export function createTraffic(ctx, { sight, signals }) {
     const centre = ctx.focus.position;
     const near = theirs.length && !anywhere ? called : null; // where it is needed: it comes from near by, and towards it
     for (let i = 0; i < (anywhere || near ? 40 : 8); i++) {
-      const lane = network.graph.edges[rng.int(0, network.graph.edges.length - 1)];
+      const lane = centre.x > 470 && countryLanes.length ? rng.pick(countryLanes) : network.graph.edges[rng.int(0, network.graph.edges.length - 1)];
       const s = rng.range(9, lane.length - 14);
       if (lane.kind !== 'lane' || lane.length < 26 || !isOpen(routes.wayOf(lane)) || !rng.chance(Math.min(1, lane.length / 90))) continue;
       const at = pointAlong(lane, s, 0, {});
@@ -1065,7 +1066,7 @@ export function createTraffic(ctx, { sight, signals }) {
   const reachNow = () => Math.min(TRAFFIC.reach, (ctx.quality?.viewDistance ?? 400) * 0.85);
   let emptied = false; // while one of the small activities runs, nobody new comes
   // Police that are called come at any hour, also when hardly anybody else is out.
-  const wanted = () => emptied || !amount ? 0 : Math.max(called ? patrols : 0, Math.round(amount * (share ?? busyAt(ctx.clock.minutes))));
+  const wanted = () => emptied || !amount ? 0 : Math.max(called ? patrols : 0, Math.round(amount * (share ?? busyAt(ctx.clock.minutes)) * (ctx.focus.position.x > 470 ? 0.32 : 1)));
 
   const population = () => {
     sight.aim(ctx.camera, ctx.quality.viewDistance);
@@ -1107,6 +1108,11 @@ export function createTraffic(ctx, { sight, signals }) {
   };
   let hooked = null; // the car on the tow truck, or left where the ground went away under it: never taken back
   const stops = [
+    events.on('vehicle_unloaded', ({ vehicleId }) => {
+      const body = bodyOf.get(vehicleId);
+      if (body?.listed) others.splice(others.indexOf(body), 1);
+      bodyOf.delete(vehicleId);
+    }),
     events.on('vehicle_entered', ({ vehicleId }) => {
       release(vehicleId);
       if (vehicleId === hooked) hooked = null;
@@ -1128,7 +1134,7 @@ export function createTraffic(ctx, { sight, signals }) {
       population();
       // Cars the player took and left come back to the traffic when nobody looks.
       for (const car of cars) {
-        if (car.state !== 'taken' || car.id === vehicles.drivenId || car.id === hooked) continue;
+        if (car.state !== 'taken' || car.id === vehicles.drivenId || vehicles.protectedCar?.(car.id) || car.id === hooked) continue;
         const { x, z } = car.transform.current.position;
         if (Math.hypot(x - ctx.focus.position.x, z - ctx.focus.position.z) < 150 || !sight.hidden(x, z)) continue;
         takeBack(car.id);

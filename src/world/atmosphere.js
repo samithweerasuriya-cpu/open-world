@@ -267,6 +267,11 @@ function createSea(scene, plan) {
         float s = uShoreX - vWorld.x;
         float bed = -0.1 - 1.1 * pow(clamp(s / 60.0, 0.0, 1.0), 1.3) - 8.0 * smoothstep(52.0, 150.0, s);
         bed -= ${QUAY.deep.toFixed(2)} * smoothstep(0.0, ${QUAY.wall.toFixed(1)}, s) * smoothstep(0.0, ${QUAY.fade.toFixed(1)}, min(p.y - uQuay.x, uQuay.y - p.y));
+        if (p.x > 420.0) {
+          vec2 bank = (p - vec2(980.0,385.0)) / vec2(154.0,126.0);
+          bed = -0.1 - 4.0 * clamp((1.0-dot(bank,bank))*4.0,0.0,1.0);
+          s = 70.0;
+        }
         float slowNoise = texture2D(uNoise, p * 0.021 + vec2(uTime * 0.004, 0.0)).g;
         float lap = 0.09 * sin(uTime * 0.7 + slowNoise * 7.0 + p.y * 0.05);
         float depth = uSeaLevel - bed + lap * smoothstep(1.2, 0.1, uSeaLevel - bed);
@@ -315,6 +320,11 @@ function createSea(scene, plan) {
   sea.position.set(shoreX - 600, SEA_LEVEL, 0);
   sea.renderOrder = 2;
   scene.add(sea);
+  const lake = new THREE.Mesh(new THREE.PlaneGeometry(320, 260), material);
+  lake.rotation.x = -Math.PI / 2;
+  lake.position.set(980, SEA_LEVEL, 385);
+  lake.renderOrder = 2;
+  scene.add(lake);
 }
 
 /** A few gulls circling over the docks. Flight and wing beats run in the vertex shader. */

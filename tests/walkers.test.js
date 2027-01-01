@@ -38,6 +38,17 @@ export function createCrowd(seed, { cars = true, hour = 13, rain = 0, share = 1 
 }
 
 export default async function walkerTests(test) {
+  await test('walking places leave with their neighbourhood and come back once', () => {
+    const { ctx, walkers } = createCrowd(1, { cars: false });
+    const n = walkers.places.length;
+    walkers.clear();
+    ctx.focus.position.x += 1200;
+    walkers.fill();
+    assert(n && !walkers.places.length, 'no city seats in the east');
+    ctx.focus.position.x -= 1200;
+    walkers.fill();
+    assert(walkers.places.length === n, 'same seats');
+  });
   await test('people keep to pavements and crossings, out of houses, and do not walk through each other', () => {
     for (const seed of [1, 7]) {
       const town = createCrowd(seed);

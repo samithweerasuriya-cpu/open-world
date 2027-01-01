@@ -15,7 +15,7 @@
 </p>
 
 Port Calder is a fictional East Coast port city in the late 2000s: brick walk-ups, a dense downtown, a
-grey working waterfront and industrial wasteland to the east. Take a car, find the race, or see how
+grey working waterfront and a road east through the industrial yards to the fields and forest. Take a car, find the race, or see how
 the people in the street take it when you drive on the pavement.
 
 | | |
@@ -30,6 +30,22 @@ the people in the street take it when you drive on the pavement.
 | **Drive out to the harbour** and the wasteland. | **Always something to do:** races, activities and speed traps on the map. |
 | ![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg) | ![The market square with its stalls, and the clock tower beside the street](docs/media/square.jpg) |
 | **Get away from the police,** if somebody saw what you did. | **Walk across the market square** under the clock tower. |
+
+## New in 0.5.0
+
+| Rillbarrow Farm | Reedwater Jetty |
+|---|---|
+| ![A red barn and two silos beside a tree-lined field](docs/media/rillbarrow.png) | ![Rain falling on the lake at the end of the dirt track](docs/media/reedwater.png) |
+
+Follow the middle road east from the city to Wickmere Fuel. Turn north for Rillbarrow Farm and the
+start of the Farm Round delivery. The long way round takes you past Split Rail Sawmill.
+Look for the dirt track on the south straight and walk out along Reedwater Jetty.
+
+- Race the Vale Circuit on the first stretch of ring road. The city races keep their old routes.
+- Find three more tin boats and an old Briar Vellarc under a sheet. Get in and press <kbd>R</kbd>
+  twice to free the engine. Take it back to the garage for papers.
+- The map spans 2 km each way. Hills still close off the land directly north and south of the city.
+  The city and countryside share one save.
 
 ## New in 0.4.6
 
@@ -68,9 +84,9 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 
 ## What's in it
 
-- **Twelve vehicles that handle differently,** from the Marlow 4 saloon and the Corvane S coupe, which spins on the handbrake, to
+- **Thirteen vehicles that handle differently,** from the Marlow 4 saloon and the Corvane S coupe, which spins on the handbrake, to
   a tow truck, a motorbike and a fire engine.
-- **Three checkpoint races, five activities and four speed traps**, with your best results saved and links to challenge a friend.
+- **Four checkpoint races, six activities and four speed traps**, with your best results saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
 - **Health and stamina**, so falls and hard crashes hurt.
@@ -104,7 +120,7 @@ button with its name. Hold the phone sideways.
 
 What is planned, in this order. Plans can change, and there are no dates.
 
-1. **A bigger map:** suburbs, farmland, hills and a beach town around the city, with wildlife.
+1. **A bigger map:** suburbs, hills and a beach town around the city, with wildlife.
 2. **Better looks, bit by bit:** finer buildings, shops, harbour and water.
 3. **Combat:** stylised, with no gore.
 4. **Missions and a story:** side jobs and a safehouse.

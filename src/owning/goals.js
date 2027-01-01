@@ -17,7 +17,7 @@ const mostFound = (save, photo) => Math.max(0, ...cities(save.get('found', null)
 const bought = (ledger) => ledger.cars.filter(([, car]) => !car.free).length;
 
 export const GOAL_LIST = [
-  { id: 'race', title: 'Finish a race', how: 'The three starts are on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) > 0) },
+  { id: 'race', title: 'Finish a race', how: 'The four starts are on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) > 0) },
   { id: 'papers', title: 'Buy the papers of a car', how: 'Bring one to the auto parts shop and stop at its kerb', kept: ({ ledger }) => bought(ledger) > 0 },
   { id: 'boat', title: 'Find a tin boat', how: 'They lie behind trees, bins and crates, a little off the street', kept: ({ save }) => mostFound(save, false) > 0 },
   { id: 'taxi', title: `Finish the ${PLACE_NAMES.taxi}`, how: 'Take passengers where they want to go; the start is on the map', kept: ({ save }) => anyRun(save, 'taxi') },
@@ -28,9 +28,9 @@ export const GOAL_LIST = [
   { id: 'drift', title: `Score ${GOALS.drift.toLocaleString('en-US')} points in the ${PLACE_NAMES.drift}`, how: 'With the coupe and the handbrake; the start is on the map', kept: ({ save }) => anyRun(save, 'drift', GOALS.drift) },
   { id: 'photos', title: `Do the ${GOALS.photos} photo tasks of a city`, how: 'Photo mode is in the pause menu, the tasks are on the page Results', kept: ({ save }) => mostFound(save, true) >= GOALS.photos },
   { id: 'towed', title: 'Buy the papers of a car you towed in', how: 'With the tow truck, and the car still on its hook, papers cost less' },
-  { id: 'courses', title: 'Finish all three races of a city', how: 'Each has its own start on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) >= 3) },
+  { id: 'courses', title: 'Finish three different races in one city', how: 'Each has its own start on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) >= 3) },
   { id: 'wanted', title: `Get away with ${GOALS.level} badges or more`, how: 'The more they want you, the longer they look' },
-  { id: 'boats', title: `Find all ${GOALS.boats} tin boats of a city`, how: 'North, south, by the water and in the wasteland', kept: ({ save }) => mostFound(save, false) >= GOALS.boats },
+  { id: 'boats', title: `Find ${GOALS.boats} tin boats in one city`, how: 'North, south, by the water and in the wasteland', kept: ({ save }) => mostFound(save, false) >= GOALS.boats },
   { id: 'full', title: 'Own four cars', how: 'Every one with papers you paid for', kept: ({ ledger }) => bought(ledger) >= 4 },
 ];
 

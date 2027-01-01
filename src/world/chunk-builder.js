@@ -191,6 +191,7 @@ function addGround(rect, plan, ground, details) {
       if (points) ground.shape(points, y, hex);
     }
   };
+  if (plan.network.curves) layShapes(plan.network.curves, 0, ASPHALT, GROUND.asphalt);
   for (const block of blocks) {
     if (!overlaps(block, rect)) continue;
     const y = PAVEMENT_HEIGHT;
@@ -343,6 +344,10 @@ export function buildChunkColliders(chunk, plan, physics, builtProps = []) {
   for (const road of [cityRect, ...outerRects]) {
     const r = clip(road, rect);
     if (r) slab(r, 0);
+  }
+  for (const piece of plan.network.curves ?? []) {
+    const points = overlaps(piece, rect) && clipToRect(piece.points, rect);
+    if (points) add(upright(RAPIER, points, -GROUND_THICKNESS, 0));
   }
   for (const block of blocks) {
     if (!overlaps(block, rect)) continue;

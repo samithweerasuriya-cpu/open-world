@@ -33,6 +33,11 @@ export function groundAt(plan, x, z, y = -Infinity) {
   }
   for (const deck of plan.decks) if (inside(deck, x, z)) return y > DECK_HEIGHT + ON_TOP ? 'pavement' : 'planks';
   for (const road of outerRects) if (inside(road, x, z)) return y > ON_TOP ? 'pavement' : 'asphalt';
+  if (plan.network.curves && Math.abs(z) >= 670) {
+    for (const piece of plan.network.curves) {
+      if (inside(piece, x, z) && insidePolygon(piece.points, x, z)) return y > ON_TOP ? 'pavement' : 'asphalt';
+    }
+  }
   if (y > plan.terrain.height(x, z) + ON_TOP_OUTSIDE) return 'pavement';
   if (x > cityRect.x1) for (const road of outerRects) if (inside(road, x, z, VERGE.pavement)) return 'pavement';
   return x < cityRect.x0 - SHORE ? 'sand' : 'soil';

@@ -636,6 +636,7 @@ const RIMS = {
   offroader: { spokes: 6, hub: 0.2, rim: 0.2, hex: 0x7c8385, tyre: 0.56 },
   towtruck: { spokes: 8, hub: 0.17, rim: 0.17, hex: 0x8f9493, tyre: 0.6 },
   bike: { spokes: 10, hub: 0.1, rim: 0.09, hex: 0x8b9193, tyre: 0.76 },
+  roadster: { spokes: 12, hub: 0.19, rim: 0.18, hex: 0xc5b997, tyre: 0.4 },
   buggy: { spokes: 5, hub: 0.24, rim: 0.2, hex: 0x8d8466, tyre: 0.5 },
   icecream: { spokes: 10, hub: 0.12, rim: 0.12, hex: 0x9da2a0, tyre: 0.64 },
   sweeper: { spokes: 6, hub: 0.2, rim: 0.18, hex: 0x8f9493, tyre: 0.58 },

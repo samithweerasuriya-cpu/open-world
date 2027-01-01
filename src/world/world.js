@@ -1,4 +1,5 @@
-import { CHUNK_MAX, CHUNK_MIN, CHUNK_SIZE, DAY, GARAGE, PLAY_LIMIT, QUALITY, STREAMING } from '../config.js';
+import { BOUNDS, CITY_EDGE } from './regions.js';
+import { CHUNK_SIZE, DAY, GARAGE, QUALITY, STREAMING } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createAtmosphere } from './atmosphere.js';
 import { buildChunkColliders, buildLayer, CHUNK_LAYERS } from './chunk-builder.js';
@@ -56,9 +57,13 @@ export function createWorldSystem(ctx) {
   const propBodies = createPropBodies(ctx, props, isSolidAt);
 
   const each = (x, z, radius, visit) => {
-    const lo = (v) => Math.max(CHUNK_MIN, chunkOf(v - radius));
-    const hi = (v) => Math.min(CHUNK_MAX, chunkOf(v + radius));
-    for (let cx = lo(x); cx <= hi(x); cx++) for (let cz = lo(z); cz <= hi(z); cz++) visit(plan.chunks.get(chunkKey(cx, cz)), chunkKey(cx, cz));
+    for (let cx = chunkOf(x - radius); cx <= chunkOf(x + radius); cx++) {
+      for (let cz = chunkOf(z - radius); cz <= chunkOf(z + radius); cz++) {
+        const key = chunkKey(cx, cz);
+        const chunk = plan.chunks.get(key);
+        if (chunk) visit(chunk, key);
+      }
+    }
   };
   const distanceTo = (chunk, x, z) => {
     const x0 = chunk.cx * CHUNK_SIZE;
@@ -323,8 +328,15 @@ export function createWorldSystem(ctx) {
 
 /** Invisible walls behind the ridge, and out at sea past the deep-water reset. */
 function createEdgeWalls({ RAPIER, world }) {
-  const L = PLAY_LIMIT;
-  for (const [x, z, hx, hz] of [[L + 2, 0, 2, L + 4], [-L - 2, 0, 2, L + 4], [0, L + 2, L + 4, 2], [0, -L - 2, L + 4, 2]]) {
+  const { west, east, north, south } = BOUNDS;
+  const xMid = (east + west) / 2, zMid = (north + south) / 2;
+  const w = (east - west) / 2 + 4, h = (south - north) / 2 + 4;
+  const walls = [[east + 2, zMid, 2, h], [west - 2, zMid, 2, h], [xMid, south + 2, w, 2], [xMid, north - 2, w, 2]];
+  for (const end of [north, south]) {
+    const start = Math.sign(end) * CITY_EDGE.z;
+    walls.push([(west + CITY_EDGE.x) / 2, (start + end) / 2, (CITY_EDGE.x - west) / 2, Math.abs(end - start) / 2]);
+  }
+  for (const [x, z, hx, hz] of walls) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, 100, hz).setTranslation(x, 60, z).setCollisionGroups(COLLISION.wall).setFriction(0),
     );

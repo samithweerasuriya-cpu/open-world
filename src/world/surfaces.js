@@ -622,12 +622,15 @@ const SOIL = {
       #if PHOTO > 0
         vec2 atDirt = p * TILE_DIRT, atGravel = p * TILE_GRAVEL, atGrass = p * TILE_GRASS;
         dirt = mix(dirt, vec3(0.205, 0.165, 0.125) * photoWide(atDirt, LAYER_DIRT, dist), uPhotos);
-        if (kind == 2) gravel = mix(gravel, vec3(0.27, 0.262, 0.248) * photoWide(atGravel, LAYER_GRAVEL, dist), uPhotos);
+        if (kind == 2 && p.x < 432.0) gravel = mix(gravel, vec3(0.27, 0.262, 0.248) * photoWide(atGravel, LAYER_GRAVEL, dist), uPhotos);
         vec3 blades = photoWide(atGrass, LAYER_GRASS, dist);
         turf = mix(turf, vec3(0.105, 0.13, 0.055) * blades, uPhotos);
         scrub = mix(scrub, vec3(0.165, 0.16, 0.088) * blades, uPhotos);
       #endif
-      if (kind == 3) {
+      if (kind == 2 && p.x >= 432.0) {
+        // Meadow. Skip the city's gravel, grit, yards and broken paving.
+        c = mix(turf, scrub, smoothstep(0.25, 0.78, patches)) * (0.82 + 0.38 * broad.g);
+      } else if (kind == 3) {
         float bare = smoothstep(0.62, 0.78, patches);
         c = mix(turf, dirt, bare);
         #if PHOTO > 1
@@ -708,8 +711,8 @@ const SOIL = {
           c = mix(mix(c, mix(scrub, turf, 0.35), smoothstep(1.5, 0.1, torn) * smoothstep(0.35, 0.55, mid.r)), pave, paved);
           photoBump *= 1.0 - 0.8 * paved;
         }
-        // The hills that close the map: dry scrub, and the haze takes them back early.
-        float hill = smoothstep(425.0, 480.0, max(abs(p.y), p.x)) * step(uShoreX, p.x);
+        // Dry scrub along the far boundary.
+        float hill = smoothstep(915.0, 1000.0, max(abs(p.y), p.x - 500.0)) * step(uShoreX, p.x);
         c = mix(c, vec3(0.17, 0.165, 0.125) * (0.75 + 0.5 * broad.r), 0.75 * hill);
         totalEmissiveRadiance += uHorizon * 0.42 * hill * smoothstep(60.0, 220.0, dist);
         c *= 1.0 - 0.42 * hill * smoothstep(60.0, 220.0, dist);

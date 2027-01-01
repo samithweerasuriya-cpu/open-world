@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.4.5 is released. Build only what the current round lists.
+v0.5.0 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -146,6 +146,8 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `long_jump` | `{ vehicleId, metres, position }` | v0.4.6, the scrap buggy has flown far and landed on its wheels |
 | `rider_thrown` | `{ playerId, vehicleId, speed, position }` | v0.4.6, a crash throws the player off a motorbike; speed in m/s before it |
 | `car_scraped` | `{ vehicleId, speed, position }` | v0.4.6, the floor of a very low car touches an edge; speed is the m/s it lost |
+| `vehicle_unloaded` | `{ vehicleId }` | v0.5, a parked car far from the player gives its components back; its number, place and wear are kept |
+| `roadster_repaired` | `{ vehicleId }` | v0.5, the player has freed the engine of the car in the barn |
 | `money_changed` | `{ sum, money, reason }` | v0.4.5, the player earned (sum above 0) or paid; money is what there is now |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
@@ -308,7 +310,8 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.4.0** wanted level and police
 - **v0.4.5** earning and owning: one garage, keeping and repairing cars, respray, money from the activities, small arrest costs
 - **v0.4.6** eight new vehicles, four of them one of a kind, and eight places in the garage
-- **v0.5** a bigger map with more regions, and wildlife
+- **v0.5.0** farmland east of the city: a ring road, a farm, a lake, a sawmill, a fourth race, a delivery and a car in a barn
+- **v0.5 onward** more regions, and wildlife
 - **v0.6** combat, stylised with no gore
 - **v0.7** missions, story and economy
 - **v0.8 onward** not announced yet

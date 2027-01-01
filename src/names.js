@@ -13,6 +13,7 @@ export const CAR_NAMES = {
   firetruck: 'Haskin Pumper',
   icecream: 'Merrow Sundae',
   sweeper: 'Tolley Broom',
+  roadster: 'Briar Vellarc',
   buggy: 'Rustbelt Hopper',
   bike: 'Lorrimer Finch',
 };
@@ -53,7 +54,9 @@ export const STREET_NAMES = {
 };
 
 /** @param {{ axis: 'x' | 'z' | 'd', index: number }} road */
-export const streetName = (road) => STREET_NAMES[road.axis][road.index % STREET_NAMES[road.axis].length];
+export const REGION_NAMES = ['Port Calder', 'Alder Vale'];
+const COUNTRY_ROADS = ['Vale Road', 'Alder Ring', 'Mill Lane', 'Reed Bank'];
+export const streetName = (road) => road.rural ? COUNTRY_ROADS[road.index] : STREET_NAMES[road.axis][road.index % STREET_NAMES[road.axis].length];
 
 /** Places on the map that are not shops. Shops keep the name on their sign. */
 export const PLACE_NAMES = {
@@ -66,6 +69,8 @@ export const PLACE_NAMES = {
   square: 'Tallow Square',
   carPark: 'Kiln Yard Parking',
   race: 'Harborline Loop',
+  farm: 'Rillbarrow Farm', mill: 'Split Rail Sawmill', fuel: 'Wickmere Fuel', lake: 'Reedwater Jetty',
+  produce: 'Farm Round',
   delivery: 'Parcel Round',
   smash: 'Smash Minute',
   drift: 'Sideways Minute',
@@ -84,12 +89,13 @@ export const PHOTO_NAMES = {
 };
 
 /** The race courses. The first one is as old as the race itself. */
-export const COURSE_NAMES = { loop: PLACE_NAMES.race, short: 'Cinder Sprint', harbour: 'Saltway Run' };
+export const COURSE_NAMES = { loop: PLACE_NAMES.race, short: 'Cinder Sprint', harbour: 'Saltway Run', ring: 'Vale Circuit' };
 
 /** What each kind of place is called in the map legend. */
 export const LOCATION_TYPES = {
   diner: 'Diner', bar: 'Bar', pharmacy: 'Pharmacy', garage: 'Auto parts', pawn: 'Pawn shop',
   grocery: 'Grocery', clothes: 'Clothes', coffee: 'Coffee and bakery', docks: 'Docks',
+  farm: 'Farm', mill: 'Sawmill', fuel: 'Petrol station', lake: 'Jetty',
   boardwalk: 'Boardwalk', factory: 'Factory', tower: 'Landmark', clock: 'Clock tower', park: 'Park', square: 'Market square', carPark: 'Car park', race: 'Race start', delivery: 'Timed deliveries', smash: 'Break things', drift: 'Slides', tow: 'Tow job', taxi: 'Taxi rides', trap: 'Speed trap',
 };
 

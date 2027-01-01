@@ -162,7 +162,8 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   for (const mesh of [door, doorway]) mesh.layers.enable(INDOORS);
   scene.add(door, doorway);
 
-  const cars = [];
+  const cars = new Set();
+  const free = new Map();
   const matrix = new THREE.Matrix4();
   const local = new THREE.Matrix4();
   const position = new THREE.Vector3();
@@ -189,12 +190,27 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     /** Where a type has its lamps, see car-lights.js. */
     lampsOf: (id) => types[id].lamps,
     /** Reserve a place for one car. */
-    allocate(id, hex) {
+    release(slot) {
+      if (slot.wreck) this.mend(slot);
+      cars.delete(slot);
+      if (!free.has(slot.id)) free.set(slot.id, []);
+      free.get(slot.id).push(slot);
+      dirty = true;
+    },
+    allocate(id, hex, number = cars.size) {
+      const old = free.get(id)?.pop();
+      if (old) {
+        cars.add(old);
+        old.wipe = old.flap = 0;
+        old.plate = (number * 7) % PLATES;
+        this.setHidden(old, false, hex);
+        return old;
+      }
       const slot = {
         id, color: new THREE.Color(hex), matrix: new THREE.Matrix4(), hideGlass: false, hidden: false, wipe: 0, flap: 0, wreck: null,
-        wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (cars.length * 7) % PLATES, bars: BODIES[id].bike ? new THREE.Matrix4() : null,
+        wheels: Array.from({ length: 4 }, () => new THREE.Matrix4()), plate: (number * 7) % PLATES, bars: BODIES[id].bike ? new THREE.Matrix4() : null,
       };
-      cars.push(slot);
+      cars.add(slot);
       return slot;
     },
     /**

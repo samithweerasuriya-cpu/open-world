@@ -615,3 +615,32 @@ Every limit is met but one: medium in a chase has now and then a frame over 20 m
 either: too few to say whether it is new. Cause unknown.
 
 A chase in the phone mode of desktop Chrome, with the touch buttons: 60 fps, 95th percentile 16.8 ms, worst frame 17.0 ms in one run and 33.4 ms in another. Not measured on a real phone.
+
+### Release check for v0.5.0
+
+Measured on 2027-01-01, plugged in, 1920x1080, in a visible window, v0.4.6 and v0.5.0 in turn. GPU p95 / CPU p95, slowest frame, in ms. Load is the median of three runs,
+the others are one run each (low: six at night, three in a chase). The last column is a different road: the fastest avenue of the city in v0.4.6, the eastern straight (`route=ring`) in v0.5.0.
+
+| Level | Version | `load=1`, day | `load=1`, night and storm | Chase, day | Avenue or eastern straight |
+|---|---|---|---|---|---|
+| low | 0.4.6 | 6.86 / 4.4, 17.0 | 7.32 / 4.4, 17.0 | 6.75 / 4.4, 17.2 | 7.67 / 4.9, 50.0 |
+| low | 0.5.0 | 7.34 / 4.3, 17.2 | 7.78 / 4.5, 33.5 | 6.81 / 5.0, 17.0 | 9.60 / 2.5, 16.9 |
+| medium | 0.4.6 | 9.55 / 5.1, 16.9 | 8.83 / 4.5, 16.9 | 9.59 / 5.1, 17.3 | 10.31 / 6.0, 16.9 |
+| medium | 0.5.0 | 9.56 / 5.6, 17.0 | 8.97 / 5.0, 16.9 | 9.52 / 5.2, 16.9 | 12.34 / 2.9, 16.9 |
+| high | 0.4.6 | 10.26 / 5.8, 16.9 | 9.33 / 6.1, 17.0 | 10.32 / 6.2, 16.9 | 10.57 / 6.3, 16.9 |
+| high | 0.5.0 | 10.05 / 5.5, 16.9 | 9.31 / 5.5, 16.9 | 10.08 / 6.1, 17.7 | 13.11 / 3.1, 16.9 |
+| ultra | 0.4.6 | 16.38 / 8.6, 17.0 | 13.24 / 5.9, 17.0 | 16.58 / 9.6, 17.2 | 16.19 / 7.9, 16.9 |
+| ultra | 0.5.0 | 16.46 / 8.4, 17.2 | 13.25 / 5.5, 16.9 | 16.39 / 8.4, 17.3 | 14.36 / 3.1, 17.0 |
+
+Every limit is met but one: one of six runs on low at night had a single frame of 33.5 ms. It did not come back in the five repeats. Cause unknown.
+No run on the eastern straight had a frame over 17 ms. One chase on low took 12.1 ms of GPU; two repeats took 6.8.
+
+On high, five page loads each in turn, v0.4.0 and v0.5.0: first picture after 2.20 and 2.49 s (median), the graphics cost of the view at the start 6.13 and 6.57 ms.
+Not measured on a real phone.
+
+## Checking the eastern road (0.5.0)
+
+Use the benchmark with `route=ring` for the long eastern straight. This checks streaming at speed.
+Also drive the bends and junctions by hand. Compare first picture against 0.4.0 in alternating runs
+at the same resolution, on mains power with other applications idle. Record the worst frame as well
+as the frame count over 20 ms. A desktop run on phone settings cannot establish phone performance.

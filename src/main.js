@@ -6,7 +6,7 @@ import { readChallenge, readRunChallenge } from './activities/challenge.js';
 import { createLeftCar } from './activities/left-car.js';
 import { createGhostSystem } from './activities/ghost.js';
 import { createRace } from './activities/race.js';
-import { planCourse, planCourses } from './activities/race-course.js';
+import { planCourse, planCourses, planRing } from './activities/race-course.js';
 import { AUTO_QUALITY, CAMERA, QUALITY } from './config.js';
 import { createAutoQuality, createCrowdGuard, createSlowNotice } from './core/auto-quality.js';
 import { createClock } from './core/clock.js';
@@ -95,11 +95,13 @@ import { createSideRuns, planRuns } from './activities/side-runs.js';
 import { moreLocations, planMoreRuns, planTraps } from './activities/more-runs.js';
 import { createPassengers } from './activities/passenger.js';
 import { createSpeedTraps } from './activities/speed-traps.js';
-import { createFinds, planFinds } from './activities/finds.js';
+import { PLACE_NAMES } from './names.js';
+import { boatId, createFinds, planFinds } from './activities/finds.js';
 import { courseStarts, placesForRuns, planLocations, runStarts } from './world/locations.js';
 import { installSoftShadows } from './world/soft-shadows.js';
 import { installToneCurve } from './world/tone-curve.js';
 import { createGroundMarks } from './world/ground-marks.js';
+import { attachEast, planEast } from './world/regions.js';
 import { createWorldSystem } from './world/world.js';
 import { createPeople } from './player/character/people.js';
 
@@ -234,6 +236,7 @@ async function createGame(physics, progress, sounds) {
     /** What streaming and shadows follow: the player, or the car being driven. */
     focus: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), renderPosition: new THREE.Vector3() },
   };
+  const easternPlan = planEast(ctx.plan);
   const renderer = new THREE.WebGLRenderer({
     canvas, antialias: !ctx.edgesOff && smoothsEdges(QUALITY, ctx.qualityName, ctx.singles), powerPreference: 'high-performance',
   });
@@ -280,8 +283,26 @@ async function createGame(physics, progress, sounds) {
   const moreRuns = planMoreRuns(ctx.plan, ctx.locations);
   ctx.haulCars = moreRuns.tow.cars; // the city keeps these as they are
   ctx.driving = createDrivingMode(ctx);
+  ctx.east = await easternPlan;
   ctx.vehicles = createVehicleSystem(ctx);
   ctx.player = createPlayerSystem(ctx);
+  const trapSpots = planTraps(ctx.plan);
+  const cityRuns = planRuns(ctx.plan, placesForRuns(ctx.locations));
+  const finds = planFinds(ctx.plan);
+  attachEast(ctx.plan, ctx.east);
+  ctx.world.lights.addLamps(ctx.plan.region.props);
+  const { z } = ctx.plan.region;
+  courses.ring = planRing(ctx.plan.network);
+  const valePlace = (type, x, z) => ({ id: type, type, name: PLACE_NAMES[type], x, z });
+  cityRuns.produce = {
+    start: { x: 617, z: -276 },
+    stops: [valePlace('fuel', 650, z + 8), valePlace('mill', 1348, -385), valePlace('lake', 980, 522), valePlace('farm', 598, -310)],
+  };
+  ctx.locations.push(...courseStarts({ ring: courses.ring }), { ...valePlace('produce', 617, -276), type: 'delivery' },
+    valePlace('farm', 584, -310), valePlace('fuel', 659, z + 31), valePlace('lake', 980, 516), valePlace('mill', 1290, -385));
+  for (const [x, north, y] of [[554, -327, -0.08], [1233, -430, -0.08], [980, 480, -0.04]]) {
+    finds.push({ x, z: north, y, yaw: 0, id: boatId(ctx.plan.seed, x, north) });
+  }
   ctx.sight = createSight(ctx.plan);
   ctx.signals = createSignalClock(shared.uSignals);
   ctx.traffic = createTraffic(ctx, { sight: ctx.sight, signals: ctx.signals });
@@ -308,16 +329,15 @@ async function createGame(physics, progress, sounds) {
   ctx.cameraRig = createCameraRig(ctx);
   ctx.photo = createPhotoMode(ctx);
   ctx.hud = createHud(ctx);
-  const trapSpots = planTraps(ctx.plan);
   ctx.navigation = createNavigation(ctx);
   ctx.race = createRace(ctx, courses);
   const challenge = params.has('bench') ? null : readChallenge(location.search);
   if (challenge?.current) ctx.race.challenge = challenge;
   ctx.oldChallenge = Boolean(challenge) && !challenge.current;
-  ctx.runs = createSideRuns(ctx, { ...planRuns(ctx.plan, placesForRuns(ctx.locations)), ...moreRuns });
+  ctx.runs = createSideRuns(ctx, { ...cityRuns, ...moreRuns });
   ctx.locations.push(...moreLocations(moreRuns, trapSpots));
   ctx.traps = createSpeedTraps(ctx, trapSpots);
-  ctx.finds = createFinds(ctx, planFinds(ctx.plan));
+  ctx.finds = createFinds(ctx, finds);
   const passengers = createPassengers(ctx);
   const runChallenge = params.has('bench') ? null : readRunChallenge(location.search);
   if (runChallenge?.current) {
@@ -375,6 +395,7 @@ async function createGame(physics, progress, sounds) {
     seconds: Number(params.get('seconds') ?? 20),
     load: params.has('load') ? createCrowdLoad(ctx) : null,
     chase: params.has('chase') ? createChaseLoad(ctx) : null,
+    ring: params.get('route') === 'ring',
     fast: params.get('route') === 'fast',
     turns: Number(params.get('turns') ?? 0),
   }) : null;

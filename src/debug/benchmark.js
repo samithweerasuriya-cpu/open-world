@@ -103,7 +103,7 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
 export const DOWNTOWN_ROUTE = { x: -110, z: 20, radius: 170 };
 
 /** The straightest avenue from the south end of the city to the north end, driven flat out. */
-function planFastRoute(plan) {
+function planFastRoute(plan, ring) {
   const { cityRect, roads, segments } = plan.network;
   let best = null;
   for (const road of roads) {
@@ -114,6 +114,7 @@ function planFastRoute(plan) {
     const radius = tightestRadius(line);
     if (!best || radius > best.radius) best = { line, radius };
   }
+  if (ring) best = { line: [{ x: 1360, z: -675 }, { x: 1360, z: 675 }] };
   const points = offsetLine([...best.line].reverse(), LANE_WIDTH / 2);
   const path = { points, lengths: lengthsOf(points) };
   const length = path.lengths[path.lengths.length - 1];
@@ -145,15 +146,16 @@ const GAP = 0.4; // seconds between frames that mean the window was hidden
  *   quality=low,medium,high   run several levels, each on a fresh page
  *   size=1920x1080            render at a fixed resolution, whatever the window
  *   seconds=20                length of each run
+ *   route=ring                the same drive on the eastern straight
  *   route=fast                the coupe flat out along the longest avenue, again and again
  *   turns=5                   look behind quickly this many times on the way
  *   load=1                    add stand-ins for v0.3: 30 awake cars and 40 people
  */
-export function createBenchmark(ctx, { qualities, seconds = 20, load = null, chase = null, fast = false, turns = 0 }) {
+export function createBenchmark(ctx, { qualities, seconds = 20, load = null, chase = null, fast = false, ring = false, turns = 0 }) {
   const { results } = readProgress();
   const queue = qualities.slice(results.length);
   let run = null;
-  const route = fast ? planFastRoute(ctx.plan) : null;
+  const route = fast || ring ? planFastRoute(ctx.plan, ring) : null;
   const log = createFrameLog(ctx);
   let interruptions = 0;
   const gaps = [];
