@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { extend } from '../../world/shader-kit.js';
+import { extend, SKIN_GLSL } from '../../world/shader-kit.js';
 import { SLOT } from './body.js';
 
 let faceTexture = null;
@@ -133,6 +133,7 @@ export function createCharacterMaterial(colors) {
     vertexHead: 'attribute vec3 rest;\nattribute vec2 look;\nvarying vec3 vRest;\nvarying vec2 vLook;\nvarying vec2 vFaceUv;\n',
     vertexBody: 'vRest = rest; vLook = look; vFaceUv = uv;',
     fragmentHead: `
+      ${SKIN_GLSL}
       varying vec3 vRest;
       varying vec2 vLook;
       varying vec2 vFaceUv;
@@ -187,6 +188,9 @@ export function createCharacterMaterial(colors) {
       diffuseColor.rgb = c;
     `,
     normal: `
+      if (uSkinLight > 0.0 && int(vLook.x + 0.5) == 0) {
+        totalEmissiveRadiance += skinRim(normalize(vViewPosition), normal, step(1.58, vRest.y) * smoothstep(0.07, 0.09, abs(vRest.x)));
+      }
       int slot = int(vLook.x + 0.5);
       if (slot == 2 || slot == 4) {
         // Creases: tilt the normal by the slope of a stretched noise.

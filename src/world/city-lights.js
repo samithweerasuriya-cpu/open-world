@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CITY_LIGHTS } from '../config.js';
+import { lampAt } from '../roads/junction-rules.js';
 import { shared } from './shader-kit.js';
 import { doorLamps } from './shop-fronts.js';
 
@@ -21,6 +22,7 @@ const POOL = Float32Array.from({ length: 512 }, (_, i) => {
  * @param {{ x: number, y: number, z: number, glow: number[], wide: number }[]} [signs] neon, which only glows
  */
 export function createCityLights(scene, plan, props, signs = []) {
+  const reflections = createWetGlints(scene, plan, props, signs);
   const lamps = []; // { x, y, z, prop }: under each lamp's head
   const doors = []; // { x, y, z }: over front doors
   for (const chunk of plan.chunks.values()) {
@@ -174,7 +176,8 @@ export function createCityLights(scene, plan, props, signs = []) {
       tint.setXYZ(at, r, g, b);
       wide.setX(at, metres);
     },
-    update(camera, pixelHeight) {
+    update(camera, pixelHeight, detail = 0) {
+      reflections(camera.position, detail, place, tint, car);
       height.value = pixelHeight;
       material.uniforms.uHaze.value = scene.fog.far;
       const on = shared.uNight.value > 0;
@@ -192,5 +195,108 @@ export function createCityLights(scene, plan, props, signs = []) {
       geometry.setDrawRange(0, CAR_GLOWS + (on ? count : 0));
       car = 0;
     },
+  };
+}
+
+const SIGNAL_TINT = { red: [1, 0.07, 0.03], amber: [1, 0.48, 0.04], green: [0.05, 1, 0.47] };
+const GLINT_RANGE = 62;
+
+/** One pool of strips on the road plane. The pavement and cars occlude
+ * them by depth. Their broken edges stay fixed to the tarmac as we move. */
+export function createWetGlints(scene, plan, props, signs) {
+  const signals = [];
+  for (const chunk of plan.chunks.values()) {
+    for (const p of chunk.props) if (p.type === 'signalLamps') {
+      const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
+      signals.push({ p, x: p.x - sin * 4.4, z: p.z - cos * 4.4, sin, cos });
+    }
+  }
+  const capacity = CAR_GLOWS + signals.length + signs.length;
+  const geometry = new THREE.InstancedBufferGeometry();
+  const plane = new THREE.PlaneGeometry(2, 2);
+  geometry.index = plane.index;
+  geometry.setAttribute('position', plane.attributes.position);
+  const attribute = (key) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    geometry.setAttribute(key, a.setUsage(THREE.DynamicDrawUsage));
+    return a;
+  };
+  const source = attribute('source'), hue = attribute('hue');
+  const material = new THREE.ShaderMaterial({
+    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: `
+      attribute vec4 source, hue;
+      varying vec2 vPoint, vStrip;
+      varying vec3 vHue;
+      uniform float uWet;
+      void main() {
+        vec2 delta = cameraPosition.xz - source.xz;
+        float dist = max(length(delta), 0.01);
+        vec2 dir = delta / dist;
+        float share = source.y / (source.y + max(cameraPosition.y, 0.5));
+        float reach = min(10.0, dist * share * 1.5);
+        vStrip = position.xy;
+        vPoint = source.xz + dir * reach * (0.55 + 0.5 * position.y)
+          + vec2(-dir.y, dir.x) * source.w * position.x;
+        vHue = hue.rgb * hue.a * uWet * (1.0 - smoothstep(32.0, ${GLINT_RANGE.toFixed(1)}, dist));
+        gl_Position = projectionMatrix * viewMatrix * vec4(vPoint.x, 0.009, vPoint.y, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D uCityLight, uGrain, uNoise;
+      uniform vec3 uCityArea;
+      varying vec2 vPoint, vStrip;
+      varying vec3 vHue;
+      void main() {
+        float lamp = texture2D(uCityLight, (vPoint - uCityArea.xy) * uCityArea.z).r;
+        vec2 grit = texture2D(uGrain, vPoint * 0.41).rg;
+        float patchiness = texture2D(uNoise, vPoint * 0.075).r;
+        float w = abs(vStrip.x + 0.55 * (grit.g - 0.5));
+        float streak = (1.0 - smoothstep(0.0, 0.72, w)) * (1.0 - vStrip.y * vStrip.y);
+        float broken = smoothstep(0.31, 0.74, grit.r * 0.7 + patchiness * 0.3);
+        gl_FragColor = vec4(vHue * streak * broken * (0.92 - 0.55 * lamp), 0.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = 58;
+  scene.add(mesh);
+  let count = 0;
+  const add = (x, y, z, width, r, g, b, power) => {
+    source.setXYZW(count, x, y, z, width);
+    hue.setXYZW(count++, r, g, b, power);
+  };
+  return (eye, detail, place, tint, cars) => {
+    mesh.visible = false;
+    if (!detail || shared.uWet.value <= 0 || eye.y < 0.1 || eye.y > 40) return;
+    count = 0;
+    for (let i = 0; i < cars; i++) {
+      const x = place.getX(i), z = place.getZ(i);
+      if ((x - eye.x) ** 2 + (z - eye.z) ** 2 < GLINT_RANGE ** 2) {
+        add(x, Math.max(0.3, place.getY(i)), z, 0.64, tint.getX(i), tint.getY(i), tint.getZ(i), 0.57);
+      }
+    }
+    for (const s of signals) {
+      const dx = eye.x - s.x, dz = eye.z - s.z;
+      if (dx * dx + dz * dz > GLINT_RANGE ** 2 || props.isKnockedOver(s.p)) continue;
+      const face = (dz * s.sin - dx * s.cos) / Math.max(1, Math.sqrt(dx * dx + dz * dz));
+      if (face <= 0) continue;
+      const phase = (shared.uSignals.value + (s.p.scale >= 0.999 ? 0.5 : 0)) % 1;
+      const rgb = SIGNAL_TINT[lampAt(phase)];
+      add(s.x, 5, s.z, 0.85, rgb[0], rgb[1], rgb[2], face * 0.42);
+    }
+    for (const s of signs) {
+      if ((eye.x - s.x) ** 2 + (eye.z - s.z) ** 2 > GLINT_RANGE ** 2) continue;
+      add(s.x, s.y, s.z, 1.45, s.glow[0], s.glow[1], s.glow[2], shared.uNight.value * 1.35);
+    }
+    if (!count) return;
+    for (const a of [source, hue]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, count * 4);
+      a.needsUpdate = true;
+    }
+    geometry.instanceCount = count;
+    mesh.visible = true;
   };
 }

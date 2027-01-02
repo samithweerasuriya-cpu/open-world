@@ -1,14 +1,26 @@
-import { ATMOSPHERE, DAY } from '../src/config.js';
+import { ATMOSPHERE, DAY, WEATHER } from '../src/config.js';
 import { createClock, readHour, showTime } from '../src/core/clock.js';
 import { createSave } from '../src/save/save.js';
 import { lampsOn } from '../src/vehicles/car-lights.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { handAngle } from '../src/world/clock-tower.js';
-import { createSky, skyAt } from '../src/world/daylight.js';
+import { createSky, skyAt, underWeather } from '../src/world/daylight.js';
 import { distanceToEdge, insidePolygon } from '../src/world/polygon.js';
 import { assert } from './run.js';
 
 export default async function (test) {
+  await test('only clear low sun brings out warm light, on both sides of noon', () => {
+    const at = (hour, weather) => underWeather(skyAt(createSky(), hour * 60), WEATHER.kinds[weather]);
+    for (const hour of [7, 8.5, 17.5, 18.75]) {
+      const clear = at(hour, 'clear');
+      const cloudy = at(hour, 'cloudy');
+      assert(clear.golden > 0 && cloudy.golden === 0 && clear.sunColor.b < cloudy.sunColor.b);
+      assert(clear.sunElevation <= cloudy.sunElevation && clear.sunElevation >= 9);
+    }
+    for (const hour of [0, 5.7, 12, 14, 20.3, 22]) assert(at(hour, 'clear').golden === 0);
+    assert(DAY.start === 840);
+  });
+
   await test('the clock runs a day in the time set, shows calm steps and can stand still', () => {
     let length = 24;
     const clock = createClock({ start: 23 * 60 + 59, length: () => length });

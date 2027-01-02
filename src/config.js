@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.5.1';
+export const GAME_VERSION = '0.5.2';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;

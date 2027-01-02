@@ -132,6 +132,9 @@ export function createWorldSystem(ctx) {
     for (const layers of visuals.values()) {
       for (const name in layers) {
         for (const mesh of layers[name].children) {
+          if (mesh.userData.basicCount !== undefined) {
+            mesh.geometry.drawRange.count = ctx.quality.shaderDetail ? Infinity : mesh.userData.basicCount;
+          }
           const limit = partReach[mesh.userData.reach];
           if (!limit) continue;
           const { center, radius } = mesh.geometry.boundingSphere;
@@ -250,7 +253,7 @@ export function createWorldSystem(ctx) {
         if (dt > 0) drift.update(dt);
       }
       clockTower?.update(ctx.clock?.minutes ?? DAY.standard, ctx.camera);
-      lights.update(ctx.camera, ctx.renderer.domElement.height);
+      lights.update(ctx.camera, ctx.renderer.domElement.height, ctx.quality.shaderDetail);
       particles.update(ctx.renderer.domElement.height);
       atmosphere.update(dt, ctx.focus.renderPosition, ctx.camera);
       const start = performance.now();

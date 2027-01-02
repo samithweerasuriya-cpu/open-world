@@ -365,7 +365,7 @@ over 45 seconds; the ground gets wet and dries by itself, more slowly. It knows 
 and the bed `rain` and the sound `thunder` are in `audio/`. `wetGrip` in handling.js is the grip on wet streets; loose ground
 keeps `looseGrip`. In a race streets count as dry, and wet grip comes back over 4 seconds after it (`wetFelt` in vehicles.js).
 Thunder has loudness limits of its own in `tests/ambience.test.js`: a near one lies between a footstep and a crash. `cloudy` is the usual sky, unchanged; benchmarks and driving checks stand still in it.
-Lamps mirrored in the ground know nothing of walls. At night streets and pavements carry a thin film that mirrors the lamps softly, dry nights too. Ultra mirrors at most
+Lamps mirrored in the ground know nothing of walls. Pavements keep a faint sheen on dry nights. Asphalt film and pools disappear as the road dries. Ultra mirrors at most
 `mirror.nightMost` of each colour at night: lamps are added after the tone curve, and taken back to plain light their red alone would grow.
 
 **Car bodies.** `vehicles/car-body.js` describes a body as a skin: an outline seen from above, and for every height how far the panel lies inside it. `STYLES`
@@ -593,6 +593,24 @@ Cars with somebody at the wheel cannot be hooked. Its engine is the recording of
 answer after a moment: `answer()` picks look, step back, shout, flee, film or help from the temperament, the distance and how wary they already are, which fades in
 `REACT.forget` seconds. Somebody in the way of the player's car jumps aside, or not in time: then they fall, lie, sit up and get up, and badly hurt ones stay sitting until helped.
 At most `REACT.fall.most` lie at once, the rest are only pushed. Taking a car that somebody drives puts the driver on the ground beside it (`driver_pulled_out`) and lets a passenger run.
+
+## Atmosphere (0.5.2)
+
+The fog chunks installed with the tone curve use radial distance, increasing it slightly near the ground.
+`AIR_GLSL` adds the same display-space tint to the dome, skyline and fog colour. The horizontal
+sun vector fades with weather and night. `underWeather` extends the warm light at low sun only in
+clear weather. The shadow map keeps its existing size. Medium adds the leaf transmission used on high.
+Character shading uses the animated normal for the rim of backlit skin.
+
+On asphalt, one noise sample sets the depth of depressions. The relief picture where available
+and the existing grain determine the film between them. The paint mesh carries wheel tracks
+with lateral coordinates that follow the lane. Its centre stripes share endpoints on the road curve.
+The plan retains its original markings and oil decals. Road oil is omitted when drawing.
+
+`createWetGlints` draws one instanced batch on wet ground from medium up. It reads the city light
+picture and reuses the visible car glows, neon colours and signal cycle. Depth hides the strips
+under cars and raised pavements. Like lamp pools, they do not trace occlusion back to the source.
+Roof fittings occupy the end of the relief buffer. Low and phone stop at the original vertex count.
 
 ## City and eastern region (0.5.1)
 

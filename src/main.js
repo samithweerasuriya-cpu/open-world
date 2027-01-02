@@ -134,7 +134,7 @@ async function boot() {
 
   const progress = createBuildProgress((done) => window.gameLoader?.building(done));
   const sounds = prepareSounds(); // first, so that nothing waits for them in the end
-  const ctx = await createGame(await createPhysics(), progress, sounds);
+  const ctx = await createGame(progress, sounds);
   window.gameLoader?.finished();
   if (params.has('debug')) window.openWorld = ctx;
   if (params.has('bench')) {
@@ -197,7 +197,7 @@ async function boot() {
 }
 
 /** Builds the game in pieces, so the loading bar can move in between. */
-async function createGame(physics, progress, sounds) {
+async function createGame(progress, sounds) {
   const canvas = document.getElementById('view');
   const save = createSave();
   const settings = createSettings(save);
@@ -212,8 +212,10 @@ async function createGame(physics, progress, sounds) {
   let askedLimit = FRAME_LIMITS.find((limit) => String(limit) === params.get('limit'));
   const fixedSize = params.get('size')?.split('x').map(Number);
   await progress.reach(0.02);
+  // Let the browser compile the physics module while we plan the city and set up WebGL.
+  const physicsReady = createPhysics();
   const ctx = {
-    canvas, save, settings, physics, showPanel, phone,
+    canvas, save, settings, showPanel, phone,
     /** What the player chose, and the level drawn now. They differ only on auto. */
     qualityMode: phone && !PHONE_CHOICES.includes(mode) ? 'auto' : mode,
     qualityName: levelOf(mode, phone),
@@ -271,6 +273,8 @@ async function createGame(physics, progress, sounds) {
     clock: ctx.clock,
   });
 
+  const physics = await physicsReady;
+  ctx.physics = physics;
   await progress.reach(0.05);
   ctx.world = createWorldSystem(ctx);
   ctx.people = createPeople(ctx.renderer);
@@ -815,6 +819,9 @@ async function createGame(physics, progress, sounds) {
   };
 
   updateFocus();
+  // Queue the shared scene programs while the CPU builds the street meshes.
+  // The last pass uses a different render target. warmUp handles it and all late additions.
+  if (!ctx.lastPass) renderer.compile(ctx.scene, ctx.camera);
   for (const done of ctx.world.preloadSteps(ctx.focus.position.x, ctx.focus.position.z)) await progress.reach(0.3 + done * 0.6);
   physics.world.step(); // builds the query structures before the first ray cast
   await progress.reach(0.9);

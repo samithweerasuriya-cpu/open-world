@@ -20,6 +20,7 @@ const PLATES = 16;
 const REFRESH_STEP = 3; // metres the camera moves before the lists are sorted again
 const CAR_RADIUS = 2.6;
 const LOW_FROM = 110; // metres to where the simplest shape is enough
+const CONTACT = [[0.93, 0.68, 0.032], [0.65, 0.55, 0.036], [0.52, 0.46, 0.04]];
 const SHADES = [[1.02, 0.7, 0.032], [0.74, 0.61, 0.036]]; // width, length and height of the shade under a car, as shares of its size
 const FLAP = 1.05; // radians a flap stands up
 const KEEP_AROUND = 25; // metres; cars nearer than this are drawn wherever the camera looks
@@ -150,7 +151,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   }
   const wrecks = createWrecks(scene, shapes, { paint: materials.paintWorn, trim: materials.trim, glass: materials.glassWorn });
   const wipers = make(buildWiperGeometry(), materials.trim, NEAR_CARS * 3); // and the flaps, which are drawn as very wide ones
-  const blobs = make(createBlobGeometry(), decalMaterial, total * 2);
+  const blobs = make(createBlobGeometry(), decalMaterial, total * CONTACT.length);
   const plates = make(createPlates(), createPlateMaterial(), NEAR_CARS);
   const plateIndex = plates.geometry.getAttribute('plate');
   const all = [wipers, blobs, plates, ...Object.values(types).flatMap((t) => [t.paint, t.trim, t.glass, t.far, t.low, t.farShadow, t.wheels, t.twins, t.bars].filter(Boolean))];
@@ -174,6 +175,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
   let dirty = true;
   let reach = 48;
   let limit = 540;
+  let shades = SHADES;
   let shadowRange = 0;
   let level = null; // only cars at this height are drawn: those in the garage
   const cone = createViewCone(REFRESH_STEP);
@@ -261,6 +263,8 @@ export function createCarVisuals(scene, counts, decalMaterial) {
     },
     /** @param {number} level as in surfaces.js: above 0, reflections show the street picture */
     setDetail(level, mirrors = false) {
+      shades = level > 0 && !mirrors ? CONTACT : SHADES;
+      dirty = true;
       for (const material of [...Object.values(materials), ...wrecks.materials]) {
         material.defines = { ...material.defines, DETAIL: level };
         if (mirrors) material.defines.MIRRORS = '';
@@ -315,7 +319,7 @@ export function createCarVisuals(scene, counts, decalMaterial) {
         const { width, length, clearance, hull } = BODIES[slot.id];
         if (seen && distance < reach * 1.6) {
           // Two of them: a soft edge that reaches out, and the dark right under the floor.
-          for (const [wide, long, up] of SHADES) {
+          for (const [wide, long, up] of shades) {
             local.makeScale(width * wide, 1, length * long).setPosition(0, -hull / 2 - clearance + up, 0);
             put(blobs, slot, matrix.multiplyMatrices(slot.matrix, local));
           }

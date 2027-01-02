@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATMOSPHERE, INDOORS, SEA_LEVEL, SHADOWS } from '../config.js';
 import { createRng } from '../core/rng.js';
-import { shared, SHARED_GLSL } from './shader-kit.js';
+import { AIR_GLSL, shared, SHARED_GLSL } from './shader-kit.js';
 import { createSkyline } from './skyline.js';
 import { createStreetPicture } from './street-picture.js';
 import { quayOf } from './plan-waterfront.js';
@@ -34,6 +34,7 @@ export function createAtmosphere(scene, plan) {
   const street = createStreetPicture();
   shared.uStreet.value = street.texture;
   let texel = 1;
+  let skin = false;
   let ahead = 0;
   let sunDistance = 150;
   const forward = new THREE.Vector3();
@@ -64,6 +65,8 @@ export function createAtmosphere(scene, plan) {
     shared.uNight.value = settings.night ?? 0;
     shared.uWindows.value = settings.windows ?? 0.13;
     shared.uMist.value = settings.haze ?? 0;
+    const visibility = (1 - shared.uNight.value) * (1 - shared.uMist.value) * (1 - 0.8 * settings.cloudCover);
+    shared.uAir.value.set(shared.uSunDir.value.x, shared.uSunDir.value.z).multiplyScalar(visibility);
     haze();
     shared.uGrade.value.set(settings.exposure, settings.saturation, settings.shadows);
     applyToneCurve(scene.fog.color.set(settings.horizon));
@@ -77,6 +80,8 @@ export function createAtmosphere(scene, plan) {
     const [none, full] = SHADOWS.faint;
     const { shadow } = light;
     shadow.intensity = Math.min(1, Math.max(0, (settings.sunIntensity / settings.ambientIntensity - none) / (full - none)));
+    shared.uSkinLight.value = skin ? settings.golden ?? 0 : 0;
+    shadow.radius = Math.min(SHADOWS.soft * (1 + 0.4 * (settings.golden ?? 0)) / texel, SHADOWS.spread);
     shadow.autoUpdate = shadow.intensity > 0;
   };
 
@@ -103,7 +108,14 @@ export function createAtmosphere(scene, plan) {
       street.update(shared);
       following = false;
     },
-    setQuality({ viewDistance, shadow: area }) {
+    setQuality({ viewDistance, shadow: area, shaderDetail }) {
+      skin = shaderDetail > 0;
+      const simple = skin ? 0 : 1;
+      if (dome.material.defines.SIMPLE_SKY !== simple) {
+        dome.material.defines.SIMPLE_SKY = simple;
+        dome.material.needsUpdate = true;
+      }
+      shared.uSkinLight.value = skin ? settings.golden ?? 0 : 0;
       view = viewDistance;
       haze();
       light.castShadow = area !== null;
@@ -119,7 +131,7 @@ export function createAtmosphere(scene, plan) {
       Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near, far });
       shadow.camera.updateProjectionMatrix();
       shadow.bias = -SHADOWS.bias / (far - near); // counted in the map's depth
-      shadow.radius = Math.min(SHADOWS.soft / texel, SHADOWS.spread); // counted in map pixels
+      shadow.radius = Math.min(SHADOWS.soft * (1 + 0.4 * (settings.golden ?? 0)) / texel, SHADOWS.spread);
       shadow.mapSize.set(size, size);
       shadow.map?.dispose();
       shadow.map = null;
@@ -164,6 +176,7 @@ function createDome(scene) {
     fragmentShader: `
       varying vec3 vDir;
       uniform float uFlash;
+      ${AIR_GLSL}
       ${SHARED_GLSL}
       float layer(vec2 p) {
         vec2 wind = vec2(uTime * 0.0032, uTime * 0.0011);
@@ -186,10 +199,17 @@ function createDome(scene) {
         vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
         vec2 p = d.xz / (up + 0.13);
         float sun = max(dot(d, uSunDir), 0.0);
+        #if SIMPLE_SKY == 0
         float high = texture2D(uNoise, p * vec2(0.035, 0.09) + uTime * 0.0007).a;
         col = mix(col, uCloudLight, 0.35 * smoothstep(0.45, 0.85, high));
+        #endif
         float n = layer(p);
-        float toSun = layer(p + uSunDir.xz * 0.35);
+        #if SIMPLE_SKY == 1
+          // One broad sample for the shadowed side of a cloud.
+          float toSun = texture2D(uNoise, (p + uSunDir.xz * 0.35) * 0.055 + vec2(0.0032, 0.0011) * uTime).r;
+        #else
+          float toSun = layer(p + uSunDir.xz * 0.35);
+        #endif
         float edge = 1.0 - uCover;
         float cloud = smoothstep(edge - 0.06, edge + 0.2, n);
         float lit = clamp(0.5 + (n - toSun) * 3.2, 0.0, 1.0);
@@ -212,23 +232,28 @@ function createDome(scene) {
         col = mix(uHorizon, col, smoothstep(0.015, 0.3, d.y));
         col = mix(col, uHorizon, uMist * (1.0 - 0.35 * d.y));
         // Far shore to the west and south-west, thinning toward the hills in the east.
-        float turn = atan(d.x, -d.z) / 6.2831853 + 0.5;
-        float shore = smoothstep(0.32, 0.1, abs(turn - 0.25));
-        float back = roofs(turn, 420.0, 3.0) * 1.25 * shore;
-        float front = roofs(turn, 260.0, 11.0) * 0.8 * shore;
-        float seen = 1.0 - min(1.0, uMist * 1.6);
-        vec3 slate = uHorizon * vec3(0.62, 0.67, 0.72);
-        col = mix(col, mix(uHorizon, slate, 0.3), step(0.0, d.y) * smoothstep(back, back - 0.0012, d.y) * shore * seen);
-        col = mix(col, mix(uHorizon, slate, 0.55), step(0.0, d.y) * smoothstep(front, front - 0.0012, d.y) * shore * seen);
-        if (uNight > 0.0 && d.y > 0.0) {
-          vec2 room = vec2(turn * 2600.0, d.y * 900.0);
-          float home = step(0.86, hash1(floor(room))) * step(max(abs(fract(room.x) - 0.5), abs(fract(room.y) - 0.5)), 0.32);
-          col += vec3(0.5, 0.36, 0.18) * home * step(d.y, front - 0.002) * shore * uNight * seen;
+        // Even the tallest back roof reaches only (0.006 + 0.016 + 0.024) * 1.25.
+        if (d.y > 0.0 && d.y < 0.058) {
+          float turn = atan(d.x, -d.z) / 6.2831853 + 0.5;
+          float shore = smoothstep(0.32, 0.1, abs(turn - 0.25));
+          float back = roofs(turn, 420.0, 3.0) * 1.25 * shore;
+          float front = roofs(turn, 260.0, 11.0) * 0.8 * shore;
+          float seen = 1.0 - min(1.0, uMist * 1.6);
+          vec3 slate = uHorizon * vec3(0.62, 0.67, 0.72);
+          col = mix(col, mix(uHorizon, slate, 0.3), step(0.0, d.y) * smoothstep(back, back - 0.0012, d.y) * shore * seen);
+          col = mix(col, mix(uHorizon, slate, 0.55), step(0.0, d.y) * smoothstep(front, front - 0.0012, d.y) * shore * seen);
+          if (uNight > 0.0 && d.y > 0.0) {
+            vec2 room = vec2(turn * 2600.0, d.y * 900.0);
+            float home = step(0.86, hash1(floor(room))) * step(max(abs(fract(room.x) - 0.5), abs(fract(room.y) - 0.5)), 0.32);
+            col += vec3(0.5, 0.36, 0.18) * home * step(d.y, front - 0.002) * shore * uNight * seen;
+          }
         }
         col += vec3(0.32, 0.36, 0.46) * uFlash * (0.4 + 0.6 * cloud);
+        col = mix(uHorizon, col, smoothstep(0.0, 0.006, up));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb += airTint(d) * (1.0 - smoothstep(0.0, 0.48, up));
       }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), material);

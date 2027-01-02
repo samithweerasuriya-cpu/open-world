@@ -5,6 +5,7 @@ import { PARTICLES, QUALITY, WEATHER } from '../src/config.js';
 import { NEON_WORDS } from '../src/names.js';
 import { HANDLING } from '../src/vehicles/handling.js';
 import { thrownUp } from '../src/vehicles/tyre-effects.js';
+import { createWetGlints } from '../src/world/city-lights.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { createNeon, planNeon } from '../src/world/neon.js';
 import { createParticles } from '../src/world/particles.js';
@@ -16,6 +17,34 @@ const equal = (is, should, what) => assert(is === should, `${what}: ${is}, not $
 
 /** What is in the air: particles, tyre spray, neon signs and the bell of the clock tower. */
 export default async function (test) {
+  await test('wet signals follow the cycle and disappear on dry roads, low detail or impact', () => {
+    const scene = new THREE.Scene();
+    const p = { type: 'signalLamps', x: 10, z: 4.4, yaw: 0, scale: 1 };
+    const props = { isKnockedOver: () => false };
+    const update = createWetGlints(scene, { chunks: [{ props: [p] }] }, props, []);
+    const mesh = scene.children[0], eye = new THREE.Vector3(0, 2, 0);
+    const wet = shared.uWet.value, phase = shared.uSignals.value;
+    try {
+      shared.uWet.value = 1;
+      const check = (detail) => { update(eye, detail, null, null, 0); return mesh.visible; };
+      assert(!check(0));
+      shared.uSignals.value = 0;
+      assert(check(1) && mesh.geometry.attributes.hue.getX(0) === 1);
+      shared.uSignals.value = 0.5;
+      assert(check(2) && mesh.geometry.attributes.hue.getY(0) === 1);
+      shared.uWet.value = 0;
+      assert(!check(2));
+      shared.uWet.value = 1;
+      props.isKnockedOver = () => true;
+      assert(!check(2));
+    } finally {
+      shared.uWet.value = wet;
+      shared.uSignals.value = phase;
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  });
+
   await test('the world rules are complete, and their likelihoods add up', () => {
     for (const kind of Object.keys(WEATHER.kinds)) {
       for (const next of Object.keys(WORLD.weather.next[kind])) assert(next in WEATHER.kinds, `${kind}: ${next}`);

@@ -205,6 +205,31 @@ export function addBuildingRelief(b, mid, fine) {
   }
 }
 
+// Keep the strip beside the parapet clear of the tank and the mast.
+export function addRoofDetails(b, mid) {
+  const t = b.tiers[b.tiers.length - 1];
+  if (Math.min(t.sx, t.sz) < 10 || b.mast) return;
+  const y = t.y + t.h + 0.55;
+  onRoof(mid, cornersOf(b, t), 0.5, 0.16, (x, z) => {
+    const run = Math.min(9, t.sx * 0.6);
+    if (t.wall === 'brick') {
+      // Raised hatch and a low dividing wall with stone coping.
+      mid.box(x, y, z, 2.2, 0.38, 1.65, b.trim, { top: DARK });
+      mid.box(x, y + 0.38, z, 2, 0.08, 1.45, 0x82796d);
+      mid.box(x, y, z + 1.2, run, 0.74, 0.28, t.tint, { top: STONE });
+    } else if (t.wall === 'glazed') {
+      mid.box(x, y, z, run, 0.48, 0.85, 0x8a9094, { top: 0xabadab });
+      for (const side of [-1, 1]) {
+        mid.box(x + side * (run / 2 - 0.65), y, z, 1.45, 1.12, 1.45, 0x767e80, { top: DARK });
+      }
+    } else {
+      // A bank of tilted glass with pale transverse bars.
+      mid.box(x, y, z, run, 0.68, 2.35, 0x646967, { topZ: 1.7, top: 0x79a2ad });
+      for (const u of [-0.47, 0, 0.47]) mid.box(x + run * u, y + 0.68, z, 0.14, 0.06, 1.73, STONE);
+    }
+  });
+}
+
 function addFireEscape(face, t, mid, fine) {
   const { width } = face;
   const LENGTH = Math.min(4.2, width * 0.6);

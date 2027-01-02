@@ -52,6 +52,8 @@ export function createSky() {
   return sky;
 }
 
+const GOLD = new THREE.Color(0xffa351);
+const HONEY = new THREE.Color(0xffbc7c);
 const GREY = new THREE.Color(0.93, 1, 1.07);
 const BLUE = new THREE.Color(0.72, 0.95, 1.4);
 const dull = new THREE.Color();
@@ -74,6 +76,17 @@ export function underWeather(sky, { cover, gloom, bright, haze }) {
   sky.zenith.lerp(dull, bright * 0.6);
   sky.sunIntensity *= (1 - 0.93 * gloom) * (1 + 0.9 * bright);
   sky.ambientIntensity *= (1 - 0.3 * gloom) * (1 - 0.2 * bright);
+  // Fade out before the moon takes over. A clear sky alone extends the
+  // morning and evening colours into the shoulders of the daytime sky.
+  const low = 1 - THREE.MathUtils.smoothstep(sky.sunElevation, 13, 36);
+  const gold = bright * low * THREE.MathUtils.smoothstep(sky.sunIntensity, 0.65, 1.8);
+  sky.golden = gold;
+  sky.sunElevation = Math.max(LOWEST_LIGHT, sky.sunElevation - 4 * gold);
+  sky.sunIntensity *= 1 + 0.48 * gold;
+  sky.sunColor.lerp(GOLD, 0.76 * gold);
+  sky.ambientGround.lerp(HONEY, 0.13 * gold);
+  sky.horizon.lerp(HONEY, 0.25 * gold);
+  sky.cloudLight.lerp(HONEY, 0.38 * gold);
   sky.haze = haze;
   // Lamps come on early under dark clouds, and rooms are lit.
   const early = 0.35 * gloom * (1 - sky.night);
@@ -88,6 +101,7 @@ export function underWeather(sky, { cover, gloom, bright, haze }) {
  * @param {ReturnType<typeof createSky>} out @param {number} minutes after midnight
  */
 export function skyAt(out, minutes) {
+  out.golden = 0;
   const hour = minutes / 60;
   let i = 1;
   while (SKIES[i].hour < hour) i++;

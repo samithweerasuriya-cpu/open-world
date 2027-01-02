@@ -38,8 +38,8 @@ function phone() {
 export function createWalkerLooks(ctx, walkers) {
   const { scene, camera, physics } = ctx;
   const shown = new Map();
-  const make = (geometry, material, shadow = false, order = 0) => {
-    const mesh = new THREE.InstancedMesh(geometry, material, CROWD.most + CROWD.spare);
+  const make = (geometry, material, shadow = false, order = 0, copies = 1) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, (CROWD.most + CROWD.spare) * copies);
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.castShadow = shadow;
@@ -51,7 +51,7 @@ export function createWalkerLooks(ctx, walkers) {
   const umbrellas = make(umbrella(), things, true);
   umbrellas.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((CROWD.most + CROWD.spare) * 3), 3);
   const phones = make(phone(), things);
-  const shades = make(createBlobGeometry(), ctx.world.materials.decals);
+  const shades = make(createBlobGeometry(), ctx.world.materials.decals, false, 0, 2);
 
   const { RAPIER, world } = physics;
   const solids = Array.from({ length: CROWD.solids }, () => {
@@ -198,6 +198,11 @@ export function createWalkerLooks(ctx, walkers) {
         if (far < 45 && person.seated < 0.5) {
           matrix.makeScale(0.47, 1, 0.47).setPosition(person.position.x, person.position.y + 0.012, person.position.z);
           shades.setMatrixAt(spots++, matrix);
+          if (ctx.quality.shaderDetail && !ctx.quality.lastPass && !flat && far < 24) {
+            const size = 0.26 * person.scale * Math.min(1, (24 - far) / 5);
+            matrix.makeScale(size, 1, size).setPosition(person.position.x, person.position.y + 0.014, person.position.z);
+            shades.setMatrixAt(spots++, matrix);
+          }
         }
         if (entry.umbrella > 0.05 && far < 90) {
           const { at } = entry.limbs.hands[1];

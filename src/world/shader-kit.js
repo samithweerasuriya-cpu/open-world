@@ -11,6 +11,8 @@ export const shared = {
   uNoise: { value: null },
   uGrain: { value: null },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uSkinLight: { value: 0 },
+  uAir: { value: new THREE.Vector2() }, // horizontal sun direction scaled by visibility
   uSunColor: { value: new THREE.Color() },
   uZenith: { value: new THREE.Color() },
   uHorizon: { value: new THREE.Color() },
@@ -31,6 +33,23 @@ export const shared = {
   uStreet: { value: null }, // see street-picture.js
   uGrade: { value: new THREE.Vector3(1, 1, 0.1) }, // see tone-curve.js
 };
+
+// Added in display space, after the same tone curve on the sky and the fog.
+export const AIR_GLSL = /* glsl */ `
+uniform vec2 uAir;
+vec3 airTint(vec3 ray) {
+  return vec3(0.095, 0.027, -0.084) * dot(ray.xz, uAir);
+}`;
+
+// The animated view-space normal is available after skinning.
+export const SKIN_GLSL = /* glsl */ `
+  uniform float uSkinLight;
+  vec3 skinRim(vec3 view, vec3 n, float ear) {
+    float back = max(dot(-view, mat3(viewMatrix) * uSunDir), 0.0);
+    float edge = 1.0 - abs(dot(n, view));
+    return vec3(0.24, 0.055, 0.018) * uSkinLight * back * (edge * edge + ear * 0.5);
+  }
+`;
 
 export const SHARED_GLSL = /* glsl */ `
 uniform float uTime;

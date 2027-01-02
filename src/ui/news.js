@@ -6,6 +6,13 @@ import { CAR_NAMES } from '../names.js';
  */
 export const NEWS = [
   {
+    version: '0.5.2', title: 'Sunset on the waterfront', items: [
+      'Drive west on a clear evening to see the harbour turn gold. Look back for cooler blue haze.',
+      'After dark in the rain, watch the traffic lights change colour on the road.',
+      'Look down from photo mode for skylights and roof hatches. Look closer at the street for worn wheel tracks.',
+    ],
+  },
+  {
     version: '0.5.1', title: 'Along the eastern straight', items: [
       'Look for the lit crane and timber stacks at the sawmill after dark.',
       'Pull over by the striped stall or the chairs among the trees. Look across the fields from the farm.',

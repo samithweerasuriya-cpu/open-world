@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { shared } from './shader-kit.js';
+import { AIR_GLSL, shared } from './shader-kit.js';
 
 /** Brings light of any strength into what a screen can show. x: exposure, y: saturation, z: how open the shadows are. */
 export const CURVE_GLSL = `
@@ -29,10 +29,29 @@ export function installToneCurve(renderer) {
   if (!chunk.includes('uGrade')) {
     if (!chunk.includes(PLACEHOLDER)) throw new Error('This Three.js has no place for the tone curve');
     THREE.ShaderChunk.tonemapping_pars_fragment = chunk.replace(PLACEHOLDER, CURVE_GLSL);
+    // Use radial distance like the lamp glows. Recover the ray from the final
+    // view position so instances, wings and animated characters follow it too.
+    const chunks = THREE.ShaderChunk;
+    chunks.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vAirRay;\n#endif';
+    chunks.fog_vertex = '#ifdef USE_FOG\nvAirRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
+    chunks.fog_pars_fragment = `#ifdef USE_FOG
+      varying vec3 vAirRay;
+      uniform vec3 fogColor;
+      uniform float fogNear, fogFar;
+      ${AIR_GLSL}
+      #endif`;
+    chunks.fog_fragment = `
+      #ifdef USE_FOG
+        float rangeAir = max(length(vAirRay), 0.001);
+        float groundAir = clamp(1.0 - (cameraPosition.y + vAirRay.y) / 24.0, 0.0, 1.0);
+        float veil = smoothstep(fogNear, fogFar, rangeAir * (1.0 + groundAir * 0.09));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + airTint(vAirRay / rangeAir), veil);
+      #endif`;
   }
   // Materials from extend() get the uniform there.
   THREE.Material.prototype.onBeforeCompile = (shader) => {
     shader.uniforms.uGrade = shared.uGrade;
+    shader.uniforms.uAir = shared.uAir;
   };
   renderer.toneMapping = THREE.CustomToneMapping;
 }

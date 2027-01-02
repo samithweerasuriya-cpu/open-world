@@ -12,6 +12,55 @@ const SEEDS = [1, 2, 7, 42];
 const flatten = (plan) => [...plan.chunks.values()];
 
 export default async function (test) {
+  await test('both yellow stripes meet at the bend on the eastern avenue', () => {
+    const plan = createCityPlan(1);
+    const markings = {};
+    const corners = [];
+    for (const c of flatten(plan)) {
+      const pieces = c.markings.filter((m) => m.hex === 0xab8a40 && Math.abs(m.x - 278) < 1 && Math.abs(m.z - 157) < 6);
+      if (!pieces.length) continue;
+      const layer = buildLayer('far', { ...c, markings: pieces }, plan, { markings });
+      const p = layer.children.find((o) => o.material === markings).geometry.attributes.position;
+      for (let i = 0; i < p.count; i += 6) if (p.getY(i) > 0.02) {
+        for (const k of [0, 1, 2, 5]) if (Math.abs(p.getZ(i + k) - 156.68) < 0.2) corners.push(p.getX(i + k) + ',' + p.getZ(i + k));
+      }
+      for (const o of layer.children) o.geometry.dispose();
+    }
+    assert(corners.length === 8 && new Set(corners).size === 4, corners.join(' '));
+  });
+
+  await test('roof fittings extend existing relief meshes without creating a new batch', () => {
+    const plan = createCityPlan(1);
+    const chunk = flatten(plan).sort((a, b) => b.buildings.length - a.buildings.length)[0];
+    const layer = buildLayer('mid', chunk, plan, {});
+    let extra = 0;
+    for (const mesh of layer.children) {
+      if (mesh.userData.reach === 'mid') {
+        const start = mesh.userData.basicCount;
+        assert(start > 0 && start % 3 === 0);
+        extra += mesh.geometry.attributes.position.count - start;
+      }
+      mesh.geometry.dispose();
+    }
+    assert(extra > 0);
+  });
+
+  await test('wheel paths sit on either side of a lane and share the paint mesh', () => {
+    const plan = createCityPlan(1);
+    const chunk = flatten(plan).find((c) => c.markings.some((m) => m.hex === 0xab8a40));
+    const markings = {};
+    const layer = buildLayer('far', chunk, plan, { markings });
+    const paint = layer.children.find((o) => o.material === markings);
+    const { uv, position } = paint.geometry.attributes;
+    let tracks = 0;
+    for (let i = 0; i < uv.count; i++) if (uv.getX(i) === 1) {
+      assert(Math.abs(uv.getY(i)) > 1 && Math.abs(position.getY(i) - 0.006) < 0.00001);
+      tracks++;
+    }
+    assert(tracks > 0 && tracks % 12 === 0);
+    for (const o of layer.children) o.geometry.dispose();
+  });
+
   await test('same seed gives the same city', () => {
     const text = (seed) => {
       const plan = createCityPlan(seed);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { extend } from '../../world/shader-kit.js';
+import { extend, SKIN_GLSL } from '../../world/shader-kit.js';
 
 const blank = () => {
   const texture = new THREE.DataArrayTexture(new Uint8Array([128, 128, 255, 255]), 1, 1, 1);
@@ -26,6 +26,7 @@ export function createPeopleMaterial(tint = null) {
     vertexHead: 'attribute float layer;\nvarying float vLayer;\nvarying vec2 vPersonUv;\n',
     vertexBody: 'vLayer = layer; vPersonUv = vec2(uv.x, 1.0 - uv.y);',
     fragmentHead: `
+      ${SKIN_GLSL}
       uniform mediump sampler2DArray uPerson, uPersonRelief;
       uniform float uRelieved;
       uniform vec3 uCloth;
@@ -47,6 +48,9 @@ export function createPeopleMaterial(tint = null) {
       diffuseColor.rgb = cloth.rgb * (0.86 + 0.2 * smoothstep(-0.7, 0.75, vWorldNormal.y));
     `,
     normal: `
+      if (uSkinLight > 0.0 && mod(floor(vLayer + 0.5), 3.0) == 1.0) {
+        totalEmissiveRadiance += skinRim(normalize(vViewPosition), normal, 0.0);
+      }
       float layerHere = floor(vLayer + 0.5);
       float partHere = mod(layerHere, 3.0);
       float share = uRelieved * smoothstep(20.0, 10.0, length(vViewPosition));

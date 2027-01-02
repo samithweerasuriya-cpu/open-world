@@ -31,6 +31,15 @@ the people in the street take it when you drive on the pavement.
 | ![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg) | ![The market square with its stalls, and the clock tower beside the street](docs/media/square.jpg) |
 | **Get away from the police,** if somebody saw what you did. | **Walk across the market square** under the clock tower. |
 
+## New in 0.5.2
+
+| [Shore road at 18:45](https://samithweerasuriya-cpu.github.io/open-world/?seed=1&time=18.75&weather=clear&quality=high) | [Rain at 22:00](https://samithweerasuriya-cpu.github.io/open-world/?seed=1&time=22&weather=rain&quality=high) |
+|---|---|
+| ![Evening light across the waterfront and the towers beside the shore road](docs/media/shore-gold.webp) | ![Red neon reflected on the wet road near a crossing](docs/media/neon-rain.webp) |
+
+Clear mornings and evenings last longer in warm light. The haze cools as you turn away from
+the sun. On medium and up, signals, signs and car lamps leave coloured reflections on wet roads.
+
 ## New in 0.5.1
 
 The sawmill lights now reach the crane and timber stacks. Follow the eastern straight on foot

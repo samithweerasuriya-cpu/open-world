@@ -51,7 +51,7 @@ const CROWNS = [
 ];
 
 const CITY_LEAVES = { cards: 176, size: 0.52, keep: 5, grow: 1.9, inward: 0.2, inner: 0.42, outer: 0.88 };
-const EAST_LEAVES = { cards: 84, size: 0.65, keep: 5, grow: 1.78, inward: 0.21, inner: 0.59, outer: 0.9 };
+const EAST_LEAVES = { cards: 64, size: 0.68, keep: 4, grow: 1.68, inward: 0.21, inner: 0.59, outer: 0.9 };
 
 /**
  * The fine crown morphs into the coarse one. The eastern groves use fewer,
@@ -633,7 +633,7 @@ export function createProps(scene, materials) {
             if (d > farthest || (thinned && d > thinnedSq) || !cone.sees(m[o + 12], m[o + 14], PROP_WIDTH, KEEP_AROUND)) continue;
             if (d < nearSq) put(near, list, i, thinned ? Math.min(gone, PROPS_NEAR) : gone);
             else if (d < farSq) put(far, list, i, gone);
-            if (blob && d < blobSq && !list.moved?.[i] && blobs.count < BLOB_CAPACITY) {
+            if (blob && d < blobSq && (d < nearSq || d < farSq) && !list.moved?.[i] && blobs.count < BLOB_CAPACITY) {
               matrix.makeScale(blob * 1.15, 1, blob * 1.15).setPosition(m[o + 12], m[o + 13] + 0.014, m[o + 14]);
               matrix.toArray(blobs.instanceMatrix.array, blobs.count * 16);
               blobs.count += 1;

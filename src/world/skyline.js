@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BOUNDS } from './regions.js';
 import { createRng } from '../core/rng.js';
 import { GeoBuilder } from './geo-builder.js';
-import { shared, SHARED_GLSL } from './shader-kit.js';
+import { AIR_GLSL, shared, SHARED_GLSL } from './shader-kit.js';
 
 /** Rows of far blocks behind the hills: distance from the middle of the map, how many, tallest, and how much haze takes away. */
 const ROWS = [
@@ -77,6 +77,7 @@ export function createSkyline(scene, seed) {
       varying vec3 vOut;
       varying float vHaze;
       ${SHARED_GLSL}
+      ${AIR_GLSL}
       void main() {
         vec3 slate = uHorizon * vec3(0.5, 0.56, 0.62) * (0.88 + 0.24 * abs(vOut.x));
         // Storeys, only as a hint.
@@ -93,6 +94,7 @@ export function createSkyline(scene, seed) {
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb += airTint(normalize(vAt - cameraPosition)) * haze;
       }`,
   });
   const mesh = new THREE.Mesh(g.build(), material);

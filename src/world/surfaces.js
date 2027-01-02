@@ -502,7 +502,7 @@ const SOIL = {
     }
     float puddleMask(vec2 p) {
       float n = texture2D(uNoise, p * 0.017).g * 0.62 + texture2D(uNoise, p * 0.083).r * 0.38;
-      // Dry streets keep only the few deepest ones.
+      // Dry pavements keep only the few deepest ones.
       float dry = 0.085 * (1.0 - min(1.0, uWet * 4.0));
       return smoothstep(0.605, 0.655, n + 0.05 * uWet - dry);
     }
@@ -524,6 +524,7 @@ const SOIL = {
       int kind = int(vSurface + 0.5);
     #endif
     if (kind == 0) {
+      float grit = mid.g;
       c *= 0.97 + 0.13 * broad.r + 0.05 * (mid.g - 0.5);
       vec3 look = vec3(1.0 + 0.34 * (fine.r - 0.5) * (0.35 + 0.65 * close));
       #if PHOTO > 0
@@ -537,6 +538,7 @@ const SOIL = {
             vec3 r = worn < 1.0 ? reliefAt(at, LAYER_ASPHALT) : vec3(0.0);
             if (worn > 0.0) r = mix(r, reliefAt(atWorn, LAYER_WORNASPHALT).yxz, worn);
             photoBump = vec3(r.x, 0.0, -r.y) * share * STRENGTH_GROUND;
+            grit = mix(grit, r.z, share * 0.65);
             photoRough = roughAt(r.z, worn > 0.5 ? LAYER_WORNASPHALT : LAYER_ASPHALT, share);
           }
         #endif
@@ -550,10 +552,22 @@ const SOIL = {
       if (p.x > uCityEnd && dist < 90.0) {
         // Out here nobody mends the road.
         float old = smoothstep(0.35, 0.6, broad.g * 0.5 + mid.b * 0.5) * smoothstep(90.0, 45.0, dist);
-        c *= 1.0 - 0.6 * old * crackle(p * 0.045 + 0.004 * (fine.rg - 0.5), 0.0022);
+        #if DETAIL > 0
+          c *= 1.0 - 0.6 * old * crackle(p * 0.045 + 0.004 * (fine.rg - 0.5), 0.0022);
+        #else
+          c *= 1.0 - 0.38 * old * (1.0 - smoothstep(0.0, 0.024, abs(mid.r - 0.5))) * close;
+        #endif
       }
-      wet = puddleMask(p);
-      c *= 1.0 - (0.07 + 0.2 * uWet) * smoothstep(0.5, 0.63, texture2D(uNoise, p * 0.017).g * 0.62 + mid.r * 0.38);
+      // High spots dry first. The same depressions retain a smooth pool
+      // while the broken film around them follows the roughness picture.
+      float basin = texture2D(uNoise, p * 0.017).g * 0.62 + mid.r * 0.38;
+      float dampPatch = smoothstep(0.44, 0.62, basin + 0.09 * (0.5 - grit));
+      c *= 1.0 - (0.07 + 0.36 * uWet) * dampPatch;
+      if (uWet > 0.0) {
+        float pool = smoothstep(0.57, 0.64, basin + uWet * 0.055) * smoothstep(0.0, 0.4, uWet);
+        wet = max(pool, uWet * (0.11 + 0.38 * dampPatch + 0.18 * (1.0 - grit)));
+        photoRough *= 1.0 - 0.7 * wet;
+      }
     } else if (kind == 1) {
       vec2 slab = p / 1.55;
       vec2 sw = fwidth(slab);
@@ -621,7 +635,7 @@ const SOIL = {
       vec3 turf = vec3(0.105, 0.13, 0.055) * (0.65 + 0.7 * texture2D(uGrain, p * 0.8).a);
       #if PHOTO > 0
         vec2 atDirt = p * TILE_DIRT, atGravel = p * TILE_GRAVEL, atGrass = p * TILE_GRASS;
-        dirt = mix(dirt, vec3(0.205, 0.165, 0.125) * photoWide(atDirt, LAYER_DIRT, dist), uPhotos);
+        if (kind != 2 || p.x < 432.0) dirt = mix(dirt, vec3(0.205, 0.165, 0.125) * photoWide(atDirt, LAYER_DIRT, dist), uPhotos);
         if (kind == 2 && p.x < 432.0) gravel = mix(gravel, vec3(0.27, 0.262, 0.248) * photoWide(atGravel, LAYER_GRAVEL, dist), uPhotos);
         vec3 blades = photoWide(atGrass, LAYER_GRASS, dist);
         turf = mix(turf, vec3(0.105, 0.13, 0.055) * blades, uPhotos);
@@ -740,16 +754,16 @@ const SOIL = {
       // Rain: everything darker, hard ground with a film of water between the puddles.
       bool loose = kind == 2 || kind == 3;
       c *= 1.0 - uWet * (loose ? 0.3 : 0.24);
-      wet = max(wet, uWet * vWorldNormal.y * (kind == 0 ? 0.42 : loose ? 0.05 : 0.3) * (0.7 + 0.6 * mid.g));
+      if (kind != 0) wet = max(wet, uWet * vWorldNormal.y * (loose ? 0.05 : 0.3) * (0.7 + 0.6 * mid.g));
     }
-    // Night damp: worn tarmac and slabs shine a little under the lamps, also when it has not rained.
+    // Pavement retains its existing soft lamp sheen on dry nights.
     float film = 1.0 - smoothstep(0.0, 0.3, max(wet, uWet)); // a film has no ripples and spreads what it mirrors
-    if (uNight > 0.0 && (kind == 0 || kind == 1)) wet = max(wet, uNight * (kind == 0 ? 0.26 : 0.13) * (0.8 + 0.4 * mid.g));
+    if (uNight > 0.0 && kind == 1) wet = max(wet, uNight * 0.13 * (0.8 + 0.4 * mid.g));
     if (wet > 0.004) {
       c *= 1.0 - 0.55 * wet;
       vec2 rough = (vec2(fine.g, fine.a) - 0.5) * (0.02 + 0.05 * uWet * (1.0 - wet)) + photoBump.xz * (0.1 - 0.075 * film) * (1.0 - wet);
       photoBump *= 1.0 - 0.8 * wet; // water lies level
-      if (uRain > 0.0 && dist < 22.0) {
+      if (uRain > 0.0 && dist < 22.0 && (kind != 0 || wet > 0.6)) {
         // Drops: a ring that widens and fades in some cells of a grid, at a new place every time.
         for (int i = 0; i < 2; i++) {
           vec2 q = p * (i == 0 ? 2.6 : 3.7) + float(i) * 5.3;
@@ -783,6 +797,9 @@ const SOIL = {
 /** Road paint flakes away; repairs (low, dark) stay solid. */
 const MARKINGS = {
   key: 'markings',
+  vertexHead: 'uniform float uWet; varying vec2 vTrack;\n',
+  vertexBody: 'vTrack = uv; if (uv.x > 0.5 && uWet == 0.0) transformed = vec3(0.0);',
+  fragmentHead: 'varying vec2 vTrack;\n',
   color: `
     vec2 p = vWorld.xz;
     float wear = texture2D(uNoise, p * 0.23).g * 0.6 + texture2D(uGrain, p * 0.41).r * 0.4;
@@ -791,6 +808,11 @@ const MARKINGS = {
     // Averaged first, the wear would vanish and far paint turn whiter: 0.757 is what near paint covers.
     float cover = mix(0.88 * (1.0 - smoothstep(0.5, 0.72, wear)), 0.757, smoothstep(0.2, 1.0, max(pixel.x, pixel.y)));
     diffuseColor.a = mix(0.42, cover, paint);
+    if (vTrack.x > 0.5) {
+      float offset = abs(abs(vTrack.y) - 0.76);
+      float tread = 1.0 - smoothstep(0.04, 0.34, offset + 0.18 * (wear - 0.5));
+      diffuseColor.a = uWet * tread * (0.15 + 0.24 * wear) * (1.0 - smoothstep(24.0, 62.0, distance(cameraPosition, vWorld)));
+    }
     diffuseColor.rgb *= 0.86 + 0.26 * texture2D(uGrain, p * 0.41).r;
   `,
 };
@@ -860,7 +882,7 @@ const FOLIAGE = {
     #if PHOTO > 0
       if (bark) diffuseColor.rgb *= mix(vec3(1.0), 1.05 * photo(vec2(vWorld.x + vWorld.z, vWorld.y) * TILE_BARK, LAYER_BARK), uPhotos);
     #endif
-    #if DETAIL > 1
+    #if DETAIL > 0
       // Light through the leaves: they glow when the sun stands behind them.
       if (!bark) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1.1, 0.5) * uSunColor * uDaylight * (1.0 - uNight) * 0.55 * pow(max(dot(normalize(vWorld - cameraPosition), uSunDir), 0.0), 4.0);
     #endif

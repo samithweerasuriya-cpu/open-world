@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { CHUNK_SIZE, DECK_HEIGHT, PAVEMENT_HEIGHT } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createRng } from '../core/rng.js';
+import { nearestRoad } from '../roads/nearest-road.js';
+import { pointAlong } from '../roads/polyline.js';
+import { YELLOW } from './plan-streets.js';
 import { DECALS } from './atlases.js';
-import { addBuildingRelief, addBuildingShell, addBuildingStreetLevel } from './building-mesh.js';
+import { addRoofDetails, addBuildingRelief, addBuildingShell, addBuildingStreetLevel } from './building-mesh.js';
 import { GeoBuilder } from './geo-builder.js';
 import { PROP_BEHAVIOUR, standingShapes } from './prop-behaviour.js';
 import { FACADE, GROUND } from './surfaces.js';
@@ -68,10 +71,11 @@ export function buildLayer(name, chunk, plan, materials) {
 /** Yields after each mesh: copying a large one takes a millisecond or more. */
 function* groupOf(parts) {
   const group = new THREE.Group();
-  for (const { builder, material, cast = false, reach = null, ...options } of parts) {
+  for (const { builder, material, cast = false, reach = null, basicCount, ...options } of parts) {
     if (builder.isEmpty) continue;
     const mesh = new THREE.Mesh(builder.build(options), material);
     mesh.userData.reach = reach;
+    if (basicCount !== undefined) mesh.userData.basicCount = basicCount;
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
@@ -107,7 +111,10 @@ export const CHUNK_LAYERS = {
     yield;
     addGround(rect, plan, ground, details);
     yield;
-    for (const m of chunk.markings) addMarking(m, paint);
+    for (const m of chunk.markings) {
+      if (m.hex === YELLOW) addCentre(m, plan.network, paint);
+      else addMarking(m, paint);
+    }
     for (const building of chunk.buildings) {
       addBuildingShell(building, walls, details);
       yield;
@@ -118,7 +125,7 @@ export const CHUNK_LAYERS = {
       { builder: details, material: materials.plain, cast: true },
       { builder: ground, material: materials.ground },
       { builder: terrain, material: materials.terrain },
-      { builder: paint, material: materials.markings },
+      { builder: paint, material: materials.markings, uv: true },
     ]);
   },
   *mid(chunk, plan, materials) {
@@ -129,9 +136,16 @@ export const CHUNK_LAYERS = {
       yield;
     }
     for (const s of chunk.structures) if (s.skin === 'container') addContainerEnds(s, relief.at(s));
+    // Append to an existing mesh. Low and phone stop at its original end.
+    const counts = relief.builders.map((builder) => builder.position.length / 3);
+    for (const building of chunk.buildings) {
+      const builder = relief.at(building);
+      if (!builder.isEmpty) addRoofDetails(building, builder);
+      yield;
+    }
     // Bars and rungs are thinner than a shadow texel, and than a pixel past `fine`.
     return yield* groupOf([
-      ...relief.builders.map((builder) => ({ builder, material: materials.mid, cast: true, reach: 'mid' })),
+      ...relief.builders.map((builder, i) => ({ builder, basicCount: counts[i], material: materials.mid, cast: true, reach: 'mid' })),
       ...fine.builders.map((builder) => ({ builder, material: materials.fine, reach: 'fine' })),
     ]);
   },
@@ -144,7 +158,10 @@ export const CHUNK_LAYERS = {
     }
     for (const s of chunk.structures) if (s.skin === 'container') addLettering(s, decals);
     addKerbShade(chunkRect(chunk), plan, decals);
-    for (const d of chunk.decals) addDecal(d, decals);
+    for (const d of chunk.decals) {
+      // The road oil tile reads as a detached contact shadow.
+      if (d.tile !== 'oil' || d.y !== 0.034) addDecal(d, decals);
+    }
     return yield* groupOf([
       ...near.builders.map((builder) => ({ builder, material: materials.near, reach: 'near' })),
       { builder: decals, material: materials.lettering, uv: true, reach: 'mid' },
@@ -211,6 +228,31 @@ function addGround(rect, plan, ground, details) {
     if (!r) continue;
     lay(deck, DECK_HEIGHT, PLANK, deck.boardwalk ? GROUND.deckAcrossZ : GROUND.deckAcrossX);
     details.box((r.x0 + r.x1) / 2, DECK_HEIGHT - DECK_THICKNESS, (r.z0 + r.z1) / 2, r.x1 - r.x0, DECK_THICKNESS - 0.005, r.z1 - r.z0, 0x4a4139, { bottom: true, top: null });
+  }
+}
+
+// Use one of the centre stripes as the span for both directions. The
+// lateral coordinate travels with the road, including on the ring bends.
+function addCentre(mark, network, paint) {
+  const { x, z, sx, sz, y, hex } = mark;
+  const { segment, along, across } = nearestRoad(network, x, z);
+  if (!segment) return addMarking(mark, paint);
+  const edge = (s, offset, height = 0.006) => {
+    const p = pointAlong(segment, s, offset);
+    return [p.x, height, p.z];
+  };
+  // Neighbouring strips used to project their own midpoint tangents.
+  // Snap the recovered stations to a millimetre and share both end edges.
+  const station = (s) => Math.round(s * 1000) / 1000;
+  const a = station(along - sx / 2), b = station(along + sx / 2);
+  const offset = station(across);
+  const lo = offset - sz / 2, hi = offset + sz / 2;
+  paint.quad(edge(a, hi, y), edge(b, hi, y), edge(b, lo, y), edge(a, lo, y), hex);
+  if (offset < -0.1) return;
+  for (let lane = -segment.lanes; lane < segment.lanes; lane++) {
+    const centre = (lane + 0.5) * 3.5;
+    const left = centre - 1.2, right = centre + 1.2;
+    paint.quad(edge(a, right), edge(b, right), edge(b, left), edge(a, left), 0x101215, [1, 1.2, 1, -1.2]);
   }
 }
 

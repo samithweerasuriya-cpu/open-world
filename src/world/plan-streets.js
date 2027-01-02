@@ -4,7 +4,7 @@ import { createRng } from '../core/rng.js';
 import { pointAlong } from '../roads/polyline.js';
 
 const WHITE = 0xaeada6;
-const YELLOW = 0xab8a40;
+export const YELLOW = 0xab8a40;
 const PATCHES = [0x3b3d3f, 0x434547, 0x5a5b5a, 0x36383a];
 
 /** Turn that lays the length of something along a direction, and the one that makes a prop face that way. */
