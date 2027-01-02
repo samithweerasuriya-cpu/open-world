@@ -9,6 +9,9 @@ const ROWS = [
   { away: 640, count: 34, low: 52, high: 88, haze: 0.62 },
   { away: 780, count: 38, low: 74, high: 120, haze: 0.74 },
 ];
+/** The far shore looks the same from the boardwalk at BEACH as it did when it stood nearer. */
+const BEACH = -240;
+const FAR_SHORE = 2.4;
 const FROM = -120; // metres; further west is the sea
 
 /**
@@ -35,7 +38,8 @@ export function createSkyline(scene, seed) {
       }
     }
   }
-  // Across the water: low hills, harbour sheds and two cranes.
+  // Across the water: low hills, harbour sheds and two cranes. Drawn larger and further out below, past the edge of the map.
+  const shore = g.position.length;
   for (let i = 0; i < 9; i++) {
     g.alpha = 0.8;
     const z = (i - 4) * 175 + rng.range(-40, 40);
@@ -59,6 +63,13 @@ export function createSkyline(scene, seed) {
     g.box(-772, 26, z + 40, 5, 3, 9, 0xffffff);
   }
 
+  const at = g.position.data;
+  for (let i = shore; i < g.position.length; i += 3) {
+    at[i] = BEACH + (at[i] - BEACH) * FAR_SHORE;
+    at[i + 1] *= at[i + 1] > 0 ? FAR_SHORE : 1;
+    at[i + 2] *= FAR_SHORE;
+  }
+
   const material = new THREE.ShaderMaterial({
     uniforms: shared,
     vertexShader: `
@@ -71,6 +82,7 @@ export function createSkyline(scene, seed) {
         vOut = normal;
         vHaze = color.a;
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+        gl_Position.z = min(gl_Position.z, gl_Position.w * 0.99999); // it may lie further away than the camera sees
       }`,
     fragmentShader: `
       varying vec3 vAt;
@@ -79,14 +91,15 @@ export function createSkyline(scene, seed) {
       ${SHARED_GLSL}
       ${AIR_GLSL}
       void main() {
+        vec3 at = vAt.x < -1000.0 ? vAt / ${FAR_SHORE.toFixed(1)} : vAt;
         vec3 slate = uHorizon * vec3(0.5, 0.56, 0.62) * (0.88 + 0.24 * abs(vOut.x));
         // Storeys, only as a hint.
-        slate *= 0.94 + 0.06 * step(0.45, fract(vAt.y / 3.6)) * smoothstep(0.9, 0.3, fwidth(vAt.y / 3.6));
+        slate *= 0.94 + 0.06 * step(0.45, fract(at.y / 3.6)) * smoothstep(0.9, 0.3, fwidth(at.y / 3.6));
         // Behind the hills (34 m high) towers rise out of the haze instead of standing on it. It is thickest near the ground, and in bad weather everywhere.
-        float haze = clamp(vHaze + 0.3 * smoothstep(100.0, 30.0, vAt.y) * step(-500.0, vAt.x) + 0.3 * smoothstep(70.0, 10.0, vAt.y) + uMist * 1.6 + uRain * 0.25, 0.0, 1.0);
+        float haze = clamp(vHaze + 0.3 * smoothstep(100.0, 30.0, at.y) * step(-1000.0, vAt.x) + 0.3 * smoothstep(70.0, 10.0, at.y) + uMist * 1.6 + uRain * 0.25, 0.0, 1.0);
         vec3 col = mix(slate, uHorizon, haze);
         if (uNight > 0.0) {
-          vec2 room = vec2((vAt.x + vAt.z) / 4.5, vAt.y / 3.6);
+          vec2 room = vec2((at.x + at.z) / 4.5, at.y / 3.6);
           vec2 w = fwidth(room);
           float home = step(0.84, hash1(floor(room))) * step(max(abs(fract(room.x) - 0.5), abs(fract(room.y) - 0.5)), 0.34);
           col += vec3(0.42, 0.27, 0.12) * mix(home, 0.07, smoothstep(0.4, 1.0, max(w.x, w.y))) * uNight * (1.0 - haze) * 1.6;

@@ -1,4 +1,5 @@
 import { MAP } from '../config.js';
+import { ISLAND, ISLAND_YARDS } from '../world/island.js';
 import { cornersOf } from '../world/footprint.js';
 
 /** Colours shared by the minimap, the city map and its legend. */
@@ -20,21 +21,21 @@ const rectOf = (g, r) => g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
  */
 export function drawCity(plan) {
   const { cityRect, outerRects, blocks } = plan.network;
-  const size = MAP.extent * 2 * MAP.pixelsPerMetre;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = (MAP.east - MAP.west) * MAP.pixelsPerMetre;
+  canvas.height = MAP.extent * 2 * MAP.pixelsPerMetre;
   const g = canvas.getContext('2d');
   g.scale(MAP.pixelsPerMetre, MAP.pixelsPerMetre);
-  g.translate(MAP.extent - MAP.centre, MAP.extent);
+  g.translate(-MAP.west, MAP.extent);
   const fill = (color, x0, z0, x1, z1) => {
     g.fillStyle = color;
     rectOf(g, { x0, z0, x1, z1 });
   };
   const E = MAP.extent;
   const shore = cityRect.x0 - 14;
-  fill(MAP_COLORS.sea, MAP.centre - E, -E, MAP.centre + E, E);
+  fill(MAP_COLORS.sea, MAP.west, -E, MAP.east, E);
   fill(MAP_COLORS.sand, shore - 26, -E, shore + 20, E);
-  fill(MAP_COLORS.land, shore, -E, MAP.centre + E, E);
+  fill(MAP_COLORS.land, shore, -E, MAP.east, E);
   if (plan.region) {
     g.fillStyle = MAP_COLORS.park;
     g.fillRect(420, -1000, 1080, 2000);
@@ -49,8 +50,18 @@ export function drawCity(plan) {
     g.fillStyle = MAP_COLORS.deck;
     g.fillRect(978, 479, 4, 37);
   }
+  if (plan.island) {
+    for (const [color, inset] of [[MAP_COLORS.sand, 2], [MAP_COLORS.land, 16]]) {
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect?.(ISLAND.x - ISLAND.halfX + inset, ISLAND.z - ISLAND.halfZ + inset, 2 * (ISLAND.halfX - inset), 2 * (ISLAND.halfZ - inset), ISLAND.round - inset);
+      g.fill();
+    }
+    g.fillStyle = MAP_COLORS.block;
+    for (const [x, z, hx, hz] of ISLAND_YARDS) g.fillRect(x - hx, z - hz, hx * 2, hz * 2);
+  }
   g.fillStyle = MAP_COLORS.road;
-  for (const r of [cityRect, ...outerRects]) rectOf(g, r);
+  for (const r of [cityRect, ...outerRects, ...(plan.network.bridges ?? [])]) rectOf(g, r);
   for (const piece of plan.network.curves ?? []) shapeOf(g, piece.points);
   for (const b of blocks) {
     g.fillStyle = b.kind === 'verge' ? MAP_COLORS.land : MAP_COLORS.block;
@@ -68,8 +79,9 @@ export function drawCity(plan) {
   for (const chunk of plan.chunks.values()) {
     g.fillStyle = MAP_COLORS.works;
     for (const s of chunk.structures) {
-      if (!s.solid || s.hidden || Math.max(s.sx, s.sz) < 2) continue;
-      if (s.shape === 'box') g.fillRect(s.x - s.sx / 2, s.z - s.sz / 2, s.sx, s.sz);
+      if (!s.solid || s.hidden || s.road || (s.y < 6 && plan.terrain.road?.(s.x, s.z) != null) || Math.max(s.sx, s.sz) < 2) continue;
+      if (s.shape === 'hexa') shapeOf(g, s.corners.slice(4).map(([x, , z]) => ({ x, z })));
+      else if (s.shape === 'box') g.fillRect(s.x - s.sx / 2, s.z - s.sz / 2, s.sx, s.sz);
       else {
         g.beginPath();
         g.arc(s.x, s.z, s.sx, 0, Math.PI * 2);
@@ -83,7 +95,7 @@ export function drawCity(plan) {
 }
 
 /** Put the finished drawing into a context already scaled to metres. */
-export const paintCity = (g, city) => g.drawImage(city, MAP.centre - MAP.extent, -MAP.extent, MAP.extent * 2, MAP.extent * 2);
+export const paintCity = (g, city) => g.drawImage(city, MAP.west, -MAP.extent, MAP.east - MAP.west, MAP.extent * 2);
 
 // Icons: simple shapes on a 24 x 24 grid, white on a coloured disc.
 const path = (g, ...points) => {
@@ -106,6 +118,20 @@ const ring = (g, x, y, r, from = 0, to = Math.PI * 2) => {
 };
 
 const ICONS = {
+  boat: ['#35718c', (g) => {
+    g.beginPath();
+    g.moveTo(5, 13);
+    g.lineTo(19, 13);
+    g.lineTo(16, 17.5);
+    g.lineTo(7.5, 17.5);
+    g.closePath();
+    g.fill();
+    g.beginPath();
+    g.moveTo(9, 12.5);
+    g.lineTo(11, 8);
+    g.lineTo(14, 12.5);
+    g.stroke();
+  }],
   diner: ['#a8503f', (g) => {
     line(g, [9, 6], [9, 18]);
     line(g, [7, 6], [7, 10], [11, 10], [11, 6]);
@@ -229,7 +255,7 @@ const cache = new Map();
 export function iconOf(type, size) {
   const key = `${type}:${size}`;
   if (cache.has(key)) return cache.get(key);
-  const [color, draw] = ICONS[type] ?? ICONS[({ farm: 'park', mill: 'factory', fuel: 'carPark', lake: 'boardwalk' })[type]];
+  const [color, draw] = ICONS[type] ?? ICONS[({ farm: 'park', mill: 'factory', fuel: 'carPark', lake: 'boardwalk', light: 'tower', cargo: 'tow' })[type]];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size * 2;
   const g = canvas.getContext('2d');

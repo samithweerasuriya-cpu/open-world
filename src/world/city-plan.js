@@ -16,7 +16,7 @@ import { createTerrain } from './terrain.js';
  * Raise when buildings, props or places of a seed change: the small activities depend on them. The streets have
  * LAYOUT_VERSION in roads/road-network.js, and races depend on nothing else.
  */
-export const CONTENT_VERSION = 4; // 4: yard lamps and roadside props
+export const CONTENT_VERSION = 5; // 4: yard lamps and roadside props, 5: the way to the island
 
 export const chunkKey = (cx, cz) => `${cx},${cz}`;
 export const chunkOf = (value) => Math.floor(value / CHUNK_SIZE);

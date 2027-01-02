@@ -26,18 +26,19 @@ export function createSpeedometer(ctx) {
   return {
     update() {
       const { vehicleId } = ctx.player.state;
-      const driving = vehicleId !== null;
+      const { ride } = ctx.boats;
+      const driving = vehicleId !== null || ride !== null;
       if (root.hidden === driving) root.hidden = !driving;
       if (!driving) return;
-      const { speed, type } = ctx.entities.get(vehicleId, 'vehicle');
-      const engine = ctx.driving.isStandard(vehicleId);
+      const { speed, type } = ride ?? ctx.entities.get(vehicleId, 'vehicle');
+      const engine = !ride && ctx.driving.isStandard(vehicleId);
       if (box.hidden === engine) box.hidden = !engine;
       if (engine) showEngine(type);
       const kmh = Math.round(Math.abs(speed) * 3.6);
       if (kmh === shown) return;
       shown = kmh;
       digits.textContent = kmh;
-      bar.style.transform = `scaleX(${Math.min(1, kmh / HANDLING[type].topSpeed)})`;
+      bar.style.transform = `scaleX(${Math.min(1, kmh / (ride?.topSpeed ?? HANDLING[type].topSpeed))})`;
     },
   };
 }

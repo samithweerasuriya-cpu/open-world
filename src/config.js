@@ -2,7 +2,7 @@
 import { WORLD } from './worlds/world.js';
 
 /** Shown in the menu. Raise it with each release, then run tools/stamp.py. */
-export const GAME_VERSION = '0.5.2';
+export const GAME_VERSION = '0.5.5';
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
@@ -148,7 +148,7 @@ export const GOAL = { near: 22, shown: 7 };
 
 export const MAP = {
   roomFor: { width: 900, height: 700 }, // in smaller windows the legend begins folded away
-  centre: 500, extent: 1020, // metres from the centre to the edge of the drawing
+  west: -1400, east: 1520, extent: 1020, // metres that are drawn; extent: to the north and south
   pixelsPerMetre: 1,
   footScale: 1.05, // minimap pixels per metre
   carScale: 0.62,
@@ -309,8 +309,8 @@ export const SINGLE_COST = {
  * Ultra's passes. shade: contact shade within `radius` metres, gone at `far` metres, drawn at `scale`
  * of the picture's size. mirror: reflections of what is on screen up to `reach` metres from the
  * surface; they fade out over `edge` of the picture's width and height; at night they
- * show at most `nightMost` of each colour. bloom: glow around light above `threshold`.
- * Bloom is off: it costs 1.4 ms, and lamps glow by themselves.
+ * show at most `nightMost` of each colour.
+ * bloom: glow around light above `threshold`, at dusk and night only, worked out at `scale` of the picture's width.
  * samples: samples a pixel, for smooth edges. shafts: sunlight past roofs and trees, looked for up to `reach` of the way to the sun on
  * screen, brightest where the weather's haze passes from the first value of `haze` to the second.
  */
@@ -319,7 +319,19 @@ export const ULTRA = {
   shafts: { samples: 24, scale: 0.5, reach: 0.75, strength: 0.32, haze: [0.05, 0.5] },
   shade: { radius: 0.8, samples: 16, scale: 0.5, far: 150 },
   mirror: { reach: 50, steps: 56, scale: 0.5, edge: 0.16, nightMost: 0.5 },
-  bloom: { on: false, strength: 0.12, radius: 0.6, threshold: 1 },
+  bloom: { strength: 0.5, threshold: [0.5, 1.3], scale: 0.25, most: 3 },
+};
+
+/**
+ * Lights mirrored in a wet road, see world/wet-streaks.js. range: metres to the last one. sizes: half their width in metres. long: how many
+ * times nearer than its mirrored place a streak ends. near: metres after which the list of what is close is made again. ease: of it a frame that
+ * comes or goes when a house gets in the way. window.open: as in the shader of the walls, where that share of the shops is dark.
+ */
+export const WET_STREAKS = {
+  range: 66, long: 2.6, near: 6, ease: 0.08, most: 160,
+  sizes: { lamp: 0.16, signal: 0.14, sign: 0.34, car: 0.13 },
+  powers: { lamp: 0.5, signal: 0.6, sign: 0.9, car: 0.7, window: 0.16 },
+  window: { height: 1.6, share: 0.38, open: 0.22, color: [1, 0.66, 0.3] },
 };
 
 /**
@@ -417,6 +429,9 @@ export const RUNS = {
   // far: metres from the yard to the car. free: metres without another parked car at one end of it, for the truck.
   tow: { far: [150, 420], free: 11, choices: 3, radius: 9, slow: 1.5, ring: 3.4, deep: 1.2 },
   taxi: { rides: 3, apart: 130, slow: 1, kerb: 1.3, stays: 4 },
+  bay: { radius: 13 },
+  ferry: { radius: 12, slow: 1.6 },
+  cargo: { ring: 9 },
   clear: 32, // metres between two starts
 };
 
@@ -583,10 +598,10 @@ export const REACT = {
  */
 export const OWNING = {
   places: 4, more: [500, 700, 1000, 1400],
-  reward: { race: { loop: 380, short: 180, harbour: 320, ring: 450 }, produce: 310, delivery: 250, smash: 180, drift: 220, tow: 380, taxi: 280, trap: 80, boat: 120, photo: 130 },
+  reward: { race: { loop: 380, short: 180, harbour: 320, ring: 450, isle: 420 }, produce: 310, bay: 300, ferry: 330, cargo: 360, delivery: 250, smash: 180, drift: 220, tow: 380, taxi: 280, trap: 80, boat: 120, photo: 130 },
   best: 0.7, again: 0.5, fade: 0.92, least: 10, cities: 3, shown: 5, enough: { smash: 8, drift: 300 },
-  price: { saloon: 750, offroader: 1700, coupe: 3000, towtruck: 2100, rear: 3300, estate: 3600, wedge: 6500, firetruck: 2600, icecream: 1700, sweeper: 1200, roadster: 4200, buggy: 1100, bike: 1400 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
-  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150, rear: 150, estate: 160, wedge: 200, firetruck: 180, icecream: 110, sweeper: 110, roadster: 150, buggy: 70, bike: 60 },
+  price: { saloon: 750, offroader: 1700, coupe: 3000, towtruck: 2100, rear: 3300, estate: 3600, wedge: 6500, firetruck: 2600, icecream: 1700, sweeper: 1200, roadster: 4200, hauler: 1900, buggy: 1100, bike: 1400 }, towed: 0.7, giveUp: 0.4, look: 2, notice: 0.25, left: { far: 200, seconds: 300 },
+  repair: { dent: 0.04, lamp: 0.01, engine: 0.06, steering: 0.03, tyre: 0.02, least: 10, most: 0.25 }, paint: { saloon: 90, offroader: 120, coupe: 150, towtruck: 150, rear: 150, estate: 160, wedge: 200, firetruck: 180, icecream: 110, sweeper: 110, roadster: 150, hauler: 130, buggy: 70, bike: 60 },
   arrest: { share: 0.05, least: 20, most: 250 }, start: 1000,
   save: { most: 1e9, fold: 48, visits: 40, folded: 40, cars: 24, gone: 20, claims: 1000, deals: 20, recent: 10, settle: [40, 120], rounds: 2 },
 };

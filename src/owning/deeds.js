@@ -9,6 +9,7 @@ export const DEED_LIST = {
   icecream: { event: 'treat_served', need: 10, what: 'people have an ice cream', rumour: 'Somewhere at a kerb waits a van with a cone on its roof. Ring its chime, stand still, and see who comes: ten happy people are all its owner asks' },
   sweeper: { event: 'street_swept', need: 8, each: SWEEPER.stretch, what: 'stretches of street swept', rumour: 'The city has lost its orange street sweeper, parked and forgotten. Whoever turns its brushes on and cleans eight stretches of street may ask for the papers' },
   roadster: { event: 'roadster_repaired', need: 1, what: 'engine running', rumour: 'A racing car lies under canvas in a red barn east of the port. Get in and reset it twice to bring its engine back to life' },
+  hauler: { event: 'container_set', need: 6, what: 'containers set down', rumour: 'A stubby yellow tractor works the container terminal on the island across the channel. Whoever brings six containers into the yellow bay with it may ask for the papers' },
   buggy: { event: 'long_jump', need: 3, what: 'long jumps', rumour: 'East of the city, among the rust of the wasteland, somebody has welded a buggy from scrap, on springs that throw it into the air. Fly twenty metres with it, three times, and the garage will believe it is yours' },
   firetruck: { event: 'fire_put_out', need: 3, what: 'fires put out', rumour: 'An old fire engine stands forgotten at some kerb far from the centre, while bins burn in the streets. Whoever puts out three with it may keep it, they say' },
 };

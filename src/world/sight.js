@@ -3,14 +3,11 @@ import { cornersOf } from './footprint.js';
 
 const MARGIN = 0.14; // radians beside the picture that still count as seen
 
-/**
- * What the player cannot see: behind the camera, past the haze, or behind a house. Traffic and people come and go only there.
- * Works on the plan, so it needs no colliders and knows houses that are not built yet.
- */
-export function createSight(plan) {
+/** The footprints of all houses, as lines of sight need them. */
+export function housesOf(plan) {
   const houses = [];
   for (const chunk of plan.chunks.values()) {
-    for (const b of chunk.buildings) {
+    for (const b of chunk.buildings ?? []) {
       const tier = b.tiers[0];
       const points = cornersOf(b, tier);
       houses.push({
@@ -20,34 +17,45 @@ export function createSight(plan) {
       });
     }
   }
+  return houses;
+}
+
+/** Does the line between two points pass through a house that is higher than the line there? */
+export function lineCovered(houses, x, y, z, px, py, pz) {
+  const [dx, dz] = [px - x, pz - z];
+  const [lx, hx, lz, hz] = [Math.min(x, px), Math.max(x, px), Math.min(z, pz), Math.max(z, pz)];
+  for (const house of houses) {
+    if (house.x1 < lx || house.x0 > hx || house.z1 < lz || house.z0 > hz) continue;
+    let enter = 0;
+    let leave = 1;
+    const { points } = house;
+    for (let i = 0; i < points.length && enter < leave; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const [nx, nz] = [b.z - a.z, a.x - b.x]; // outward, as corners turn right
+      const from = (x - a.x) * nx + (z - a.z) * nz;
+      const change = dx * nx + dz * nz;
+      if (Math.abs(change) < 1e-9) {
+        if (from > 0) leave = -1;
+      } else if (change < 0) enter = Math.max(enter, -from / change);
+      else leave = Math.min(leave, -from / change);
+    }
+    if (leave - enter < 1e-3) continue;
+    if (y + (py - y) * enter < house.top && y + (py - y) * leave < house.top) return true;
+  }
+  return false;
+}
+
+/**
+ * What the player cannot see: behind the camera, past the haze, or behind a house. Traffic and people come and go only there.
+ * Works on the plan, so it needs no colliders and knows houses that are not built yet.
+ */
+export function createSight(plan) {
+  const houses = housesOf(plan);
   const ahead = new THREE.Vector3();
   let [x, y, z, fx, fz, cos, far] = [0, 0, 0, 0, -1, 0, 400];
 
-  /** Does the line from the eye to a point pass through a house that is higher than the line there? */
-  const covered = (px, py, pz) => {
-    const [dx, dz] = [px - x, pz - z];
-    const [lx, hx, lz, hz] = [Math.min(x, px), Math.max(x, px), Math.min(z, pz), Math.max(z, pz)];
-    for (const house of houses) {
-      if (house.x1 < lx || house.x0 > hx || house.z1 < lz || house.z0 > hz) continue;
-      let enter = 0;
-      let leave = 1;
-      const { points } = house;
-      for (let i = 0; i < points.length && enter < leave; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        const [nx, nz] = [b.z - a.z, a.x - b.x]; // outward, as corners turn right
-        const from = (x - a.x) * nx + (z - a.z) * nz;
-        const change = dx * nx + dz * nz;
-        if (Math.abs(change) < 1e-9) {
-          if (from > 0) leave = -1;
-        } else if (change < 0) enter = Math.max(enter, -from / change);
-        else leave = Math.min(leave, -from / change);
-      }
-      if (leave - enter < 1e-3) continue;
-      if (y + (py - y) * enter < house.top && y + (py - y) * leave < house.top) return true;
-    }
-    return false;
-  };
+  const covered = (px, py, pz) => lineCovered(houses, x, y, z, px, py, pz);
 
   return {
     houses,

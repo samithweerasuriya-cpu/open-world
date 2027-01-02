@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://samithweerasuriya-cpu.github.io/open-world/"><img src="docs/media/race.webp" width="800" alt="At dusk a red coupe races through brick and glass city streets, with a minimap, a race clock and a speedometer on screen"></a>
+  <a href="https://samithweerasuriya-cpu.github.io/open-world/"><img src="docs/media/golden-hour.webp" width="800" alt="Brick and concrete towers in the last sun behind a row of small shops with striped awnings on the boardwalk, seen from the water"></a>
 </p>
 
 <h3 align="center"><a href="https://samithweerasuriya-cpu.github.io/open-world/">▶ Play now</a></h3>
@@ -15,7 +15,7 @@
 </p>
 
 Port Calder is a fictional East Coast port city in the late 2000s: brick walk-ups, a dense downtown, a
-grey working waterfront and a road east through the industrial yards to the fields and forest. Take a car, find the race, or see how
+grey working waterfront, a road east through the industrial yards to the fields and forest, and a bridge to the harbour island. Take a car, find the race, or see how
 the people in the street take it when you drive on the pavement.
 
 | | |
@@ -30,6 +30,19 @@ the people in the street take it when you drive on the pavement.
 | **Drive out to the harbour** and the wasteland. | **Always something to do:** races, activities and speed traps on the map. |
 | ![A red coupe races down a street at dusk, with police cars close behind, their roof lights on](docs/media/chase.jpg) | ![The market square with its stalls, and the clock tower beside the street](docs/media/square.jpg) |
 | **Get away from the police,** if somebody saw what you did. | **Walk across the market square** under the clock tower. |
+
+## New in 0.5.5
+
+| Lantern Bridge | Holm Terminal |
+|---|---|
+| ![A small motorboat heads for a steel arch bridge in the evening sun, cranes in the haze beyond](docs/media/island-bridge.webp) | ![A yellow harbour tractor pushes a red container across the concrete of the terminal, with stacks and cranes behind](docs/media/terminal.webp) |
+
+- **A harbour island.** Follow the outer road south, through the hills and over Lantern Bridge to Tarrow Holm: container rows, three
+  cranes, a ship, a canteen and a lighthouse.
+- **A motorboat** lies at the docks or the boardwalk. The water moves now, and higher in a storm. Race round the buoys, take crates to the island, or buy its papers.
+- **The Haskin Yardling,** a harbour tractor. It pushes and pulls containers, and tows any car. There is one in every city, and it asks for a deed.
+- **New to do:** the Holm Circuit, Box Shift, Crate Crossing and Bay Run, and four more tin boats.
+- **Wet streets at night** mirror lamps in long broken streaks, rooms lie behind near windows on medium too, and the city stands in the water of the bay.
 
 ## New in 0.5.2
 
@@ -99,9 +112,9 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 
 ## What's in it
 
-- **Thirteen vehicles that handle differently,** from the Marlow 4 saloon and the Corvane S coupe, which spins on the handbrake, to
+- **Fourteen vehicles and a motorboat that handle differently,** from the Marlow 4 saloon and the Corvane S coupe, which spins on the handbrake, to
   a tow truck, a motorbike and a fire engine.
-- **Four checkpoint races, six activities and four speed traps**, with your best results saved and links to challenge a friend.
+- **Five checkpoint races, nine activities and four speed traps**, with your best results saved and links to challenge a friend.
 - **First and third person**, on foot and at the wheel.
 - **A minimap and a full city map** with waypoints.
 - **Health and stamina**, so falls and hard crashes hurt.
@@ -115,10 +128,10 @@ Phones, tablets and gamepads are still new: please [report problems](https://git
 | Mouse | Right stick | Look around |
 | <kbd>Shift</kbd> | Left stick pressed | Sprint |
 | <kbd>Space</kbd> | A | Jump, or handbrake |
-| <kbd>E</kbd> | Y | Enter or exit a car |
+| <kbd>E</kbd> | Y | Enter or exit a car or the motorboat |
 | <kbd>H</kbd> | Left stick pressed | Horn, or the siren in a police car |
 | <kbd>V</kbd> | RB, or right stick pressed in other vehicles | First or third person |
-| <kbd>G</kbd> | LB | In the tow truck: hook up the car behind it, or let it go |
+| <kbd>G</kbd> | LB | In the tow truck and the harbour tractor: hook up what is behind, or let it go |
 | <kbd>C</kbd> <kbd>X</kbd> | D-pad up, left | In the tow truck: winch in, winch out |
 | <kbd>B</kbd> | Right stick pressed | What the vehicle can do: water, chime, brushes, a jump, or its height |
 | <kbd>2</kbd> <kbd>1</kbd> | RB, LB | Gear up, gear down, with gears by hand. The hook is then on D-pad right |

@@ -10,6 +10,7 @@ import { tipOf } from './character/pose.js';
 import { createFall } from './fall.js';
 import { createHealth } from './health.js';
 import { createStamina } from './stamina.js';
+import { MOTORBOAT } from '../boats/boat-spec.js';
 import { createWalker } from './walker.js';
 
 const CENTRE = PLAYER.halfHeight + PLAYER.radius; // capsule centre above the feet
@@ -20,7 +21,7 @@ export function createPlayerSystem(ctx) {
   const { physics, entities, plan, input, vehicles } = ctx;
   const { RAPIER, world } = physics;
   const transform = createTransform();
-  const player = { vehicleId: null, grounded: false, velocity: new THREE.Vector3(), yaw: plan.spawn.player.yaw, placements: 0 };
+  const player = { vehicleId: null, grounded: false, velocity: new THREE.Vector3(), yaw: plan.spawn.player.yaw, placements: 0, aboard: false };
   const stamina = createStamina();
   const health = createHealth((hit) => ctx.events.emit('player_damaged', { playerId: id, ...hit }));
   const id = entities.create({ transform, player, health, stamina });
@@ -59,6 +60,8 @@ export function createPlayerSystem(ctx) {
     body.setNextKinematicTranslation(transform.current.position);
     player.velocity.set(0, 0, 0);
     player.placements += 1;
+    if (player.aboard) body.setEnabled(true);
+    player.aboard = false;
     boarding.cancel(vehicles.visuals);
     fall.end();
   };
@@ -137,6 +140,14 @@ export function createPlayerSystem(ctx) {
       player.yaw = renderYaw = pace > 1 ? Math.atan2(-v.x, -v.z) : ctx.cameraRig.yaw;
       fall.begin();
     },
+    /** Into the motorboat, which carries the player from then on, until a teleport. */
+    board() {
+      boarding.cancel(vehicles.visuals);
+      fall.end();
+      player.aboard = true;
+      player.grounded = false;
+      body.setEnabled(false);
+    },
     /** Lying on the ground, or on the way there or up again. */
     get fallen() {
       return fall.active;
@@ -186,13 +197,14 @@ export function createPlayerSystem(ctx) {
       }
       if (input.wasPressed('interact')) {
         if (player.vehicleId !== null) system.exitCar();
+        else if (ctx.boats?.interact()) input.rest();
         else {
           const nearby = ctx.garage?.inside ? null : vehicles.nearest(transform.current.position);
           if (nearby !== null) system.enterCar(nearby, BOARDING_HOLD);
           else ctx.garage?.act();
         }
       }
-      if (player.vehicleId !== null) {
+      if (player.vehicleId !== null || player.aboard) {
         stamina.update(false, dt);
         input.rest();
         return;
@@ -210,13 +222,19 @@ export function createPlayerSystem(ctx) {
       if (moving) {
         wish.normalize().applyAxisAngle(UP, yaw);
         player.yaw = Math.atan2(-wish.x, -wish.z);
-        wish.multiplyScalar(sprinting ? sprintSpeed : PLAYER.walkSpeed * share);
+        wish.multiplyScalar(ctx.boats?.state.swimming > 0 ? MOTORBOAT.swim.speed * share : sprinting ? sprintSpeed : PLAYER.walkSpeed * share);
       }
       const { position } = transform.current;
       if (walker.step(player, position, wish, input.wasPressed('jump'), dt)) stamina.use(STAMINA.jump);
       for (let i = walker.controller.numComputedCollisions() - 1; i >= 0; i--) {
         const touched = walker.controller.computedCollision(i)?.collider;
         if (touched) ctx.world.propBodies.push(touched.handle, wish);
+      }
+      const afloat = ctx.boats?.afloat(position.x, position.z);
+      if (afloat != null) {
+        position.y = afloat + CENTRE;
+        player.velocity.y = 0;
+        player.grounded = false;
       }
       body.setNextKinematicTranslation(position);
     },
@@ -225,7 +243,7 @@ export function createPlayerSystem(ctx) {
       interpolateTransform(transform, alpha);
       const driving = player.vehicleId !== null;
       root.visible = !ctx.cameraRig.hidesPlayer;
-      shade.visible = root.visible && !driving && player.grounded;
+      shade.visible = root.visible && !driving && !player.aboard && player.grounded;
       feet.copy(transform.render.position).y -= CENTRE;
       let turn = (player.yaw - renderYaw) % (Math.PI * 2);
       if (turn > Math.PI) turn -= Math.PI * 2;
@@ -243,7 +261,17 @@ export function createPlayerSystem(ctx) {
       motion.falls = fall.down;
       motion.fallsTo = -1;
       if (fall.active) motion.speed = 0;
-      if (driving || boarding.active) {
+      if (player.aboard) {
+        const { render } = ctx.boats.transform;
+        root.quaternion.copy(render.rotation);
+        root.position.set(0, -character.body.hips, 0).applyQuaternion(render.rotation).add(feet.copy(transform.render.position));
+        motion.seated = 1;
+        motion.bend = BOARDING.atWheel;
+        motion.speed = 0;
+        motion.grounded = true;
+        motion.groundAt = null;
+        motion.limbs = ctx.boats.limbs;
+      } else if (driving || boarding.active) {
         const vehicle = entities.get(lastVehicle, 'vehicle');
         const { render } = entities.get(lastVehicle, 'transform');
         interpolateTransform(entities.get(lastVehicle, 'transform'), alpha);

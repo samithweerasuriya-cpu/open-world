@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { createAudioSystem, prepareSounds } from './audio/audio.js';
+import { createCargo } from './island/cargo.js';
+import { CARGO, ISLAND_FINDS, ISLAND_PLACES, planFerry, TRACTOR } from './island/places.js';
+import { planBayRun } from './boats/bay-run.js';
+import { planBerths } from './boats/berths.js';
+import { createBeacon, seaFind } from './boats/beacon.js';
+import { createBoats } from './boats/boats.js';
 import { createCameraRig } from './camera/camera-rig.js';
 import { createMarkers } from './activities/markers.js';
 import { readChallenge, readRunChallenge } from './activities/challenge.js';
@@ -101,7 +107,8 @@ import { courseStarts, placesForRuns, planLocations, runStarts } from './world/l
 import { installSoftShadows } from './world/soft-shadows.js';
 import { installToneCurve } from './world/tone-curve.js';
 import { createGroundMarks } from './world/ground-marks.js';
-import { attachEast, planEast } from './world/regions.js';
+import { createBeacons } from './world/beacons.js';
+import { attachEast, attachIsland, planEast, planRegion } from './world/regions.js';
 import { createWorldSystem } from './world/world.js';
 import { createPeople } from './player/character/people.js';
 
@@ -238,7 +245,7 @@ async function createGame(progress, sounds) {
     /** What streaming and shadows follow: the player, or the car being driven. */
     focus: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), renderPosition: new THREE.Vector3() },
   };
-  const easternPlan = planEast(ctx.plan);
+  const easternPlan = planEast(ctx.plan), islandPlan = planRegion('island', ctx.plan);
   const renderer = new THREE.WebGLRenderer({
     canvas, antialias: !ctx.edgesOff && smoothsEdges(QUALITY, ctx.qualityName, ctx.singles), powerPreference: 'high-performance',
   });
@@ -288,13 +295,17 @@ async function createGame(progress, sounds) {
   ctx.haulCars = moreRuns.tow.cars; // the city keeps these as they are
   ctx.driving = createDrivingMode(ctx);
   ctx.east = await easternPlan;
+  ctx.harbour = TRACTOR;
   ctx.vehicles = createVehicleSystem(ctx);
   ctx.player = createPlayerSystem(ctx);
   const trapSpots = planTraps(ctx.plan);
   const cityRuns = planRuns(ctx.plan, placesForRuns(ctx.locations));
   const finds = planFinds(ctx.plan);
   attachEast(ctx.plan, ctx.east);
+  attachIsland(ctx.plan, await islandPlan);
   ctx.world.lights.addLamps(ctx.plan.region.props);
+  ctx.world.lights.addLamps(ctx.plan.island.props);
+  ctx.beacons = createBeacons(ctx.scene, ctx.plan.island.beacons);
   const { z } = ctx.plan.region;
   courses.ring = planRing(ctx.plan.network);
   const valePlace = (type, x, z) => ({ id: type, type, name: PLACE_NAMES[type], x, z });
@@ -307,6 +318,15 @@ async function createGame(progress, sounds) {
   for (const [x, north, y] of [[554, -327, -0.08], [1233, -430, -0.08], [980, 480, -0.04]]) {
     finds.push({ x, z: north, y, yaw: 0, id: boatId(ctx.plan.seed, x, north) });
   }
+  cityRuns.bay = planBayRun(ctx.plan.seed, planBerths(ctx.plan)[0]);
+  ctx.locations.push({ id: 'bay', type: 'race', name: PLACE_NAMES.bay, ...cityRuns.bay.start });
+  finds.push(seaFind(ctx.plan.seed));
+  courses.isle = planRing(ctx.plan.network, 'island', [5, -1]);
+  cityRuns.ferry = planFerry(planBerths(ctx.plan));
+  cityRuns.cargo = { ...CARGO, stops: [] };
+  ctx.locations.push(...courseStarts({ isle: courses.isle }), { id: 'ferry', type: 'delivery', name: PLACE_NAMES.ferry, ...cityRuns.ferry.start }, { id: 'cargo', type: 'cargo', name: PLACE_NAMES.cargo, ...CARGO.start },
+    ...Object.entries(ISLAND_PLACES).map(([id, { x, z, type }]) => ({ id, type, name: PLACE_NAMES[id], x, z })));
+  for (const [x, y, north] of ISLAND_FINDS) finds.push({ x, y, z: north, yaw: 0, id: boatId(ctx.plan.seed, x, north) });
   ctx.sight = createSight(ctx.plan);
   ctx.signals = createSignalClock(shared.uSignals);
   ctx.traffic = createTraffic(ctx, { sight: ctx.sight, signals: ctx.signals });
@@ -316,6 +336,7 @@ async function createGame(progress, sounds) {
   ctx.walkers.setMind(ctx.reactions);
   const walkerLooks = (ctx.walkerLooks = createWalkerLooks(ctx, ctx.walkers));
   ctx.towing = createTowing(ctx);
+  ctx.cargo = createCargo(ctx);
   ctx.extras = createExtras(ctx);
   const carLights = createCarLights(ctx);
   const wipers = createWipers(ctx);
@@ -340,6 +361,8 @@ async function createGame(progress, sounds) {
   ctx.oldChallenge = Boolean(challenge) && !challenge.current;
   ctx.runs = createSideRuns(ctx, { ...cityRuns, ...moreRuns });
   ctx.locations.push(...moreLocations(moreRuns, trapSpots));
+  ctx.boats = createBoats(ctx);
+  createBeacon(ctx);
   ctx.traps = createSpeedTraps(ctx, trapSpots);
   ctx.finds = createFinds(ctx, finds);
   const passengers = createPassengers(ctx);
@@ -399,8 +422,7 @@ async function createGame(progress, sounds) {
     seconds: Number(params.get('seconds') ?? 20),
     load: params.has('load') ? createCrowdLoad(ctx) : null,
     chase: params.has('chase') ? createChaseLoad(ctx) : null,
-    ring: params.get('route') === 'ring',
-    fast: params.get('route') === 'fast',
+    route: params.get('route'),
     turns: Number(params.get('turns') ?? 0),
   }) : null;
   ctx.benchmark = benchmark;
@@ -437,6 +459,8 @@ async function createGame(progress, sounds) {
   /** Who is played stays sharp in motion: the car, or the person. */
   const keepSharp = () => {
     const { vehicleId } = ctx.player.state;
+    const { ride } = ctx.boats;
+    if (ride) return ctx.lastPass.keepSharp(ride.transform.render, ride, ctx.cameraRig.view);
     const { render } = vehicleId === null ? ctx.player.transform : ctx.entities.get(vehicleId, 'transform');
     const body = vehicleId === null ? null : BODIES[ctx.entities.get(vehicleId, 'vehicle').type];
     ctx.lastPass.keepSharp(render, body, ctx.cameraRig.view);
@@ -662,12 +686,16 @@ async function createGame(progress, sounds) {
     ctx.police.fixedUpdate(dt);
     walkerLooks.fixedUpdate();
     ctx.player.fixedUpdate(dt);
+    ctx.boats.fixedUpdate(dt);
     ctx.towing.fixedUpdate(dt);
+    ctx.cargo.fixedUpdate();
     ctx.extras.fixedUpdate(dt);
     ctx.vehicles.fixedUpdate(dt);
     ctx.world.propBodies.fixedUpdate();
     physics.step();
     ctx.vehicles.afterStep();
+    ctx.boats.afterStep();
+    ctx.cargo.afterStep();
     ctx.marks.fixedUpdate();
     tyreEffects.fixedUpdate(dt);
     ctx.damage.fixedUpdate(dt);
@@ -688,9 +716,12 @@ async function createGame(progress, sounds) {
       ctx.walkers.idle(dt);
     }
     if (!ctx.loop.paused) ctx.damage.update();
+    ctx.boats.update(dt, atStart ? 1 : alpha);
+    ctx.beacons.update(dt, ctx.camera, canvas.height);
     ctx.player.update(dt, alpha);
     ctx.vehicles.update(dt, atStart ? 1 : alpha);
     ctx.towing.update(dt);
+    ctx.cargo.update(atStart ? 1 : alpha);
     ctx.shoreGulls.update(dt);
     ctx.traps.update();
     ctx.finds.update(dt);
@@ -760,6 +791,7 @@ async function createGame(progress, sounds) {
   };
   const keepTime = () => visit.keep(ctx.clock.minutes, ctx.weather.kind);
   window.addEventListener('pagehide', () => {
+    if (ctx.player.state.aboard) ctx.boats.remember();
     keepTime();
     ctx.owned.note();
   });

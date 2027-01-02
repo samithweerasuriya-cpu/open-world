@@ -81,7 +81,7 @@ export function createGamepad(ctx, read = () => navigator.getGamepads?.() ?? [])
   };
 
   const inPlay = (pad, hit, dt) => {
-    const driving = ctx.player.state.vehicleId !== null;
+    const driving = ctx.player.state.vehicleId !== null || Boolean(ctx.player.state.aboard);
     const x = pastDeadZone(pad.axes[0]);
     const y = pastDeadZone(pad.axes[1]);
     const right = pad.buttons[RIGHT_TRIGGER]?.value ?? 0;

@@ -5,7 +5,7 @@ import { PARTICLES, QUALITY, WEATHER } from '../src/config.js';
 import { NEON_WORDS } from '../src/names.js';
 import { HANDLING } from '../src/vehicles/handling.js';
 import { thrownUp } from '../src/vehicles/tyre-effects.js';
-import { createWetGlints } from '../src/world/city-lights.js';
+import { createWetStreaks } from '../src/world/wet-streaks.js';
 import { createCityPlan } from '../src/world/city-plan.js';
 import { createNeon, planNeon } from '../src/world/neon.js';
 import { createParticles } from '../src/world/particles.js';
@@ -21,7 +21,7 @@ export default async function (test) {
     const scene = new THREE.Scene();
     const p = { type: 'signalLamps', x: 10, z: 4.4, yaw: 0, scale: 1 };
     const props = { isKnockedOver: () => false };
-    const update = createWetGlints(scene, { chunks: [{ props: [p] }] }, props, []);
+    const update = createWetStreaks(scene, { chunks: [{ props: [p] }] }, props, []);
     const mesh = scene.children[0], eye = new THREE.Vector3(0, 2, 0);
     const wet = shared.uWet.value, phase = shared.uSignals.value;
     try {
@@ -42,6 +42,39 @@ export default async function (test) {
       shared.uSignals.value = phase;
       mesh.geometry.dispose();
       mesh.material.dispose();
+    }
+  });
+
+  await test('a light behind a house throws no streak on the wet road, one in the open does', () => {
+    const scene = new THREE.Scene();
+    const house = (x) => ({ x, z: 0, tiers: [{ ox: 0, oz: 0, sx: 6, sz: 12, y: 0, h: 14 }] });
+    const sign = { x: 24, y: 5, z: 0, glow: [1, 0, 0] };
+    const streaksWith = (x) => createWetStreaks(scene, { chunks: [{ props: [], buildings: [house(x)] }] }, { isKnockedOver: () => false }, [sign]);
+    const eye = new THREE.Vector3(0, 2, 0);
+    const [wet, night] = [shared.uWet.value, shared.uNight.value];
+    try {
+      shared.uWet.value = shared.uNight.value = 1;
+      streaksWith(12)(eye, 2, null, null, 0);
+      assert(!scene.children[0].visible, 'behind the house');
+      streaksWith(-40)(eye, 2, null, null, 0);
+      assert(scene.children[1].visible, 'in the open');
+      // Somebody walks behind a house: the streak fades, it does not go out at once.
+      const walked = streaksWith(12);
+      const power = () => scene.children[2].geometry.attributes.hue.getW(0);
+      walked(eye.set(0, 2, 24), 2, null, null, 0);
+      assert(scene.children[2].visible, 'past the corner');
+      const before = power();
+      walked(eye.set(0, 2, 0), 2, null, null, 0);
+      assert(scene.children[2].visible && power() < before && power() > before * 0.5, `fades: ${before} to ${power()}`);
+      for (let i = 0; i < 30; i++) walked(eye, 2, null, null, 0);
+      assert(!scene.children[2].visible, 'gone in the end');
+    } finally {
+      shared.uWet.value = wet;
+      shared.uNight.value = night;
+      for (const { geometry, material } of scene.children) {
+        geometry.dispose();
+        material.dispose();
+      }
     }
   });
 

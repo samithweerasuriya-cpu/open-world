@@ -506,6 +506,41 @@ export function addHopper(paint, trim, skin, { deck: [z0, z1, high], brushes: [a
   }
 }
 
+/** The harbour tractor: a push bar in front, steps, a tall pipe, a deck with the turning plate, guard rails behind the cab, a hitch and a lamp on the roof. */
+export function addRig(paint, trim, skin, { rig: [plate, up], hitch: [hookY, hookZ], clearance }) {
+  const { c, belt, W, front, back } = skin;
+  const [IRON, YELLOW] = [0x2b3032, 0xd8a53a];
+  trim.box(0, belt - 0.005, (c.z1 + back) / 2, W * 0.86, 0.05, back - c.z1 - 0.16, 0x3c4144);
+  for (let i = 0; i < 5; i++) trim.box(0, belt + 0.045, c.z1 + 0.3 + i * 0.13, W * 0.5, 0.02, 0.05, 0x53595b, { bottom: true });
+  trim.prism(0, belt + 0.04, plate, 0.6, 0.6, up - 0.06, 16, IRON);
+  trim.prism(0, belt + up - 0.02, plate, 0.66, 0.6, 0.07, 16, 0x555c5e);
+  trim.box(0, belt + up + 0.045, plate + 0.34, 0.14, 0.02, 0.6, BLACK, { bottom: true });
+  // The bar that pushes: two plates with rubber, on arms.
+  const low = -belt - clearance + 0.34;
+  trim.box(0, low, front - 0.13, W * 0.94, 0.4, 0.14, IRON, { bottom: true });
+  for (const s of [-1, 1]) {
+    trim.box(s * W * 0.3, low + 0.04, front - 0.22, W * 0.24, 0.32, 0.08, BLACK, { bottom: true });
+    trim.box(s * W * 0.3, low + 0.1, front, 0.16, 0.3, 0.3, 0x3c4144, { bottom: true });
+  }
+  for (let i = -3; i <= 3; i++) trim.box(i * 0.3, low + 0.405, front - 0.13, 0.15, 0.03, 0.145, i % 2 ? BLACK : YELLOW, { bottom: true });
+  // Rail behind the cab, with the hoses.
+  const z = c.z1 + 0.12;
+  for (const s of [-1, 1]) trim.box(s * 0.7, belt, z, 0.06, 1.0, 0.06, YELLOW);
+  for (const h of [0.5, 0.97]) trim.box(0, belt + h, z, 1.46, 0.05, 0.05, YELLOW, { bottom: true });
+  for (const [x, hex] of [[-0.12, 0x8c3326], [0, 0x24282a], [0.12, 0x31586b]]) beam(trim, [x, belt + 0.5, z + 0.02], [x * 1.6, belt + up, plate - 0.5], 0.032, hex);
+  // Pipe with a cap, and the steps to the door.
+  trim.prism(0.94, belt - 0.02, c.z1 + 0.02, 0.085, 0.085, 1.5, 10, 0x7d8386);
+  trim.prism(0.94, belt + 0.25, c.z1 + 0.02, 0.12, 0.12, 0.72, 10, 0x4a4f51);
+  for (const s of [-1, 1]) for (const h of [0.14, 0.46]) trim.box(s * (W / 2 + 0.03), -belt - clearance + h + 0.16, -0.46, 0.14, 0.04, 0.42, 0x555c5e, { bottom: true });
+  beam(trim, [0, hookY + 0.05, back - 0.2], [0, hookY, hookZ], 0.11, IRON);
+  trim.prism(0, hookY - 0.07, hookZ, 0.085, 0.085, 0.16, 10, 0x7d8386);
+  for (let i = -3; i <= 3; i++) trim.box(i * 0.28, belt - 0.2, back + 0.012, 0.14, 0.14, 0.02, i % 2 ? BLACK : YELLOW, { bottom: true });
+  const roof = belt + c.height;
+  trim.prism(0.3, roof + 0.02, (c.t0 + c.t1) / 2, 0.1, 0.09, 0.05, 10, BLACK);
+  trim.prism(0.3, roof + 0.07, (c.t0 + c.t1) / 2, 0.075, 0.06, 0.13, 10, 0xd98a24);
+  for (const s of [-1, 1]) trim.box(s * 0.5, roof + 0.02, c.t1 - 0.1, 0.2, 0.13, 0.1, IRON);
+}
+
 /** The cage of the buggy: pipes over the seats, stays to the back, and a sheet of iron for a roof. @param {number} detail 2 near, 1 far, 0 at the horizon */
 export function addCage(target, skin, detail = 2) {
   const { c, belt, back } = skin;
@@ -639,6 +674,7 @@ const RIMS = {
   roadster: { spokes: 12, hub: 0.19, rim: 0.18, hex: 0xc5b997, tyre: 0.4 },
   buggy: { spokes: 5, hub: 0.24, rim: 0.2, hex: 0x8d8466, tyre: 0.5 },
   icecream: { spokes: 10, hub: 0.12, rim: 0.12, hex: 0x9da2a0, tyre: 0.64 },
+  hauler: { spokes: 8, hub: 0.2, rim: 0.2, hex: 0xb9b4a4, tyre: 0.58 },
   sweeper: { spokes: 6, hub: 0.2, rim: 0.18, hex: 0x8f9493, tyre: 0.58 },
   firetruck: { spokes: 8, hub: 0.17, rim: 0.17, hex: 0x9a9f9e, tyre: 0.6 },
   patrol: { spokes: 8, hub: 0.24, rim: 0.24, hex: 0x4c5254, tyre: 0.6 },

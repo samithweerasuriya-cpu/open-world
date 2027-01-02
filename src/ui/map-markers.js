@@ -11,10 +11,13 @@ export function createMarkerSpread() {
   let count = 0;
   let last = 0;
   let shown = [];
+  let sum = 0;
   return {
     at(places, gap) {
-      if (places === of && places.length === count && Math.abs(gap - last) < last * 0.02) return shown;
-      [of, count, last] = [places, places.length, gap];
+      let now = 0; // the motorboat is where it was left
+      for (let i = 0; i < places.length; i++) now += places[i].x + places[i].z * 1.7;
+      if (now === sum && places === of && places.length === count && Math.abs(gap - last) < last * 0.02) return shown;
+      [of, count, last, sum] = [places, places.length, gap, now];
       shown = spreadMarkers(places, gap);
       return shown;
     },

@@ -598,6 +598,8 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     stats.spawned += 1;
   };
   const trails = plan.region ? pavements.walks.filter((walk) => walk.points[0].x > 420) : [];
+  const yards = plan.island ? pavements.walks.filter((walk) => walk.points[0].x < -560) : [];
+  const pathsAt = (x) => x > 470 && trails.length ? trails : x < -560 && yards.length ? yards : null;
   const spawn = (anywhere) => {
     const centre = ctx.focus.position;
     const { hour, rain } = now();
@@ -619,7 +621,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
       }
       // Many of them in the street the player is in, where they are seen, the others round about.
       const here = beside.length && rng.chance(CROWD.beside.share) ? rng.pick(beside) : null;
-      const walk = here?.walk ?? rng.pick(centre.x > 470 && trails.length ? trails : pavements.walks);
+      const walk = here?.walk ?? rng.pick(pathsAt(centre.x) ?? pavements.walks);
       const along = here ? here.s + rng.range(-1, 1) * reachNow() : rng.range(0, walk.length);
       if (!walk.closed && (along < 0 || along > walk.length)) continue;
       const s = ((along % walk.length) + walk.length) % walk.length;
@@ -653,7 +655,7 @@ export function createWalkers(ctx, { sight, signals, traffic }) {
     return false;
   };
   const reachNow = () => Math.min(CROWD.reach, (ctx.quality?.viewDistance ?? 400) * 0.6);
-  const wanted = () => Math.round(amount * (ctx.focus.position.x > 470 ? 0.18 : 1) * (share ?? outAt(ctx.clock.minutes, ctx.weather?.now.rain ?? 0)));
+  const wanted = () => Math.round(amount * (pathsAt(ctx.focus.position.x) ? 0.18 : 1) * (share ?? outAt(ctx.clock.minutes, ctx.weather?.now.rain ?? 0)));
   const population = () => {
     sight.aim(ctx.camera, ctx.quality.viewDistance);
     const { x, z } = ctx.focus.position;

@@ -17,7 +17,7 @@ const mostFound = (save, photo) => Math.max(0, ...cities(save.get('found', null)
 const bought = (ledger) => ledger.cars.filter(([, car]) => !car.free).length;
 
 export const GOAL_LIST = [
-  { id: 'race', title: 'Finish a race', how: 'The four starts are on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) > 0) },
+  { id: 'race', title: 'Finish a race', how: 'The starts are on the map', kept: ({ save }) => cities(save.get('races', null)).some((city) => coursesIn(city) > 0) },
   { id: 'papers', title: 'Buy the papers of a car', how: 'Bring one to the auto parts shop and stop at its kerb', kept: ({ ledger }) => bought(ledger) > 0 },
   { id: 'boat', title: 'Find a tin boat', how: 'They lie behind trees, bins and crates, a little off the street', kept: ({ save }) => mostFound(save, false) > 0 },
   { id: 'taxi', title: `Finish the ${PLACE_NAMES.taxi}`, how: 'Take passengers where they want to go; the start is on the map', kept: ({ save }) => anyRun(save, 'taxi') },

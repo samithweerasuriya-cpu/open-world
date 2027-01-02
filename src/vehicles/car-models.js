@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../world/geo-builder.js';
 import { createSkin, lineArches, loftCabin, loftSkin, STYLES } from './car-body.js';
-import { addCone, addDeck, addCage, addHopper, addPump, addScrap, addEnds, addSides, addStall, addTop, beam, BLACK, DARK } from './car-parts.js';
+import { addCone, addDeck, addCage, addHopper, addPump, addRig, addScrap, addEnds, addSides, addStall, addTop, beam, BLACK, DARK } from './car-parts.js';
 import { addLivery } from './car-livery.js';
 import { buildBike, gripPoint } from './bike-body.js';
 
@@ -86,6 +86,18 @@ BODIES.sweeper = {
   deck: [0.04, 2.08, 0.72], brushes: [0.78, -2.02],
   colors: [0xa8582a],
 };
+/** The harbour tractor: a narrow cab far in front, a low deck with a turning plate, and a bar at its back. rig: where the plate lies, and its height above the deck. */
+BODIES.hauler = {
+  ...BODIES.towtruck,
+  like: 'towtruck', width: 2.3, length: 4.9, clearance: 0.35, boom: undefined,
+  cabin: { z0: -2.1, z1: -0.62, t0: -1.98, t1: -0.68, height: 1.26, width: 1.5, topWidth: 1.4 },
+  solid: { t0: -1.96, t1: -0.7, height: 1.2, topWidth: 1.4 },
+  face: 'flat',
+  wheel: { radius: 0.5, width: 0.36, front: -1.5, back: 1.35, track: 0.94 },
+  eye: [-0.34, 0.9, -1.2],
+  hitch: [-0.1, 2.72], rig: [1.2, 0.2],
+  colors: [0xc4922c],
+};
 /** An open cockpit with only a windscreen. */
 BODIES.roadster = {
   like: 'rear', open: true, width: 1.78, length: 4.13, hull: 0.51, clearance: 0.18,
@@ -150,6 +162,7 @@ const without = (...ids) => Object.keys(PAINTS).filter((id) => !ids.includes(id)
 /** The choice for each car of the player, ids of PAINTS. */
 export const PALETTE = {
   roadster: without('slate', 'soot', 'works'),
+  hauler: without('plum', 'soot'),
   saloon: without('ochre', 'plum', 'works'), coupe: without('sand', 'moss', 'works'), offroader: without('plum', 'ash', 'works'), towtruck: without('plum', 'soot', 'ochre'), rear: without('ash', 'works', 'sand'), estate: without('works', 'ochre'), wedge: without('works', 'sand'), buggy: without('rain', 'ash', 'plum'), bike: without('sand', 'works', 'moss'), icecream: without('soot', 'works', 'rust', 'plum'), sweeper: without('soot', 'plum', 'works'), firetruck: without('plum', 'soot', 'moss', 'sand', 'rain'),
 };
 /** Can a car of this type have this colour? */
@@ -218,6 +231,7 @@ export function buildCarGeometry(id) {
   if (body.cannon) addPump(paint, trim, skin, body);
   if (body.chime) addStall(paint, trim, skin, body);
   if (body.brushes) addHopper(paint, trim, skin, body);
+  if (body.rig) addRig(paint, trim, skin, body);
   return {
     paint: paint.smooth(58).merge(cabin.smooth(60)).build(), trim: trim.build(), glass: glass.build(), far: buildFar(id, 1), low: buildFar(id, 0),
     lamps, wipers: wiperSpots({ c, belt }),

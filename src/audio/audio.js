@@ -10,6 +10,7 @@ import { createFootsteps } from './footsteps.js';
 import { createTrafficSounds } from './traffic-sounds.js';
 import { createHorn } from './horn.js';
 import { createSiren } from './siren.js';
+import { createBoatSounds } from './boat-sounds.js';
 import { createWinch } from './winch.js';
 import { createImpacts } from './impacts.js';
 import { createSignals } from './signals.js';
@@ -42,6 +43,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
   let context = null;
   let mixer = null;
   let carSounds = null;
+  let boatSounds = null;
   let horn = null;
   let siren = null;
   let winch = null;
@@ -84,6 +86,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
         context = new Context({ latencyHint: 'interactive' });
         mixer = createMixer(context, SOUNDS, buffers);
         carSounds = createCarSounds(mixer);
+        boatSounds = createBoatSounds(mixer);
         horn = createHorn(mixer);
         siren = createSiren(ctx, mixer);
         winch = createWinch(mixer);
@@ -151,6 +154,8 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
     ctx.events.on('prop_hit', timed(impacts.propHit)),
     ctx.events.on('prop_landed', timed(impacts.propLanded)),
     ctx.events.on('car_scraped', timed(({ speed, position }) => mixer.play('hit-iron', Math.min(0.5, 0.12 + speed * 0.12), position))),
+    ctx.events.on('boat_bumped', timed(({ strength, position }) => mixer.play('hit-wood', Math.min(1, 0.2 + strength * 0.07), position))),
+    ctx.events.on('boat_slapped', timed(({ strength, position }) => mixer.play('hit-trunk', Math.min(0.45, strength * 0.09), position))),
     ctx.events.on('car_hooked', timed(({ position }) => mixer.play('hit-iron', WINCH.hook.car_hooked, position))),
     ctx.events.on('car_unhooked', timed(({ position }) => mixer.play('hit-iron', WINCH.hook.car_unhooked, position))),
     ctx.events.on('person_called', timed(({ sound, strength, position }) => mixer.play(sound, strength, position))),
@@ -224,6 +229,7 @@ export function createAudioSystem(ctx, Context = globalThis.AudioContext, buffer
         carSounds.update(dt, car);
         horn.update(car && ctx.input.isHeld('horn') && car.type !== 'patrol' ? car.type : null);
         siren.update(dt);
+        boatSounds.update(dt, ctx.boats?.heard ?? null);
         winch.update(ctx.towing?.state.winding ?? 0);
         if (ctx.traffic) passing.update(dt);
       }

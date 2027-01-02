@@ -2,6 +2,7 @@
 import { isFind } from '../activities/finds.js';
 import { isRecordKey } from '../activities/race.js';
 import { isResult, RUN_KINDS } from '../activities/side-runs.js';
+import { readBoat } from '../boats/boat-save.js';
 import { DAY_MINUTES } from '../core/clock.js';
 import { WEATHER_KINDS } from '../core/weather.js';
 import { readOwning } from '../owning/ledger.js';
@@ -77,6 +78,7 @@ export function readSaveFile(text) {
   const told = readTold(file.told);
   if (Object.keys(told).length) data.told = told; // anything else in it is left out: at worst a message comes twice
   if (file.owning !== undefined) data.owning = readOwning(file.owning); // a damaged part loses only itself
+  if (file.boat !== undefined) data.boat = readBoat(file.boat);
   let times = 0;
   if (file.races !== undefined) {
     if (!isObject(file.races)) return damaged;

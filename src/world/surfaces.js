@@ -1,3 +1,5 @@
+import { ISLAND_YARDS } from './island.js';
+import { ISLAND_GLSL } from './sea-waves.js';
 import * as THREE from 'three';
 import { CITY_LIGHTS, FADE_OUT, PHOTO_SURFACES, SEA_LEVEL, VERGE } from '../config.js';
 import { createBrickTexture, createDecalAtlas, createFoliageTexture, createShopAtlas, LEAF_EDGE, SHOP_UNITS } from './atlases.js';
@@ -22,7 +24,7 @@ const KEEP_ALPHA = {
 
 /**
  * World materials. Detail comes from shaders and shared textures, so it costs no geometry:
- * DETAIL 2 adds rooms behind windows and puddle reflections, 1 keeps frames, blinds and
+ * DETAIL 2 shows rooms behind windows from further away, 1 keeps near rooms, frames, blinds and
  * grime, 0 is the cheapest.
  * @param {boolean} smoothed the page itself has several samples a pixel
  * @param {boolean} physical walls and ground shine by how rough their photo is
@@ -415,10 +417,15 @@ const WALLS = {
         vec3 bright = mix(lamp, vec3(0.3, 0.19, 0.085), uNight * step(0.72, fract(id * 131.0))) * power;
         vec3 inside = mix(dark, bright, lit);
         vec3 typical = mix(dark, lamp, uWindows); // every window at once
-        #if DETAIL > 1
-          if (dist < 55.0) {
+        #if DETAIL > 0
+          #if DETAIL > 1
+            #define ROOMS vec2(35.0, 55.0)
+          #else
+            #define ROOMS vec2(20.0, 30.0)
+          #endif
+          if (dist < ROOMS.y) {
             vec3 deepRoom = room(clamp((g * (hi - lo) + lo) * size, vec2(0.0), size), size, 4.2, ray, id * 53.0, lit, 0.0, pixel, dist);
-            inside = mix(deepRoom, inside, smoothstep(35.0, 55.0, dist));
+            inside = mix(deepRoom, inside, smoothstep(ROOMS.x, ROOMS.y, dist));
           }
         #endif
         #if DETAIL > 0
@@ -440,6 +447,10 @@ const WALLS = {
         float gloss = clamp(fresnel + 0.1, 0.0, 1.0);
         vec3 pane = mix(inside, envColor(reflect(view, lean)) * uDaylight, gloss);
         pane *= 0.72 + 0.28 * smoothstep(1.02, 0.8, g.y);
+        #if DETAIL > 0
+          // A pane that leans just so throws the low sun back.
+          if (uGlint > 0.0) pane += uSunColor * uGlint * 2.6 * pow(max(dot(reflect(view, lean), uSunDir), 0.0), 700.0);
+        #endif
         float glass = hole * onGlass * (1.0 - frame);
         wall = mix(wall, mix(reveal, frameColor, onGlass), hole);
         wall *= 1.0 - glass;
@@ -469,6 +480,7 @@ const SOIL = {
   fragmentHead: `${PHOTO_NUMBERS}
     varying float vSurface;
     uniform float uShoreX, uSeaLevel, uCityEnd;
+    ${ISLAND_GLSL}
     uniform vec4 uRoads[4], uYards[4]; // middle and half size
     /** Metres outside a rectangle, negative inside. */
     float beyond(vec2 p, vec4 r) {
@@ -500,6 +512,11 @@ const SOIL = {
       float share = clamp(0.5 - (0.5 - abs(beside)) / max(wide, 1e-5), 0.0, 0.5);
       return mix(plank(board, along), plank(board + sign(beside), along), share);
     }
+    #if DETAIL > 0
+      #define LAMPS_ON_ROAD 0.35 // the rest are the streaks of wet-streaks.js
+    #else
+      #define LAMPS_ON_ROAD 1.0
+    #endif
     float puddleMask(vec2 p) {
       float n = texture2D(uNoise, p * 0.017).g * 0.62 + texture2D(uNoise, p * 0.083).r * 0.38;
       // Dry pavements keep only the few deepest ones.
@@ -682,7 +699,7 @@ const SOIL = {
         }
         float soil = smoothstep(0.32, 0.5, patches + 0.12 * (mid.b - 0.5));
         float weeds = smoothstep(0.52, 0.66, broad.b * 0.6 + mid.r * 0.4 + clamp(vWorld.y * 0.03, 0.0, 0.18));
-        float road = 1e3, yard = 1e3;
+        float road = 1e3, yard = 1e3, hardYard = 0.0;
         if (vWorld.x > uCityEnd - 1.0) for (int i = 0; i < 4; i++) {
           road = min(road, beyond(p, uRoads[i]));
           yard = min(yard, beyond(p, uYards[i]));
@@ -693,8 +710,25 @@ const SOIL = {
         weeds *= 1.0 - 0.85 * yard;
         gravel *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), yard);
         c = mix(mix(gravel, dirt, soil), scrub, weeds);
+        if (p.x < -560.0) {
+          // Concrete slabs of the harbour island: broken at their edges, grass in the joints, oil where things stand.
+          float hard = 1e3;
+          ${ISLAND_YARDS.map((r) => `hard = min(hard, beyond(p, vec4(${r.map((v) => v.toFixed(1)).join(', ')})));`).join('\n          ')}
+          hardYard = smoothstep(0.5, -0.5, hard + 2.2 * (mid.g - 0.5));
+          vec2 slab = p / 5.5;
+          float tone = hash1(floor(slab));
+          vec3 pave = vec3(0.232, 0.229, 0.216) * (0.8 + 0.1 * tone + 0.24 * broad.g + 0.16 * (fine.g - 0.5));
+          #if PHOTO > 0
+            pave = mix(pave, pave * textureGrad(uPhoto, vec3(p * TILE_PAVEMENT * 0.6, float(LAYER_PAVEMENT)), dFdx(p) * TILE_PAVEMENT * 0.6, dFdy(p) * TILE_PAVEMENT * 0.6).rgb * 3.3333, 0.6 * uPhotos);
+          #endif
+          float joint = max(seam(slab.x, 0.006), seam(slab.y, 0.006));
+          pave = mix(pave, mix(vec3(0.07, 0.068, 0.06), turf, smoothstep(0.5, 0.64, mid.g)), 0.6 * joint);
+          pave *= 1.0 - 0.4 * crackle(p * 0.03 + 3.0, 0.0012) * step(0.6, tone) * smoothstep(60.0, 25.0, dist);
+          pave *= 1.0 - 0.34 * smoothstep(0.58, 0.72, mid.b * 0.6 + broad.r * 0.4);
+          c = mix(c, pave, hardYard);
+        }
         #if PHOTO > 1
-          float share = reliefShare(dist);
+          float share = reliefShare(dist) * (1.0 - 0.85 * hardYard);
           if (share > 0.0) {
             vec3 r = mix(mix(reliefAt(atGravel, LAYER_GRAVEL), reliefAt(atDirt, LAYER_DIRT), soil), reliefAt(atGrass, LAYER_GRASS), weeds);
             photoBump = vec3(r.x, 0.0, -r.y) * share * STRENGTH_GROUND;
@@ -733,6 +767,7 @@ const SOIL = {
         // Shore: dry sand, damp sand, then dark wet sand with a line of wrack.
         float h = vWorld.y - uSeaLevel + 0.12 * (mid.r - 0.5);
         float beachy = smoothstep(-14.0, 10.0, seaward + 14.0 * (mid.g - 0.5));
+        if (p.x < -560.0) beachy *= smoothstep(-34.0, -12.0, offIsland(p) + 14.0 * (mid.g - 0.5)); // gravel in the middle of the island
         vec3 sand = vec3(0.33, 0.295, 0.235) * (0.86 + 0.22 * fine.g + 0.14 * (mid.b - 0.5));
         sand *= 0.93 + 0.07 * sin(vWorld.x * 2.6 + mid.g * 9.0 + mid.r * 5.0) * smoothstep(40.0, 8.0, dist);
         sand = mix(sand, gravel, 0.55 * smoothstep(0.6, 0.72, mid.b));
@@ -753,7 +788,7 @@ const SOIL = {
     if (uWet > 0.0) {
       // Rain: everything darker, hard ground with a film of water between the puddles.
       bool loose = kind == 2 || kind == 3;
-      c *= 1.0 - uWet * (loose ? 0.3 : 0.24);
+      c *= 1.0 - uWet * (loose ? 0.3 : kind == 0 ? 0.3 + 0.22 * uNight : 0.24);
       if (kind != 0) wet = max(wet, uWet * vWorldNormal.y * (loose ? 0.05 : 0.3) * (0.7 + 0.6 * mid.g));
     }
     // Pavement retains its existing soft lamp sheen on dry nights.
@@ -785,7 +820,7 @@ const SOIL = {
       float amount = wet * min(fresnel, 0.7);
       c *= 1.0 - amount;
       totalEmissiveRadiance += mirror * amount * uDaylight;
-      if (uNight > 0.0) totalEmissiveRadiance += lampMirror(vWorld, reflect(view, ripple), film) * wet * (0.12 + 0.8 * fresnel);
+      if (uNight > 0.0) totalEmissiveRadiance += lampMirror(vWorld, reflect(view, ripple), film) * wet * (0.12 + 0.8 * fresnel) * (kind == 0 ? LAMPS_ON_ROAD : 1.0);
       MIRROR(amount)
     }
     diffuseColor.rgb = c;

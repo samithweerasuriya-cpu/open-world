@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEFT_CAR } from '../config.js';
+import { LEFT_CAR, SEA_LEVEL } from '../config.js';
 import { GeoBuilder } from '../world/geo-builder.js';
 
 const SIDES = 28;
@@ -40,7 +40,8 @@ export function createMarkers(ctx) {
   const put = (mesh, spot, radius) => {
     mesh.visible = Boolean(spot);
     if (!spot) return;
-    mesh.position.set(spot.x, Math.max(0.03, plan.terrain.height(spot.x, spot.z)), spot.z);
+    const ground = plan.terrain.road?.(spot.x, spot.z) ?? plan.terrain.height(spot.x, spot.z);
+    mesh.position.set(spot.x, ground < SEA_LEVEL ? SEA_LEVEL - 0.3 : Math.max(0.03, ground), spot.z); // on open water it stands in the waves
     mesh.scale.set(radius, 1, radius);
   };
   const starts = [];

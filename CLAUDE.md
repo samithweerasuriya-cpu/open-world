@@ -5,7 +5,7 @@ gritty late-2000s East Coast-style port city: brick walk-ups, concrete offices, 
 downtown, a grey working waterfront, and industrial wasteland and scrub to the east.
 Overcast light, muted colours, light haze.
 
-v0.5.0 is released. Build only what the current round lists.
+v0.5.5 is released. Build only what the current round lists.
 
 ## Sessions
 
@@ -148,6 +148,9 @@ carrying entity ids, not object references. Do not emit per-frame events.
 | `car_scraped` | `{ vehicleId, speed, position }` | v0.4.6, the floor of a very low car touches an edge; speed is the m/s it lost |
 | `vehicle_unloaded` | `{ vehicleId }` | v0.5, a parked car far from the player gives its components back; its number, place and wear are kept |
 | `roadster_repaired` | `{ vehicleId }` | v0.5, the player has freed the engine of the car in the barn |
+| `boat_boarded`, `boat_left` | `{ position }`, `{ position, ashore }` | v0.5.5, the player gets into the motorboat or out of it; ashore is false in open water |
+| `container_hooked`, `container_set` | `{ vehicleId, position }`, `{ position }` | v0.5.5, a container of the terminal goes on the rope; the harbour tractor has brought one into the yellow bay |
+| `boat_bumped`, `boat_slapped` | `{ strength, position }` | v0.5.5, the motorboat hits something hard, or falls onto a wave; strength in m/s |
 | `money_changed` | `{ sum, money, reason }` | v0.4.5, the player earned (sum above 0) or paid; money is what there is now |
 
 **World.** Generation is deterministic: the same seed gives the same city, whatever the load
@@ -231,6 +234,13 @@ What earns is in `owning/earning.js` and listens to events, the small goals in `
 The cars there is only one of in a city (`WORLD.specials`) are away while the player owns one, and their papers want a deed first (`owning/deeds.js`).
 A car of the player is an entity of its own (`owning/owned-cars.js`, `vehicle.owned`), never one of the city's. `vehicles.returnHome` puts it in the garage.
 
+**Island.** `world/island.js` is plain data, planned in `region-worker.js` like the east, and joined by `attachIsland` after everything of the city is planned. Its road goes through a flat valley
+and over a bridge: on it the ground is `terrain.road(x, z)`, not `terrain.height`. Walls are `WALLS` in `regions.js`. What there is to do is in `island/places.js`; the three loose containers
+(`island/cargo.js`) are no vehicles and no props: they have their own bodies, and share the key of the winch after `ctx.towing`.
+
+**Motorboat.** `boats/`, one in every city. It is no vehicle: with the player in it `player.state.aboard` is true and `vehicleId` null, so cars, races and traps do not count it. In the code `motorboat` is this one
+and `boat` in `finds.js` a tin boat. The waves are one function in two languages, `waveHeight` and `WAVES_GLSL` in `world/sea-waves.js`: change both or neither.
+
 **Garage.** One in every city, at the auto parts shop. Its room lies `GARAGE.below` under the street and is drawn on the layer `INDOORS` only. While `ctx.garage.inside`, only the player
 moves on: no clock, no traffic, no step of the physics. The Haul Job, the respray and the garage share that kerb: never two prompts or two keys at once (`garage.claims`).
 
@@ -311,6 +321,7 @@ Do not build ahead. Leave hooks (events, lane graph, entity components), not stu
 - **v0.4.5** earning and owning: one garage, keeping and repairing cars, respray, money from the activities, small arrest costs
 - **v0.4.6** eight new vehicles, four of them one of a kind, and eight places in the garage
 - **v0.5.0** farmland east of the city: a ring road, a farm, a lake, a sawmill, a fourth race, a delivery and a car in a barn
+- **v0.5.5** water that moves, a motorboat, and a harbour island behind a bridge: a terminal, a harbour tractor, a fifth race and two jobs
 - **v0.5 onward** more regions, and wildlife
 - **v0.6** combat, stylised with no gore
 - **v0.7** missions, story and economy

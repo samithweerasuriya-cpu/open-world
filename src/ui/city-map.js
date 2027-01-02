@@ -48,7 +48,7 @@ export function createCityMap(ctx, city) {
 
   const clampView = () => {
     view.zoom = Math.min(MAP.maxZoom, Math.max(MAP.minZoom, view.zoom));
-    view.x = Math.min(MAP.centre + MAP.extent, Math.max(MAP.centre - MAP.extent, view.x));
+    view.x = Math.min(MAP.east, Math.max(MAP.west, view.x));
     view.z = Math.min(MAP.extent, Math.max(-MAP.extent, view.z));
   };
 

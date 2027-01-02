@@ -299,12 +299,3 @@ export function* east(seed, z) {
   prop('lamp', 1349, -516, Math.PI);
   return { points, links, structures, props, markings, decals, walks, z };
 }
-
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-  self.onmessage = ({ data }) => {
-    const work = east(...data);
-    let result;
-    do result = work.next(); while (!result.done);
-    self.postMessage(result.value);
-  };
-}

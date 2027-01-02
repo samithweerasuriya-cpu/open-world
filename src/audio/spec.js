@@ -75,6 +75,9 @@ export const HITS = {
  * Of each engine, on top of what vehicles/handling.js knows about it. level: pulling and coasting at the redline. low: share of it left at idle. bright: Hz of the
  * low-pass coasting at idle, and pulling at the redline. recording: plays the engine of another car, slower.
  */
+/** The motorboat's outboard: a small engine, run high and thin. pitch: against its recording; fast: m/s at full speed; bright: Hz. */
+export const OUTBOARD = { recording: 'saloon', idle: 1100, redline: 4800, pitch: 1.32, level: 0.3, water: 0.3, wind: 0.14, fast: 19, bright: 3600 };
+
 export const ENGINE = {
   saloon: { ...HANDLING.saloon.engine, level: { pull: 0.36, coast: 0.2 }, low: 0.4, bright: [900, 6500] },
   coupe: { ...HANDLING.coupe.engine, level: { pull: 0.18, coast: 0.105 }, low: 0.45, bright: [1200, 9500] },
@@ -85,6 +88,7 @@ export const ENGINE = {
   firetruck: { recording: 'offroader', ...HANDLING.firetruck.engine, level: { pull: 0.34, coast: 0.16 }, low: 0.62, bright: [450, 3200] },
   bike: { recording: 'coupe', ...HANDLING.bike.engine, level: { pull: 0.18, coast: 0.09 }, low: 0.4, bright: [1500, 9000] },
   roadster: { recording: 'coupe', ...HANDLING.roadster.engine, level: { pull: 0.20, coast: 0.105 }, low: 0.35, bright: [1350, 8000] },
+  hauler: { recording: 'offroader', ...HANDLING.hauler.engine, level: { pull: 0.37, coast: 0.15 }, low: 0.5, bright: [430, 3800] },
   buggy: { recording: 'saloon', ...HANDLING.buggy.engine, level: { pull: 0.32, coast: 0.15 }, low: 0.34, bright: [1300, 7800] },
   icecream: { recording: 'saloon', ...HANDLING.icecream.engine, level: { pull: 0.38, coast: 0.16 }, low: 0.34, bright: [700, 4600] },
   sweeper: { recording: 'offroader', ...HANDLING.sweeper.engine, level: { pull: 0.36, coast: 0.15 }, low: 0.44, bright: [450, 3400] },
@@ -94,7 +98,7 @@ export const ENGINE = {
 
 /** The horn of each car: pitch against the recording, level, and Hz of the low-pass. on, off: seconds. */
 export const HORN = {
-  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 }, bike: { rate: 1.55, level: 0.14, cutoff: 7000 }, roadster: { rate: 0.94, level: 0.22, cutoff: 3300 }, buggy: { rate: 1.4, level: 0.16, cutoff: 6000 }, icecream: { rate: 1.08, level: 0.18, cutoff: 5600 }, sweeper: { rate: 0.92, level: 0.2, cutoff: 4000 }, firetruck: { rate: 0.58, level: 0.28, cutoff: 2800 }, wedge: { rate: 1.3, level: 0.18, cutoff: 7000 }, estate: { rate: 0.86, level: 0.22, cutoff: 4200 }, rear: { rate: 1.22, level: 0.17, cutoff: 6000 }, patrol: { rate: 0.94, level: 0.22, cutoff: 5600 },
+  saloon: { rate: 1, level: 0.2, cutoff: 5200 }, coupe: { rate: 1.12, level: 0.18, cutoff: 6500 }, offroader: { rate: 0.79, level: 0.24, cutoff: 3600 }, towtruck: { rate: 0.66, level: 0.27, cutoff: 3000 }, bike: { rate: 1.55, level: 0.14, cutoff: 7000 }, roadster: { rate: 0.94, level: 0.22, cutoff: 3300 }, hauler: { rate: 0.74, level: 0.25, cutoff: 3200 }, buggy: { rate: 1.4, level: 0.16, cutoff: 6000 }, icecream: { rate: 1.08, level: 0.18, cutoff: 5600 }, sweeper: { rate: 0.92, level: 0.2, cutoff: 4000 }, firetruck: { rate: 0.58, level: 0.28, cutoff: 2800 }, wedge: { rate: 1.3, level: 0.18, cutoff: 7000 }, estate: { rate: 0.86, level: 0.22, cutoff: 4200 }, rear: { rate: 1.22, level: 0.17, cutoff: 6000 }, patrol: { rate: 0.94, level: 0.22, cutoff: 5600 },
   on: 0.015, off: 0.06,
 };
 

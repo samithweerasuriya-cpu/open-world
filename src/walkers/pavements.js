@@ -92,7 +92,7 @@ export function createPavements(plan) {
     walk.nodes.push(node);
     return node;
   };
-  for (const path of plan.region?.walks ?? []) addWalk(path, false);
+  for (const path of [...(plan.region?.walks ?? []), ...(plan.island?.walks ?? [])]) addWalk(path, false);
   for (const segment of network.segments) {
     if (segment.kind === 'outer') continue;
     for (const [s, junction, atStart] of [[segment.startClear + STRIPES, segment.a, true], [segment.length - segment.endClear - STRIPES, segment.b, false]]) {

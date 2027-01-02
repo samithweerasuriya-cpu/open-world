@@ -15,7 +15,7 @@ const WORKS = { full: 20, gone: 160 }; // metres from the strip with tanks, shed
  */
 export function createPlaces({ network, terrain }) {
   const { cityRect, outerRects } = network;
-  const strip = { x0: cityRect.x1 + 24, x1: outerRects[outerRects.length - 1].x0 - 24, z0: cityRect.z0 + 42, z1: cityRect.z1 - 36 };
+  const strip = { x0: cityRect.x1 + 24, x1: outerRects.find((r) => r.z1 - r.z0 > 300).x0 - 24, z0: cityRect.z0 + 42, z1: cityRect.z1 - 36 };
   let water = cityRect.x0;
   while (terrain.waterDepth(water, terrain.height(water, 0), 0) === 0) water -= 1;
 

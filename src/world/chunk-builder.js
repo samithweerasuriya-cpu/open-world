@@ -112,14 +112,14 @@ export const CHUNK_LAYERS = {
     addGround(rect, plan, ground, details);
     yield;
     for (const m of chunk.markings) {
-      if (m.hex === YELLOW) addCentre(m, plan.network, paint);
+      if (m.hex === YELLOW && m.rise === undefined) addCentre(m, plan.network, paint);
       else addMarking(m, paint);
     }
     for (const building of chunk.buildings) {
       addBuildingShell(building, walls, details);
       yield;
     }
-    for (const s of chunk.structures) if (!s.hidden) addStructure(s, walls, details);
+    for (const s of chunk.structures) if (!s.hidden) addStructure(s, walls, details, ground);
     return yield* groupOf([
       { builder: walls, material: materials.walls, cast: true },
       { builder: details, material: materials.plain, cast: true },
@@ -256,10 +256,10 @@ function addCentre(mark, network, paint) {
   }
 }
 
-/** A flat strip of paint, its length turned like a decal. */
-function addMarking({ x, z, sx, sz, yaw, y, hex }, paint) {
+/** A strip of paint, its length turned like a decal. rise: how much higher its far end lies, on a bridge. */
+function addMarking({ x, z, sx, sz, yaw, y, hex, rise = 0 }, paint) {
   const [cos, sin] = [Math.cos(yaw) / 2, Math.sin(yaw) / 2];
-  const at = (u, v) => [x + cos * u * sx - sin * v * sz, y, z - sin * u * sx - cos * v * sz];
+  const at = (u, v) => [x + cos * u * sx - sin * v * sz, y + (rise * u) / 2, z - sin * u * sx - cos * v * sz];
   paint.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), hex);
 }
 
@@ -276,7 +276,15 @@ function addBeam({ x, y, z, to, sx: thick, hex }, details) {
   details.hexa([...ring([x, y, z]), ...ring(to)], hex, { bottom: thick > 0.1, top: thick > 0.1 ? hex : null });
 }
 
-function addStructure(s, walls, details) {
+function addStructure(s, walls, details, ground) {
+  if (s.shape === 'hexa') {
+    details.hexa(s.corners, s.hex, { top: s.road ? null : s.hex, bottom: s.bottom });
+    if (!s.road) return;
+    const [a, b, c, d] = s.corners.slice(4);
+    ground.surface = GROUND.asphalt;
+    ground.quad(d, c, b, a, ASPHALT);
+    return;
+  }
   if (s.shape === 'beam') {
     addBeam(s, details);
     return;
@@ -414,6 +422,10 @@ export function buildChunkColliders(chunk, plan, physics, builtProps = []) {
   }
   for (const s of chunk.structures) {
     if (!s.solid) continue;
+    if (s.shape === 'hexa') {
+      add(RAPIER.ColliderDesc.convexHull(new Float32Array(s.corners.flat())));
+      continue;
+    }
     const shape = s.shape === 'box'
       ? RAPIER.ColliderDesc.cuboid(s.sx / 2, s.sy / 2, s.sz / 2)
       : RAPIER.ColliderDesc.cylinder(s.sy / 2, s.sx);

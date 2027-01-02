@@ -76,7 +76,7 @@ export function createTouch(ctx) {
   let line = ''; // what the flag button offers: 'start', 'finish' or 'stop'
 
   const push = (action, strength) => input.push('touch', action, strength);
-  const drivingNow = () => ctx.player.state.vehicleId !== null && !ctx.photo?.open;
+  const drivingNow = () => (ctx.player.state.vehicleId !== null || ctx.player.state.aboard) && !ctx.photo?.open;
   const lift = () => {
     thumb.id = null;
     stick.hidden = true;
@@ -210,15 +210,16 @@ export function createTouch(ctx) {
       if (!shown) return;
       const { vehicleId } = ctx.player.state;
       const { race } = ctx;
-      const car = vehicleId !== null;
+      const car = vehicleId !== null || Boolean(ctx.player.state.aboard);
       const { garage } = ctx;
-      const beside = !car && !garage?.inside && ctx.vehicles.nearest(ctx.player.transform.current.position) !== null;
+      const beside = !car && !garage?.inside && (Boolean(ctx.boats?.nearby) || ctx.vehicles.nearest(ctx.player.transform.current.position) !== null);
       const does = car ? 'Get out' : beside ? 'Get in' : garage?.does ?? ''; // the button for doors
       const near = !car && does !== '';
       line = race.phase === 'finished' ? 'finish' : (race.atStart || ctx.runs?.atStart) && car && !garage?.claims && !ctx.police?.hunting ? 'start' : ctx.runs?.active ? 'stop' : '';
       const photo = Boolean(ctx.photo?.open);
       const { state: tow } = ctx.towing ?? NO_TOW;
-      const winch = !car ? '' : tow.vehicleId !== null && tow.truckId === vehicleId ? 'towing' : tow.offered !== null ? 'hook' : '';
+      const load = ctx.cargo?.state; // a container on the rope, or near it: nothing to wind there
+      const winch = !car ? '' : tow.vehicleId !== null && tow.truckId === vehicleId ? 'towing' : load?.hooked != null ? 'hook held' : tow.offered !== null || load?.offered != null ? 'hook' : '';
       const now = photo ? 'photo' : `${car ? 'car' : 'foot'} ${near ? `near ${does.replace(' ', '-')}` : ''} ${line} ${ctx.driving?.byHand ? 'gears' : ''} ${car && ctx.extras?.offered ? 'ride' : ''} ${winch}`;
       if (now !== state) {
         if (photo || state === 'photo' || car !== state.startsWith('car')) letGo();
@@ -231,7 +232,7 @@ export function createTouch(ctx) {
         for (const { id, when } of BUTTONS) parts[id].hidden = !when.some((word) => words.includes(word));
         parts.door.lastChild.textContent = does;
         parts['ride-height'].lastChild.textContent = ctx.extras?.offered?.touch ?? '';
-        parts.hook.lastChild.textContent = winch === 'towing' ? 'Unhook' : 'Hook';
+        parts.hook.lastChild.textContent = winch === 'towing' || winch === 'hook held' ? 'Unhook' : 'Hook';
         parts.flag.lastChild.textContent = { finish: 'Again', stop: 'Stop' }[line] ?? 'Go';
       }
       if (own().gas && car && !photo && !parts.gas.classList.contains('down')) push('forward', parts.brake.classList.contains('down') ? 0 : 1);

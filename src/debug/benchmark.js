@@ -102,8 +102,15 @@ export function createAutopilot(ctx, vehicleId, area = null, course = null) {
 /** Where the city is densest; the route the performance budget is measured on. */
 export const DOWNTOWN_ROUTE = { x: -110, z: 20, radius: 170 };
 
+/** Straights outside the city, from their end to their start. */
+const STRAIGHTS = {
+  ring: [{ x: 1360, z: -675 }, { x: 1360, z: 675 }],
+  bridge: [{ x: -1160, z: 620 }, { x: -130, z: 620 }],
+  quay: [{ x: -1120, z: 260 }, { x: -700, z: 260 }],
+};
+
 /** The straightest avenue from the south end of the city to the north end, driven flat out. */
-function planFastRoute(plan, ring) {
+function planFastRoute(plan, straight) {
   const { cityRect, roads, segments } = plan.network;
   let best = null;
   for (const road of roads) {
@@ -114,7 +121,7 @@ function planFastRoute(plan, ring) {
     const radius = tightestRadius(line);
     if (!best || radius > best.radius) best = { line, radius };
   }
-  if (ring) best = { line: [{ x: 1360, z: -675 }, { x: 1360, z: 675 }] };
+  if (straight) best = { line: STRAIGHTS[straight] };
   const points = offsetLine([...best.line].reverse(), LANE_WIDTH / 2);
   const path = { points, lengths: lengthsOf(points) };
   const length = path.lengths[path.lengths.length - 1];
@@ -123,7 +130,7 @@ function planFastRoute(plan, ring) {
   const course = Array.from({ length: steps }, (_, i) => ({ ...pointAlong(path, 32 + i * 12), speed: Infinity }));
   const end = pointAlong(path, length - 20);
   course.push({ x: end.x + end.dirX * 200, z: end.z + end.dirZ * 200, speed: Infinity });
-  return { x: start.x, z: start.z, yaw: Math.atan2(-start.dirX, -start.dirZ), to: end.z, course };
+  return { x: start.x, z: start.z, yaw: Math.atan2(-start.dirX, -start.dirZ), end, course };
 }
 const FAST_BRAKING = 25; // metres before the end where the car goes back to the start
 const SETTLE = 1.5; // seconds after going back that are not measured
@@ -147,15 +154,16 @@ const GAP = 0.4; // seconds between frames that mean the window was hidden
  *   size=1920x1080            render at a fixed resolution, whatever the window
  *   seconds=20                length of each run
  *   route=ring                the same drive on the eastern straight
+ *   route=bridge, route=quay  the same over the bridge, and along the cranes of the island
  *   route=fast                the coupe flat out along the longest avenue, again and again
  *   turns=5                   look behind quickly this many times on the way
  *   load=1                    add stand-ins for v0.3: 30 awake cars and 40 people
  */
-export function createBenchmark(ctx, { qualities, seconds = 20, load = null, chase = null, fast = false, ring = false, turns = 0 }) {
+export function createBenchmark(ctx, { qualities, seconds = 20, load = null, chase = null, route: asked = null, turns = 0 }) {
   const { results } = readProgress();
   const queue = qualities.slice(results.length);
   let run = null;
-  const route = fast || ring ? planFastRoute(ctx.plan, ring) : null;
+  const route = asked === 'fast' || STRAIGHTS[asked] ? planFastRoute(ctx.plan, STRAIGHTS[asked] && asked) : null;
   const log = createFrameLog(ctx);
   let interruptions = 0;
   const gaps = [];
@@ -217,7 +225,8 @@ export function createBenchmark(ctx, { qualities, seconds = 20, load = null, cha
       if (run && route) {
         const { vehicleId } = ctx.player.state;
         run.topSpeed = Math.max(run.topSpeed, ctx.entities.get(vehicleId, 'vehicle').speed);
-        if (ctx.entities.get(vehicleId, 'transform').current.position.z < route.to + FAST_BRAKING) restartRoute();
+        const { x, z } = ctx.entities.get(vehicleId, 'transform').current.position;
+        if ((route.end.x - x) * route.end.dirX + (route.end.z - z) * route.end.dirZ < FAST_BRAKING) restartRoute();
       }
       load?.fixedUpdate?.(dt);
       chase?.fixedUpdate(dt);

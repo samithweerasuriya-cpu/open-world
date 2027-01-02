@@ -1,4 +1,4 @@
-import { BOUNDS, CITY_EDGE } from '../world/regions.js';
+import { roomLeft } from '../world/regions.js';
 import { PLAYER, SAFETY } from '../config.js';
 import { rideHeight } from '../vehicles/car-physics.js';
 import { BODIES } from '../vehicles/car-models.js';
@@ -39,11 +39,13 @@ export function createSafetySystem(ctx) {
       const { vehicleId, grounded } = player.state;
       edgeToast -= dt;
 
-      if (vehicleId === null) {
+      if (player.state.aboard) {
+        // The boat has its own R, and nothing at sea is a safe place to stand.
+      } else if (vehicleId === null) {
         const p = player.transform.current.position;
         const feet = p.y - FEET;
         const depth = terrain.waterDepth(p.x, feet, p.z);
-        if (isBad(p) || (WORLD.hazards.deepWater && depth > SAFETY.playerDrownDepth)) {
+        if (isBad(p) || (WORLD.hazards.deepWater && !(ctx.boats?.state.swimming > 0) && depth > SAFETY.playerDrownDepth)) {
           if (isBad(p)) stats.falls += 1;
           else hud.help('Too deep. Back to shore.');
           hud.flash();
@@ -104,8 +106,7 @@ export function createSafetySystem(ctx) {
       }
 
       const { x, z } = ctx.focus.position;
-      if (Math.min(x - BOUNDS.west, BOUNDS.east - x, z - BOUNDS.north, BOUNDS.south - z,
-        Math.max(x - CITY_EDGE.x, CITY_EDGE.z - Math.abs(z))) < 8 && edgeToast <= 0) {
+      if (roomLeft(x, z) < 8 && edgeToast <= 0) {
         edgeToast = 6;
         hud.toast('Edge of the map');
       }

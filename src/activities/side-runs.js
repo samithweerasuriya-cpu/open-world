@@ -12,14 +12,17 @@ import { CONTENT_VERSION } from '../world/city-plan.js';
 import { formatPair, formatTime, NOT_KEPT, RACE_RULES, roundTime } from './race.js';
 
 /** Results are only compared when they were made on the same streets, with the same handling and the same things to break. */
-// Content 4 changes scenery off the courses. Keep the records and shared links of 3.
-export const RUN_RULES = `${RACE_RULES}.${CONTENT_VERSION === 4 ? 3 : CONTENT_VERSION}`;
+// Content 4 and 5 change scenery off the courses. Keep the records and shared links of 3.
+export const RUN_RULES = `${RACE_RULES}.${CONTENT_VERSION <= 5 ? 3 : CONTENT_VERSION}`;
 
 const less = (a, b) => a < b;
 const more = (a, b) => a > b;
 /** Which way is better and what is counted. The four speed traps have no start: driving past one is enough, see speed-traps.js. */
 export const RUN_KINDS = {
   produce: { better: less, most: 3600, unit: 'time' },
+  bay: { better: less, most: 3600, unit: 'time', boat: true },
+  ferry: { better: less, most: 3600, unit: 'time', boat: true },
+  cargo: { better: less, most: 3600, unit: 'time', pulls: true },
   delivery: { better: less, most: 3600, unit: 'time' },
   smash: { better: more, most: 9999, unit: 'things' },
   drift: { better: more, most: 999_999, unit: 'points', car: 'coupe' },
@@ -30,6 +33,8 @@ export const RUN_KINDS = {
   trapc: { better: more, most: 400, unit: 'speed' },
   trapd: { better: more, most: 400, unit: 'speed' },
 };
+/** What is strong enough for the container job. */
+const PULLERS = [WORLD.harbour, WORLD.workhorse];
 export const isTimed = (kind) => RUN_KINDS[kind].unit === 'time';
 
 /** Is this something a run can end with? The save, its file and links keep nothing else. */
@@ -130,10 +135,11 @@ export function createSideRuns(ctx, plans) {
     get target() {
       if (!runs.active) return null;
       if (runs.kind === 'tow') return runs.onHook ? plans.tow.start : entities.get(runs.carId, 'transform').render.position;
+      if (runs.kind === 'cargo') return plans.cargo.bay;
       return plans[runs.kind].stops[runs.index] ?? null;
     },
     get targetRadius() {
-      return runs.kind === 'tow' && !runs.onHook ? RUNS.tow.ring : RUNS.delivery.radius - 1.2;
+      return runs.kind === 'tow' && !runs.onHook ? RUNS.tow.ring : runs.kind === 'bay' ? RUNS.bay.radius - 1.2 : runs.kind === 'cargo' ? RUNS.cargo.ring : runs.kind === 'ferry' ? RUNS.ferry.radius - 1.2 : RUNS.delivery.radius - 1.2;
     },
     get onHook() {
       return runs.carId !== null && ctx.towing.state.vehicleId === runs.carId;
@@ -156,14 +162,19 @@ export function createSideRuns(ctx, plans) {
       if (runs.kind === 'smash') return `${resultText('smash', runs.count)} broken`;
       if (runs.kind === 'drift') return runs.slide > 0 ? `${resultText('drift', runs.count)}, this slide ${Math.round(runs.slide)}` : resultText('drift', runs.count);
       if (runs.kind === 'tow') return runs.onHook ? 'Bring it to the yard and stop there' : 'Back up to the marked car and hook it up';
+      if (runs.kind === 'bay') return runs.index < plans.bay.stops.length - 1 ? `Round ${runs.target.name} of ${plans.bay.stops.length - 1}` : 'Back to the start';
+      if (runs.kind === 'cargo') return `${runs.index} of ${plans.cargo.boxes.length} containers in the yellow bay: push them, or pull with ${input.label('hook')}`;
+      if (runs.kind === 'ferry') return `Crate ${runs.index + 1} of ${plans.ferry.stops.length} to ${runs.target.name}: stop there`;
       if (runs.kind === 'taxi') return `Passenger ${(runs.index >> 1) + 1} of ${plans.taxi.stops.length / 2}: stop ${runs.index % 2 ? 'at' : 'for them at'} ${runs.target.name}`;
       return `Parcel ${runs.index + 1} of ${plans[runs.kind].stops.length} to ${runs.target.name}: stop there`;
     },
     /** Why this car will not do, or ''. */
     refusal(kind) {
       if (ctx.police?.hunting) return HUNTED;
-      const { car, not } = RUN_KINDS[kind];
+      const { car, not, boat, pulls } = RUN_KINDS[kind];
+      if (boat) return '';
       const { type } = entities.get(player.state.vehicleId, 'vehicle');
+      if (pulls && !PULLERS.includes(type)) return `${PLACE_NAMES[kind]} needs the ${PULLERS.map((id) => CAR_NAMES[id]).join(' or the ')}`;
       if (car && type !== car) return `${PLACE_NAMES[kind]} needs the ${CAR_NAMES[car]}${where(car)}`;
       return kind === 'taxi' && type === WORLD.bike.type ? `The ${CAR_NAMES[type]} has no room for ${PLACE_NAMES[kind]}` : not === type ? `The ${CAR_NAMES[not]} has no room for ${PLACE_NAMES[kind]}` : '';
     },
@@ -212,7 +223,7 @@ export function createSideRuns(ctx, plans) {
         if (!race.atStart && exact.hypot(x - start.x, z - start.z) < RUNS.startReach) runs.atStart = kind;
       }
       if (runs.active && race.phase === 'idle' && input.wasPressed('restart_race')) return runs.quit(); // on foot too
-      if (vehicleId !== null && runs.atStart && input.wasPressed('start_race') && !runs.refusal(runs.atStart)) return runs.begin(runs.atStart);
+      if ((vehicleId !== null || afloatAt(runs.atStart)) && runs.atStart && input.wasPressed('start_race') && !runs.refusal(runs.atStart)) return runs.begin(runs.atStart);
       if (runs.phase === 'finished') {
         const { start } = plans[runs.kind];
         runs.time += dt;
@@ -236,6 +247,16 @@ export function createSideRuns(ctx, plans) {
       }
       if (runs.kind === 'tow') return tow();
       const { target } = runs;
+      if (runs.kind === 'cargo') {
+        // Out of the bay again is out: only what stands there counts.
+        const count = ctx.cargo.inBay();
+        if (count > runs.index) events.emit('run_step', { kind: 'cargo', step: count });
+        runs.index = count;
+        if (count === plans.cargo.boxes.length) runs.finish(roundTime(runs.time));
+        return;
+      }
+      if (runs.kind === 'ferry') return ctx.boats.ride && Math.abs(ctx.boats.speed) < RUNS.ferry.slow ? roundBuoy(target, exact.hypot(x - target.x, z - target.z)) : undefined;
+      if (runs.kind === 'bay') return ctx.boats.ride ? roundBuoy(target, exact.hypot(x - target.x, z - target.z)) : undefined;
       if (vehicleId !== runs.vehicleId || exact.hypot(x - target.x, z - target.z) > RUNS.delivery.radius) return;
       if (Math.abs(entities.get(vehicleId, 'vehicle').speed) > RUNS[runs.kind].slow) return;
       runs.index += 1;
@@ -254,13 +275,32 @@ export function createSideRuns(ctx, plans) {
       if (!kind || runs.active) return '';
       if (ctx.police?.hunting) return HUNTED;
       const { car } = RUN_KINDS[kind];
-      if (player.state.vehicleId === null) return `Bring ${car ? `the ${CAR_NAMES[car]}${where(car)}` : 'a car'} here: ${PLACE_NAMES[kind].toLowerCase()}`;
+      if (RUN_KINDS[kind].boat && !afloatAt(kind)) return '';
+      if (player.state.vehicleId === null && !afloatAt(kind)) return `Bring ${car ? `the ${CAR_NAMES[car]}${where(car)}` : 'a car'} here: ${PLACE_NAMES[kind].toLowerCase()}`;
       const refusal = runs.refusal(kind);
       if (refusal) return refusal;
       const best = records.best(kind);
       return `${input.label('start_race')}  ${PLACE_NAMES[kind]}${best === null ? '' : `   best ${resultText(kind, best)}`}`;
     },
   };
+  /** Is this one driven in the boat, and the player in it? */
+  function afloatAt(kind) {
+    return Boolean(kind && RUN_KINDS[kind].boat && ctx.boats?.ride);
+  }
+  /** A buoy counts as soon as the boat is close. */
+  function roundBuoy(target, far) {
+    const { kind } = runs;
+    if (far > RUNS[kind].radius) return;
+    runs.index += 1;
+    if (runs.index < plans[kind].stops.length) {
+      events.emit('run_step', { kind, step: runs.index });
+      if (kind === 'ferry') ctx.hud.toast(`Unloaded. Next: ${runs.target.name}`);
+      return;
+    }
+    const value = roundTime(runs.time);
+    runs.index -= 1;
+    runs.finish(value);
+  }
   /** The street the tow truck stands in: there is only one, and somebody new to the city has not seen it. */
   function where(type) {
     if (type !== WORLD.workhorse) return '';
@@ -344,6 +384,9 @@ export function resultText(kind, value) {
 export const resultPair = (kind, a, b) => (isTimed(kind) ? formatPair(a, b) : [resultText(kind, a), resultText(kind, b)]);
 
 const CHALLENGES = {
+  ferry: (aim) => `take the crates across the channel in under ${aim}`,
+  cargo: (aim) => `move the containers in under ${aim}`,
+  bay: (aim) => `take the motorboat round the buoys in under ${aim}`,
   produce: (aim) => `finish the farm deliveries in under ${aim}`,
   delivery: (aim) => `deliver the parcels in under ${aim}`,
   smash: (aim) => `break more than ${aim} in ${RUNS.smash.seconds} seconds`,

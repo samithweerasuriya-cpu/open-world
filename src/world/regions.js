@@ -1,17 +1,40 @@
 import { CHUNK_SIZE } from '../config.js';
 import { buildLaneGraph } from '../roads/lane-graph.js';
 import { closestOn, directionFrom, lengthsOf, offsetLine } from '../roads/polyline.js';
-import { east } from './east.js';
+import { offIsland, offValley, riseAt, BRIDGE, ISLAND_YARDS, VALLEY } from './island.js';
+import { REGION_PLANS } from './region-plans.js';
+import { smoothstep } from './terrain.js';
 
-export const BOUNDS = { west: -500, east: 1500, north: -1000, south: 1000 };
+export const BOUNDS = { west: -1350, east: 1500, north: -1000, south: 1000 };
 // Closed corners beyond the original city, until the northern and southern roads open.
 export const CITY_EDGE = { x: 420, z: 500 };
 const CHUNK = (v) => Math.floor(v / CHUNK_SIZE);
-const joint = (plan) => plan.network.junctions.filter((j) => j.x === 405).sort((a, b) => a.z - b.z)[1];
+/** Where a region meets the outer road: the joints there are the same in every city. They are found before anything is attached. */
+const GATES = { east: 1, island: 2 };
+const joint = (plan, id) => (plan.gates ??= plan.network.junctions.filter((j) => j.x === 405).sort((a, b) => a.z - b.z).map((j) => j.id)) && plan.network.junctions[plan.gates[GATES[id]]];
+
+/**
+ * Invisible walls, as [x0, x1, z0, z1]: behind the ridge in the north, and in the south all round the way to the island. The sea is open.
+ */
+export const WALLS = [
+  [BOUNDS.west, CITY_EDGE.x, BOUNDS.north, -CITY_EDGE.z],
+  [-246, 352, CITY_EDGE.z, 574],
+  [-246, CITY_EDGE.x, 674, BOUNDS.south],
+];
+/** Metres to the nearest edge of where one can go. */
+export function roomLeft(x, z) {
+  let room = Math.min(x - BOUNDS.west, BOUNDS.east - x, z - BOUNDS.north, BOUNDS.south - z);
+  for (const [x0, x1, z0, z1] of WALLS) room = Math.min(room, Math.max(x0 - x, x - x1, z0 - z, z - z1));
+  return room;
+}
+
+const openWorker = () => new Worker(import.meta.resolve ? import.meta.resolve('./region-worker.js') : new URL('./region-worker.js', import.meta.url), { type: 'module' });
 
 /** @param {object} plan city alone, with its original outer road */
-export async function planEast(plan, open = () => new Worker(import.meta.resolve ? import.meta.resolve('./east.js') : new URL('./east.js', import.meta.url), { type: 'module' })) {
-  const args = [plan.seed, joint(plan).z];
+export const planEast = (plan, open) => planRegion('east', plan, open);
+/** @param {'east' | 'island'} id */
+export async function planRegion(id, plan, open = openWorker) {
+  const args = [plan.seed, joint(plan, id).z];
   let worker, timer;
   try {
     worker = open();
@@ -19,10 +42,10 @@ export async function planEast(plan, open = () => new Worker(import.meta.resolve
       timer = setTimeout(reject, 3000);
       worker.onerror = (event) => { event.preventDefault(); reject(); };
       worker.onmessage = ({ data }) => resolve(data);
-      worker.postMessage(args);
+      worker.postMessage([id, ...args]);
     });
   } catch {
-    const work = east(...args);
+    const work = REGION_PLANS[id](...args);
     for (;;) {
       const until = performance.now() + 2;
       do {
@@ -71,10 +94,9 @@ function extendGraph(network, old, gate) {
   return { nodes, edges };
 }
 
-/** Append the region after the city has chosen all its courses, jobs and finds. @param {object} region plain worker result */
-export function attachEast(plan, region) {
+/** Its roads, joined to those there are. */
+function attachRoads(plan, region, gate) {
   const old = plan.network;
-  const gate = joint(plan);
   const junctions = old.junctions.slice();
   junctions[gate.id] = { ...gate, arms: gate.arms.slice() };
   const ids = [gate.id];
@@ -84,13 +106,14 @@ export function attachEast(plan, region) {
   }
   const roads = old.roads.slice(), segments = old.segments.slice(), outerRects = old.outerRects.slice();
   const curves = [], bends = [];
-  for (const [i, j, index = 0, curve] of region.links) {
+  const bridges = old.bridges?.slice() ?? [];
+  for (const [i, j, index = 0, curve, bridge] of region.links) {
     const a = ids[i], b = ids[j];
     const points = curve ?? [a, b].map((n) => ({ x: junctions[n].x, z: junctions[n].z }));
     const [p, q] = points;
     const lengths = lengthsOf(points);
     const half = 5;
-    const road = { id: roads.length, axis: p.x === q.x ? 'z' : 'x', index, rural: true, kind: 'outer', half, lanes: 1, speed: 25, parking: false };
+    const road = { id: roads.length, ...(bridge ? { bridge } : {}), axis: p.x === q.x ? 'z' : 'x', index, rural: true, region: region.id ?? 'east', kind: 'outer', half, lanes: 1, speed: 25, parking: false };
     roads.push(road);
     const id = segments.length;
     segments.push({ ...road, id, roadId: road.id, a, b, points, lengths, length: lengths.at(-1), startClear: half, endClear: half });
@@ -108,14 +131,28 @@ export function attachEast(plan, region) {
       }
       continue;
     }
-    outerRects.push({ x0: Math.min(p.x, q.x) - half, x1: Math.max(p.x, q.x) + half, z0: Math.min(p.z, q.z) - half, z1: Math.max(p.z, q.z) + half });
+    (bridge ? bridges : outerRects).push({ x0: Math.min(p.x, q.x) - half, x1: Math.max(p.x, q.x) + half, z0: Math.min(p.z, q.z) - half, z1: Math.max(p.z, q.z) + half });
   }
-  const network = { ...old, junctions, roads, segments, outerRects, curves };
+  const network = { ...old, junctions, roads, segments, outerRects, bridges, curves: [...(old.curves ?? []), ...curves] };
   network.graph = extendGraph(network, old, gate);
   plan.network = network;
+  return { added: outerRects.slice(old.outerRects.length), bends };
+}
+
+/** Its things, in the chunks they stand in. */
+function attachThings(plan, region) {
+  for (const kind of ['structures', 'props', 'markings', 'decals']) for (const item of region[kind]) {
+    if (item.type === 'tree' || item.type === 'treeRust') item.east = true;
+    plan.chunks.get(CHUNK(item.x) + ',' + CHUNK(item.z))[kind].push(item);
+  }
+}
+
+/** Append the region after the city has chosen all its courses, jobs and finds. @param {object} region plain worker result */
+export function attachEast(plan, region) {
+  const gate = joint(plan, 'east');
+  const { added, bends } = attachRoads(plan, region, gate);
   plan.region = region;
   const base = plan.terrain;
-  const added = outerRects.slice(old.outerRects.length);
   const paved = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
   function lake(x, z) {
     const a = (x - 980) / 154, b = (z - 385) / 126;
@@ -159,8 +196,59 @@ export function attachEast(plan, region) {
       }
     }
   }
-  for (const kind of ['structures', 'props', 'markings', 'decals']) for (const item of region[kind]) {
-    if (item.type === 'tree' || item.type === 'treeRust') item.east = true;
-    plan.chunks.get(CHUNK(item.x) + ',' + CHUNK(item.z))[kind].push(item);
+  attachThings(plan, region);
+}
+
+/** The road through the hills in the south, the bridge and the harbour island. After the east, whose chunks it uses. */
+export function attachIsland(plan, region) {
+  const gate = joint(plan, 'island');
+  const { added, bends } = attachRoads(plan, region, gate);
+  plan.island = region;
+  const base = plan.terrain;
+  const near = {};
+  const inValley = (x, z) => z > gate.z - 4 && x > -330 && x < 500;
+  /** Hills run out beside the road, and nothing else about them changes. */
+  const valley = (x, z) => {
+    const low = base.height(x, z);
+    if (!inValley(x, z)) return low;
+    const t = smoothstep(VALLEY.flat, VALLEY.slope, offValley(x, z));
+    // On the beach the way is a low dam to the first pier.
+    return t === 1 ? low : -0.1 + (low + 0.1) * (x > BRIDGE.x1 - 6 || low > -0.1 ? t : Math.max(t, smoothstep(0, 24, BRIDGE.x1 - 6 - x)));
+  };
+  const SEA_BED = -9.2;
+  plan.terrain = {
+    ...base,
+    height(x, z) {
+      if (x > -560) return valley(x, z);
+      const off = offIsland(x, z);
+      if (off > 40) return base.height(x, z);
+      const shore = off + (z > 300 ? 12 * (base.patch(x, z) - 0.5) : 0);
+      return -0.1 + (SEA_BED + 0.1) * smoothstep(-14, 34, shore);
+    },
+    /** Height of a road that leaves the ground, or null. */
+    road(x, z) {
+      return x < BRIDGE.x1 && x > BRIDGE.x0 && Math.abs(z - BRIDGE.z) <= BRIDGE.half ? riseAt(x, z) : null;
+    },
+    isPaved(x, z) {
+      if (x < BRIDGE.x1 - 60 ? z < 200 : z <= gate.z) return base.isPaved(x, z);
+      if (plan.terrain.road(x, z) !== null) return true;
+      if (x < BRIDGE.x0) for (const [mx, mz, hx, hz] of ISLAND_YARDS) if (Math.abs(x - mx) <= hx && Math.abs(z - mz) <= hz) return true;
+      for (const r of added) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true;
+      for (const bend of bends) if (closestOn(bend, x, z, near).distance <= bend.half) return true;
+      return base.isPaved(x, z);
+    },
+  };
+  // What the city had planned on the hills there gives way, or comes down with them.
+  for (let cx = CHUNK(-330); cx <= CHUNK(500); cx++) for (let cz = CHUNK(gate.z); cz <= CHUNK(700); cz++) {
+    const chunk = plan.chunks.get(cx + ',' + cz);
+    if (!chunk) continue;
+    chunk.props = chunk.props.filter((p) => {
+      if (!inValley(p.x, p.z)) return true;
+      const off = offValley(p.x, p.z);
+      if (off < 8 + 2 * p.scale) return false;
+      if (off < VALLEY.slope) p.y += plan.terrain.height(p.x, p.z) - base.height(p.x, p.z);
+      return true;
+    });
   }
+  attachThings(plan, region);
 }

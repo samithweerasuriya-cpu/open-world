@@ -1,4 +1,4 @@
-import { BOUNDS, CITY_EDGE } from './regions.js';
+import { BOUNDS, WALLS } from './regions.js';
 import { CHUNK_SIZE, DAY, GARAGE, QUALITY, STREAMING } from '../config.js';
 import { COLLISION } from '../core/physics.js';
 import { createAtmosphere } from './atmosphere.js';
@@ -335,10 +335,7 @@ function createEdgeWalls({ RAPIER, world }) {
   const xMid = (east + west) / 2, zMid = (north + south) / 2;
   const w = (east - west) / 2 + 4, h = (south - north) / 2 + 4;
   const walls = [[east + 2, zMid, 2, h], [west - 2, zMid, 2, h], [xMid, south + 2, w, 2], [xMid, north - 2, w, 2]];
-  for (const end of [north, south]) {
-    const start = Math.sign(end) * CITY_EDGE.z;
-    walls.push([(west + CITY_EDGE.x) / 2, (start + end) / 2, (CITY_EDGE.x - west) / 2, Math.abs(end - start) / 2]);
-  }
+  for (const [x0, x1, z0, z1] of WALLS) walls.push([(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2]);
   for (const [x, z, hx, hz] of walls) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, 100, hz).setTranslation(x, 60, z).setCollisionGroups(COLLISION.wall).setFriction(0),

@@ -6,7 +6,6 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from '../../lib/three-addons/postprocessing/Pass.js';
-import { UnrealBloomPass } from '../../lib/three-addons/postprocessing/UnrealBloomPass.js';
 import { MOTION_BLUR, ULTRA } from '../config.js';
 import { shared, SHARED_GLSL } from '../world/shader-kit.js';
 import { CURVE_GLSL, PLAIN_LIGHT_GLSL } from '../world/tone-curve.js';
@@ -154,10 +153,42 @@ const SHAFTS = `
     gl_FragColor = vec4(sum / total * exp(-1.6 * dot(off, off)));
   }`;
 
+/** What shines by itself: bright and, unlike lit paint and walls, either coloured or far brighter than they get. */
+const SHINE = `
+  varying vec2 vUv;
+  uniform vec2 texel;
+  ${PLAIN_SCENE}
+  void main() {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec3 light = sceneLight(vUv + (vec2(i % 2, i / 2) * 2.0 - 1.0) * texel);
+      float most = max(light.r, max(light.g, light.b)), least = min(light.r, min(light.g, light.b));
+      light *= min(1.0, MOST / max(most, 1e-4));
+      if (light.r > light.b) light.g *= 1.0 - 0.55 * (1.0 - light.b / light.r); // the curve cut the red of a warm lamp
+      float pure = (most - least) / max(most, 1e-4);
+      sum += light * smoothstep(FROM, FULL, most * (0.35 + 0.65 * pure));
+    }
+    gl_FragColor = vec4(sum * 0.25, 1.0);
+  }`;
+
+/** A bell of 17 pixels, two to a read. */
+const SPREAD = `
+  varying vec2 vUv;
+  uniform sampler2D tShine;
+  uniform vec2 across;
+  void main() {
+    vec3 sum = textureLod(tShine, vUv, 0.0).rgb * 0.105;
+    sum += (textureLod(tShine, vUv + across * 1.49, 0.0).rgb + textureLod(tShine, vUv - across * 1.49, 0.0).rgb) * 0.196;
+    sum += (textureLod(tShine, vUv + across * 3.47, 0.0).rgb + textureLod(tShine, vUv - across * 3.47, 0.0).rgb) * 0.138;
+    sum += (textureLod(tShine, vUv + across * 5.45, 0.0).rgb + textureLod(tShine, vUv - across * 5.45, 0.0).rgb) * 0.076;
+    sum += (textureLod(tShine, vUv + across * 7.44, 0.0).rgb + textureLod(tShine, vUv - across * 7.44, 0.0).rgb) * 0.037;
+    gl_FragColor = vec4(sum, 1.0);
+  }`;
+
 const JOIN = `
   varying vec2 vUv;
-  uniform sampler2D tShade, tMirror, tDepth, tShafts;
-  uniform float shade, mirror;
+  uniform sampler2D tShade, tMirror, tDepth, tShafts, tShine;
+  uniform float shade, mirror, shine;
   uniform vec3 shafts;
   uniform vec2 mirrorSize;
   uniform mat4 projection;
@@ -215,19 +246,9 @@ const JOIN = `
       if (shutter > 0.0) light = smeared(light);
     #endif
     if (shafts.r > 0.0) light += shafts * texture2D(tShafts, vUv).r;
-    #ifdef LAST
-      gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(light), 1.0));
-    #else
-      gl_FragColor = vec4(light, 1.0);
-    #endif
-  }`;
-
-const FINISH = `
-  varying vec2 vUv;
-  uniform sampler2D tJoined;
-  ${CURVE_GLSL}
-  void main() {
-    gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(texture2D(tJoined, vUv).rgb), 1.0));
+    // Around the lamp, not on it: there it would only change its colour.
+    if (shine > 0.0) light += shine * texture2D(tShine, vUv).rgb / (1.0 + 4.0 * max(light.r, max(light.g, light.b)));
+    gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(light), 1.0));
   }`;
 
 /** @param {THREE.WebGLRenderer} renderer @param {THREE.Scene} scene @param {THREE.PerspectiveCamera} camera */
@@ -259,9 +280,8 @@ export function createLastPass(renderer, scene, camera) {
   const shadeB = target(small);
   const shaftsOnly = target(small);
   const mirrored = target({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
-  // Off: not even its pictures are made, and the join writes to the page.
-  const glow = bloom.on ? new UnrealBloomPass(new THREE.Vector2(1, 1), bloom.strength, bloom.radius, bloom.threshold) : null;
-  const joined = glow && target();
+  const shineA = target();
+  const shineB = target();
 
   const view = {
     tDepth: { value: picture.depthTexture }, texel: { value: new THREE.Vector2() },
@@ -275,13 +295,18 @@ export function createLastPass(renderer, scene, camera) {
     DETAIL: 2, REACH: mirror.reach.toFixed(1), STEPS: mirror.steps, EDGE: mirror.edge.toFixed(3), NIGHT_MOST: mirror.nightMost.toFixed(2),
   });
   const makeShafts = quad(SHAFTS, { tDepth: view.tDepth, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } }, { SAMPLES: shafts.samples, REACH: shafts.reach.toFixed(2) });
+  const makeShine = quad(SHINE, { tScene, texel: view.texel, uGrade: shared.uGrade }, {
+    FROM: bloom.threshold[0].toFixed(2), FULL: bloom.threshold[1].toFixed(2), MOST: bloom.most.toFixed(2),
+  });
+  const spreadAcross = quad(SPREAD, { tShine: { value: shineA.texture }, across: { value: new THREE.Vector2() } });
+  const spreadDown = quad(SPREAD, { tShine: { value: shineB.texture }, across: { value: new THREE.Vector2() } });
   const join = quad(JOIN, {
+    tShine: { value: shineA.texture }, shine: { value: 0 },
     tShafts: { value: shaftsOnly.texture }, shafts: { value: new THREE.Color(0, 0, 0) },
     ...view, tScene, tShade: { value: shadeA.texture }, tMirror: { value: mirrored.texture }, mirrorSize: { value: new THREE.Vector2() },
     screenToOwn: { value: new THREE.Matrix4() }, screenToLast: { value: new THREE.Matrix4() }, ownSize: { value: new THREE.Vector3() }, shutter: { value: 0 },
     shade: { value: 1 }, mirror: { value: 1 }, uGrade: shared.uGrade,
-  }, glow ? {} : { LAST: '' });
-  const finish = glow && quad(FINISH, { tJoined: { value: joined.texture }, uGrade: shared.uGrade });
+  });
 
   // Where every point of this picture was on the last one.
   const blur = { shutter: 0, cut: true, view: '', last: new THREE.Matrix4(), now: new THREE.Matrix4(), place: new THREE.Vector3(), turn: new THREE.Quaternion(), time: 0 };
@@ -335,7 +360,7 @@ export function createLastPass(renderer, scene, camera) {
 
   return {
     /** Switch one off to compare. */
-    effects: { shade: true, mirror: true, shafts: true, bloom: Boolean(glow) },
+    effects: { shade: true, mirror: true, shafts: true, bloom: true },
     get blurs() {
       return blur.shutter > 0;
     },
@@ -370,7 +395,9 @@ export function createLastPass(renderer, scene, camera) {
       const { x, y } = renderer.getDrawingBufferSize(size);
       const half = [Math.max(1, Math.round(x * contact.scale)), Math.max(1, Math.round(y * contact.scale))];
       picture.setSize(x, y);
-      joined?.setSize(x, y);
+      for (const t of [shineA, shineB]) t.setSize(Math.max(1, Math.round(x * bloom.scale)), Math.max(1, Math.round(y * bloom.scale)));
+      spreadAcross.material.uniforms.across.value.set(1 / shineA.width, 0);
+      spreadDown.material.uniforms.across.value.set(0, 1 / shineA.height);
       for (const t of [shadeA, shadeB]) t.setSize(...half);
       shaftsOnly.setSize(Math.max(1, Math.round(x * shafts.scale)), Math.max(1, Math.round(y * shafts.scale)));
       mirrored.setSize(Math.max(1, Math.round(x * mirror.scale)), Math.max(1, Math.round(y * mirror.scale)));
@@ -378,7 +405,6 @@ export function createLastPass(renderer, scene, camera) {
       view.texel.value.set(1 / x, 1 / y);
       blurAcross.material.uniforms.across.value.set(1 / half[0], 0);
       blurDown.material.uniforms.across.value.set(0, 1 / half[1]);
-      glow?.setSize(x, y);
     },
     /** Compiles the shaders of the scene and of every pass, without holding up the page. */
     async compile() {
@@ -391,8 +417,7 @@ export function createLastPass(renderer, scene, camera) {
         jobs.push(renderer.compileAsync(what, camera));
       };
       make(picture, scene);
-      const passes = [[shadeA, makeShade], [shadeB, blurAcross], [shadeA, blurDown], [mirrored, makeMirror], [shaftsOnly, makeShafts], [joined, join]];
-      if (finish) passes.push([null, finish]);
+      const passes = [[shadeA, makeShade], [shadeB, blurAcross], [shadeA, blurDown], [mirrored, makeMirror], [shaftsOnly, makeShafts], [shineA, makeShine], [shineB, spreadAcross], [shineA, spreadDown], [null, join]];
       for (const [where, q] of passes) make(where, new THREE.Mesh(plain, q.material));
       renderer.setRenderTarget(null);
       await Promise.all(jobs);
@@ -418,11 +443,15 @@ export function createLastPass(renderer, scene, camera) {
       join.material.uniforms.mirror.value = this.effects.mirror ? 1 : 0;
       join.material.uniforms.shade.value = this.effects.shade ? 1 : 0;
       if (blur.shutter > 0) followCamera();
-      to(joined, join);
-      if (glow) {
-        if (this.effects.bloom) glow.render(renderer, null, joined);
-        to(null, finish);
+      // By day nothing is drawn for it, and the same shader only skips one line.
+      const shine = this.effects.bloom ? bloom.strength * shared.uNight.value : 0;
+      join.material.uniforms.shine.value = shine;
+      if (shine > 0) {
+        to(shineA, makeShine);
+        to(shineB, spreadAcross);
+        to(shineA, spreadDown);
       }
+      to(null, join);
       renderer.setRenderTarget(null);
       info.autoReset = true;
     },
@@ -433,7 +462,6 @@ export function createLastPass(renderer, scene, camera) {
         q.material.dispose();
         q.dispose();
       }
-      glow?.dispose();
     },
   };
 }

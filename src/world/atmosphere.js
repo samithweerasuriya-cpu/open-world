@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATMOSPHERE, INDOORS, SEA_LEVEL, SHADOWS } from '../config.js';
+import { ATMOSPHERE, FIXED_DT, INDOORS, SEA_LEVEL, SHADOWS } from '../config.js';
 import { createRng } from '../core/rng.js';
 import { AIR_GLSL, shared, SHARED_GLSL } from './shader-kit.js';
 import { createSkyline } from './skyline.js';
@@ -7,6 +7,8 @@ import { createStreetPicture } from './street-picture.js';
 import { quayOf } from './plan-waterfront.js';
 import { QUAY } from './terrain.js';
 import { applyToneCurve } from './tone-curve.js';
+import { ISLAND_GLSL, SEA_WAVES, WAVES_GLSL, wavePower } from './sea-waves.js';
+import { createWaterCity, WATER_CITY } from './water-city.js';
 
 const FLASH = 3.2;
 const NIGHT_HAZE = 0.6; // of the view of a clear day that the night takes
@@ -28,7 +30,7 @@ export function createAtmosphere(scene, plan) {
   for (const lamp of [ambient, light]) lamp.layers.enable(INDOORS);
   scene.add(ambient, light, light.target);
   const dome = createDome(scene);
-  createSea(scene, plan);
+  const sea = createSea(scene, plan);
   createSkyline(scene, plan.seed);
   const gulls = createGulls(scene, plan);
   const street = createStreetPicture();
@@ -66,6 +68,7 @@ export function createAtmosphere(scene, plan) {
     shared.uWindows.value = settings.windows ?? 0.13;
     shared.uMist.value = settings.haze ?? 0;
     const visibility = (1 - shared.uNight.value) * (1 - shared.uMist.value) * (1 - 0.8 * settings.cloudCover);
+    shared.uGlint.value = settings.golden ?? 0;
     shared.uAir.value.set(shared.uSunDir.value.x, shared.uSunDir.value.z).multiplyScalar(visibility);
     haze();
     shared.uGrade.value.set(settings.exposure, settings.saturation, settings.shadows);
@@ -87,6 +90,7 @@ export function createAtmosphere(scene, plan) {
 
   const api = {
     settings,
+    sea,
     /** Height of the ground that shadows fall on. */
     ground: 0,
     /** Lightning: a moment of light from everywhere, 0 to 1. */
@@ -115,6 +119,7 @@ export function createAtmosphere(scene, plan) {
         dome.material.defines.SIMPLE_SKY = simple;
         dome.material.needsUpdate = true;
       }
+      sea.setDetail(skin);
       shared.uSkinLight.value = skin ? settings.golden ?? 0 : 0;
       view = viewDistance;
       haze();
@@ -141,6 +146,7 @@ export function createAtmosphere(scene, plan) {
       shared.uTime.value += dt;
       if (following) street.follow(shared);
       dome.position.copy(camera.position);
+      sea.follow(camera.position);
       gulls.visible = camera.position.x < 40;
       // Mostly in front of the camera: shadows behind it are never seen.
       const sun = shared.uSunDir.value;
@@ -268,30 +274,51 @@ function createSea(scene, plan) {
   const shoreX = plan.network.cityRect.x0 - 14;
   const quay = quayOf(plan.network.cityRect);
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...shared, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uShoreX: { value: shoreX }, uSeaLevel: { value: SEA_LEVEL }, uQuay: { value: new THREE.Vector2(quay.z0, quay.z1) } },
+    defines: { MIRRORED: 1 },
+    uniforms: { ...shared, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uCity: { value: createWaterCity(plan) }, uShoreX: { value: shoreX }, uSeaLevel: { value: SEA_LEVEL }, uSeaTime: { value: 0 }, uWaves: { value: SEA_WAVES.calm }, uHull: { value: new THREE.Matrix4().makeTranslation(0, 1e4, 0) }, uQuay: { value: new THREE.Vector2(quay.z0, quay.z1) } },
     transparent: true,
     fog: true,
     vertexShader: `
       varying vec3 vWorld;
+      varying vec2 vWave;
+      uniform float uShoreX;
+      ${WAVES_GLSL}
       #include <fog_pars_vertex>
       void main() {
         vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        if (vWorld.x < 400.0) vWorld.x = min(vWorld.x, uShoreX);
+        // Further out the surface lies flat, and only its light tells of waves.
+        float close = smoothstep(${SEA_WAVES.seen[1].toFixed(1)}, ${SEA_WAVES.seen[0].toFixed(1)}, length(vWorld.xz - cameraPosition.xz));
+        vec3 wave = close > 0.0 ? seaWave(vWorld.xz) * close : vec3(0.0);
+        vWorld.y += wave.x;
+        vWave = wave.yz;
         vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
       varying vec3 vWorld;
+      varying vec2 vWave;
+      uniform mat4 uHull;
       uniform float uShoreX, uSeaLevel;
+      ${ISLAND_GLSL}
       uniform vec2 uQuay;
+      uniform sampler2D uCity;
       ${SHARED_GLSL}
       #include <fog_pars_fragment>
       void main() {
         vec2 p = vWorld.xz;
+        vec3 inHull = (uHull * vec4(vWorld, 1.0)).xyz; // no water inside the motorboat
+        if (abs(inHull.y) < 1.2 && inHull.z < 2.62 && abs(inHull.x) < 0.84 * smoothstep(-2.75, -0.9, inHull.z)) discard;
         float dist = length(cameraPosition - vWorld);
         float s = uShoreX - vWorld.x;
         float bed = -0.1 - 1.1 * pow(clamp(s / 60.0, 0.0, 1.0), 1.3) - 8.0 * smoothstep(52.0, 150.0, s);
         bed -= ${QUAY.deep.toFixed(2)} * smoothstep(0.0, ${QUAY.wall.toFixed(1)}, s) * smoothstep(0.0, ${QUAY.fade.toFixed(1)}, min(p.y - uQuay.x, uQuay.y - p.y));
+        float isle = offIsland(p);
+        if (isle < 40.0) { // a little too far in: the ground hides it there
+          bed = max(bed, -0.1 - 9.1 * smoothstep(-14.0, 34.0, isle + 7.0));
+          s = min(s, isle + 30.0);
+        }
         if (p.x > 420.0) {
           vec2 bank = (p - vec2(980.0,385.0)) / vec2(154.0,126.0);
           bed = -0.1 - 4.0 * clamp((1.0-dot(bank,bank))*4.0,0.0,1.0);
@@ -307,7 +334,7 @@ function createSea(scene, plan) {
         vec2 w2 = texture2D(uNoise, p * 0.11 + uTime * vec2(0.017, -0.013)).gb - 0.5;
         vec2 w3 = texture2D(uNoise, p * 0.37 - uTime * vec2(0.031, 0.02)).br - 0.5;
         float calm = 1.0 / (1.0 + dist * 0.012);
-        vec2 slope = ((swell.rb - 0.5) * 0.26 + w1 * 0.3 + w2 * 0.34 * calm + w3 * 0.26 * calm) * (0.35 + 0.65 * smoothstep(0.0, 1.5, depth));
+        vec2 slope = ((swell.rb - 0.5) * 0.26 + w1 * 0.3 + w2 * 0.34 * calm + w3 * 0.26 * calm) * (0.35 + 0.65 * smoothstep(0.0, 1.5, depth)) - vWave;
         vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
         vec3 view = normalize(vWorld - cameraPosition);
         vec3 r = reflect(view, n);
@@ -318,7 +345,36 @@ function createSea(scene, plan) {
         vec3 body = mix(shallow, deep, smoothstep(0.1, 3.5, depth)) * uDaylight;
         vec3 sky = mix(uHorizon, uZenith, sqrt(r.y));
         sky = mix(sky, uCloudDark, 0.4 * texture2D(uNoise, r.xz * 0.2 + uTime * 0.0012).r);
-        vec3 col = mix(body, sky, clamp(fresnel * 0.62, 0.0, 1.0));
+        float mirrors = clamp(fresnel * 0.62, 0.0, 1.0);
+        #if MIRRORED == 1
+          // The city stands on the shore like a painted wall. Waves draw it long, as they lean mostly toward and away from the eye.
+          vec3 m = reflect(view, normalize(vec3(slope.x * 0.3, 1.0, slope.y * 0.3)));
+          m.y = max(m.y, 0.0);
+          float open = 1.0 - min(1.0, uMist * 1.3);
+          if (m.x > 0.02 && p.x < uShoreX) {
+            float t = (uShoreX - p.x) / m.x;
+            vec2 at = vec2(p.y + m.z * t, m.y * t) * vec2(${(1 / WATER_CITY.long).toFixed(6)}, ${(1 / WATER_CITY.high).toFixed(6)}) + vec2(0.5, 0.0);
+            vec4 city = texture2D(uCity, at) * step(at.y, 1.0);
+            float there = city.r * open * smoothstep(1100.0, 300.0, t);
+            vec3 walls = mix(uHorizon, uZenith, 0.3) * (0.18 + 0.5 * city.g) + uSunColor * 0.1 * city.g * uGlint;
+            // Windows go under in the night's haze as they do above the water, but not all the way.
+            city.b *= max(1.0 - smoothstep(fogNear, fogFar, dist + t), 0.5);
+            sky = mix(sky, walls, there);
+            sky += vec3(1.5, 0.78, 0.3) * city.b * uNight * open;
+            mirrors = mix(mirrors, min(1.0, mirrors * 1.25 + 0.05), max(there, city.b * uNight));
+          } else if (m.x < 0.0 && p.x < uShoreX) {
+            sky = mix(sky, uHorizon * vec3(0.5, 0.56, 0.62), 0.45 * open * smoothstep(0.06, 0.025, m.y) * smoothstep(0.0, 0.3, -m.x));
+          }
+        #endif
+        vec3 col = mix(body, sky, mirrors);
+        #if MIRRORED == 1
+          if (uGlint > 0.0) {
+            // A long path of sparks under the low sun.
+            vec3 flat1 = vec3(1.0, 0.3, 1.0);
+            float path = max(dot(normalize(r * flat1), normalize(uSunDir * flat1)), 0.0);
+            col += uSunColor * uGlint * (0.5 * pow(path, 90.0) + 2.2 * smoothstep(0.9, 1.0, pow(path, 60.0) + 0.5 * (w3.x + w2.y)));
+          }
+        #endif
         col += uSunColor * pow(max(dot(r, uSunDir), 0.0), 180.0) * 0.6 * uDaylight;
         // Foam: a broken line at the edge, a second roller behind it, flecks further out.
         float lace = texture2D(uNoise, p * 0.4 + slope * 0.6).b * 0.6 + texture2D(uNoise, p * 1.3 - uTime * 0.01).g * 0.4;
@@ -340,9 +396,9 @@ function createSea(scene, plan) {
       }`,
   });
   // The spread copies uniform objects by reference, so sky changes still reach the sea.
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1200, 2600), material);
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.set(shoreX - 600, SEA_LEVEL, 0);
+  const sea = new THREE.Mesh(createSeaGrid(), material);
+  sea.position.y = SEA_LEVEL;
+  sea.frustumCulled = false;
   sea.renderOrder = 2;
   scene.add(sea);
   const lake = new THREE.Mesh(new THREE.PlaneGeometry(320, 260), material);
@@ -350,6 +406,61 @@ function createSea(scene, plan) {
   lake.position.set(980, SEA_LEVEL, 385);
   lake.renderOrder = 2;
   scene.add(lake);
+  const { uSeaTime, uWaves, uHull } = material.uniforms;
+  return {
+    shoreX,
+    /** Seconds of the waves, counted in fixed steps, and metres from the middle to the highest crest: physics reads the same. */
+    time: 0,
+    power: SEA_WAVES.calm,
+    uniforms: { uSeaTime, uWaves, uShoreX: material.uniforms.uShoreX },
+    /** Once per fixed step. @param {{ rain: number, storm: number }} weather */
+    step(weather, dt) {
+      this.time += dt;
+      this.power += (wavePower(weather) - this.power) * Math.min(1, dt / 20);
+    },
+    /** What is on screen lies between the last two steps. */
+    show(alpha) {
+      uSeaTime.value = this.time - (1 - alpha) * FIXED_DT;
+      uWaves.value = this.power;
+    },
+    /** The boat whose inside stays dry. @param {THREE.Matrix4} at */
+    setHull(at) {
+      uHull.value.copy(at).invert();
+    },
+    /** The grid goes with the camera in whole cells, so that its corners stay where they are in the water. */
+    follow({ x, z }) {
+      sea.visible = x < shoreX + 1400;
+      sea.position.x = Math.round(Math.min(x, shoreX + 60) / GRID.cell) * GRID.cell;
+      sea.position.z = Math.round(z / GRID.cell) * GRID.cell;
+    },
+    setDetail(on) {
+      if (material.defines.MIRRORED === Number(on)) return;
+      material.defines.MIRRORED = Number(on);
+      material.needsUpdate = true;
+    },
+  };
+}
+
+/** Fine around the camera, where waves are seen, and ever coarser out to where haze ends the view. */
+const GRID = { cell: 1.6, fine: 48, coarse: 16, reach: 1500 };
+function createSeaGrid() {
+  const lines = [];
+  const from = GRID.cell * GRID.fine;
+  const grow = (i) => from + GRID.cell * i + (GRID.reach - from - GRID.cell * GRID.coarse) * (i / GRID.coarse) ** 3;
+  for (let i = GRID.coarse; i > 0; i--) lines.push(-grow(i));
+  for (let i = -GRID.fine; i <= GRID.fine; i++) lines.push(i * GRID.cell);
+  for (let i = 1; i <= GRID.coarse; i++) lines.push(grow(i));
+  const n = lines.length;
+  const position = new Float32Array(n * n * 3);
+  const index = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    position.set([lines[i], 0, lines[j]], (j * n + i) * 3);
+    if (i < n - 1 && j < n - 1) index.push(j * n + i, (j + 1) * n + i, j * n + i + 1, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setIndex(index);
+  return geometry;
 }
 
 /** A few gulls circling over the docks. Flight and wing beats run in the vertex shader. */

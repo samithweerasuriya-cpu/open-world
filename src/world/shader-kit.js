@@ -12,6 +12,7 @@ export const shared = {
   uGrain: { value: null },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSkinLight: { value: 0 },
+  uGlint: { value: 0 }, // a low sun in a clear sky: panes and water flash where they face it
   uAir: { value: new THREE.Vector2() }, // horizontal sun direction scaled by visibility
   uSunColor: { value: new THREE.Color() },
   uZenith: { value: new THREE.Color() },
@@ -56,7 +57,7 @@ uniform float uTime;
 uniform sampler2D uNoise;
 uniform sampler2D uGrain;
 uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uCloudLight, uCloudDark;
-uniform float uCover, uDaylight, uNight, uWindows, uWet, uRain, uMist;
+uniform float uCover, uDaylight, uNight, uWindows, uWet, uRain, uMist, uGlint;
 float hash1(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);

@@ -96,7 +96,7 @@ export function createVehicleSystem(ctx) {
   // The specials: one of each, at the kerb but far from the start and from each other, where no race passes; not beside another long one.
   const alone = createRng(plan.seed, 'specials');
   for (const type of WORLD.specials) {
-    if (BODIES[type].cage || BODIES[type].open) continue; // see below
+    if (BODIES[type].cage || BODIES[type].open || type === WORLD.harbour) continue; // see below
     const free = kerb.filter((spot) => Object.hasOwn(WORLD.vehicles, spot.type) && !kept.has(`${spot.x},${spot.z}`) && away(spot) > 220
       && !spots.some((other) => WORLD.specials.includes(other.type) && Math.hypot(other.x - spot.x, other.z - spot.z) < 150));
     const roll = alone.next();
@@ -122,6 +122,7 @@ export function createVehicleSystem(ctx) {
       spots.push({ x, z, dirX: 0, dirZ: 1, type: pickShare(WORLD.vehicles, rural.next()) });
     }
   }
+  if (ctx.harbour) spots.push({ ...ctx.harbour, type: WORLD.harbour });
   const counts = Object.fromEntries(TYPES.map((id) => [id, spots.filter((s) => s.type === id).length + (id === WORLD.patrol ? 0 : OWNING.save.cars)]));
   const visuals = createCarVisuals(scene, counts, world.materials.decals);
 
@@ -478,7 +479,7 @@ export function createVehicleSystem(ctx) {
         }
       }
       world.preload(spot.x, spot.z);
-      system.placeCar(id, spot.x, rideHeight(cars.get(id).type) + 0.15, spot.z, yawOf(spot.dirX, spot.dirZ));
+      system.placeCar(id, spot.x, rideHeight(cars.get(id).type) + 0.15 + (plan.terrain.road?.(spot.x, spot.z) ?? 0), spot.z, yawOf(spot.dirX, spot.dirZ));
       if (!cars.get(id).car) cars.get(id).unsettled = true; // else it would sleep up there once it gets its body
     },
     returnHome(id) {

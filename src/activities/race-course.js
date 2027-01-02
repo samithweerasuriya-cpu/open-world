@@ -96,8 +96,8 @@ export function planCourse({ seed, network }) {
 
 /** Follow the ring clockwise. Sample the long straights too, so a field cannot bypass a corner.
  * @param {object} network extended lane graph */
-export function planRing({ graph, segments }) {
-  const lanes = segments.filter((s) => s.rural).slice(1, -1).map((s) => graph.edges.find((e) => e.segment === s.id && e.forward));
+export function planRing({ graph, segments }, region = 'east', [first, last] = [1, -1]) {
+  const lanes = segments.filter((s) => s.region === region).slice(first, last).map((s) => graph.edges.find((e) => e.segment === s.id && e.forward));
   const start = lanes[0];
   const points = [pointAlong(start, start.length / 2)];
   const checkpoints = [];

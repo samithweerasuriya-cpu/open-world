@@ -183,7 +183,7 @@ export function createMenu(ctx) {
       element('challenge-note').hidden = !challenge && !run && !ctx.oldChallenge;
       element('challenge-note').textContent = challenge
         ? `Challenge: beat ${formatTime(challenge.time)} on ${COURSE_NAMES[challenge.course]} in the ${CAR_NAMES[challenge.car]}.`
-        : run ? `Challenge: ${challengeText(run)}. ${PLACE_NAMES[run.kind]} is on the map${ctx.runs.plans[run.kind] ? RUN_KINDS[run.kind].car ? `, and it needs the ${CAR_NAMES[RUN_KINDS[run.kind].car]}` : '' : ', and any car will do'}.`
+        : run ? `Challenge: ${challengeText(run)}. ${PLACE_NAMES[run.kind]} is on the map${ctx.runs.plans[run.kind] ? RUN_KINDS[run.kind].car ? `, and it needs the ${CAR_NAMES[RUN_KINDS[run.kind].car]}` : RUN_KINDS[run.kind].boat ? ', and it needs the motorboat' : '' : ', and any car will do'}.`
         : 'This challenge was made with an earlier version of the game, with other driving or another city, so its result does not count here. Races and activities work as usual.';
       element('challenge-copy').hidden = (!result && !ctx.runs.result) || menu.screen === 'main';
       element('challenge-copy').textContent = 'Copy challenge link';

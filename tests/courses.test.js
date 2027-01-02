@@ -21,7 +21,7 @@ export default async function courseTests(test) {
       const old = JSON.stringify(planCourse(plan));
       const places = planLocations(plan, planCourse(plan));
       const courses = planCourses(plan, undefined, runStarts(places));
-      equal(Object.keys(courses).join(), Object.keys(COURSE_NAMES).filter((id) => id !== 'ring').join(), 'courses');
+      equal(Object.keys(courses).join(), Object.keys(COURSE_NAMES).filter((id) => id !== 'ring' && id !== 'isle').join(), 'courses');
       assert(JSON.stringify(courses.loop) === old, `seed ${seed}: the old course changed`);
       assert(JSON.stringify(courses) === JSON.stringify(planCourses(plan, undefined, runStarts(places))), `seed ${seed}: not repeatable`);
       assert(courses.short.length < courses.loop.length * 0.65 && courses.short.length > 600, `seed ${seed}: short is ${courses.short.length}`);

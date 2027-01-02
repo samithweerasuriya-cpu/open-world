@@ -33,7 +33,7 @@ export function createFootsteps({ player, plan }, play) {
       half = now;
       quiet -= dt;
       const { velocity } = state;
-      if (state.vehicleId !== null || player.boarding || state.placements !== placements) {
+      if (state.vehicleId !== null || state.aboard || player.boarding || state.placements !== placements) {
         placements = state.placements;
         airborne = falling = 0;
         grounded = true;

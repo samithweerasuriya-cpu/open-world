@@ -132,7 +132,7 @@ export function createFinds(ctx, spots) {
       if (player.state.vehicleId !== null) return;
       const { x, y, z } = player.transform.current.position;
       for (const spot of spots) {
-        if (Math.abs(spot.x - x) > FINDS.take || Math.abs(spot.z - z) > FINDS.take || Math.abs(spot.y - y) > 2.5 || found.has(spot.id)) continue;
+        if (Math.abs(spot.x - x) > (spot.take ?? FINDS.take) || Math.abs(spot.z - z) > (spot.take ?? FINDS.take) || Math.abs(spot.y - y) > 2.5 || found.has(spot.id)) continue;
         if (!found.add(spot.id)) continue;
         const { count } = finds;
         const lost = found.warning();

@@ -213,10 +213,9 @@ export function addRoofDetails(b, mid) {
   onRoof(mid, cornersOf(b, t), 0.5, 0.16, (x, z) => {
     const run = Math.min(9, t.sx * 0.6);
     if (t.wall === 'brick') {
-      // Raised hatch and a low dividing wall with stone coping.
+      // Raised hatch.
       mid.box(x, y, z, 2.2, 0.38, 1.65, b.trim, { top: DARK });
       mid.box(x, y + 0.38, z, 2, 0.08, 1.45, 0x82796d);
-      mid.box(x, y, z + 1.2, run, 0.74, 0.28, t.tint, { top: STONE });
     } else if (t.wall === 'glazed') {
       mid.box(x, y, z, run, 0.48, 0.85, 0x8a9094, { top: 0xabadab });
       for (const side of [-1, 1]) {

@@ -37,6 +37,7 @@ STYLES.buggy = {
 };
 STYLES.patrol = STYLES.saloon;
 STYLES.sweeper = STYLES.towtruck;
+STYLES.hauler = { ...STYLES.towtruck, front: [0.16, 5.5], back: [0.16, 5.5], nose: 0.01, crown: 0.012, roof: 0.03, pillar: [0.14, 0.12] };
 STYLES.firetruck = { ...STYLES.towtruck, front: [0.2, 5], nose: 0.01, crown: 0.012, roof: 0.05, posts: [0.6], pillar: [0.16, 0.13] };
 STYLES.icecream = { ...STYLES.towtruck, front: [0.62, 2.5], nose: 0.1, crown: 0.05, roof: 0.07, flare: 0.036 };
 

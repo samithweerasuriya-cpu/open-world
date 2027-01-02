@@ -6,6 +6,15 @@ import { CAR_NAMES } from '../names.js';
  */
 export const NEWS = [
   {
+    version: '0.5.5', title: 'Across the water', items: [
+      'A new road leads south through the hills and over a long bridge to the harbour island: a container terminal, a canteen and a lighthouse.',
+      'A motorboat lies at the docks or the boardwalk. The water has waves now: follow the buoys, or carry crates to the island.',
+      `The ${CAR_NAMES.hauler} at the terminal pushes and pulls containers. Goals has a rumour about its papers.`,
+      'A fifth race, two more jobs and four more tin boats.',
+      'Wet streets mirror the lights in long streaks at night, and the city stands in the water of the bay.',
+    ],
+  },
+  {
     version: '0.5.2', title: 'Sunset on the waterfront', items: [
       'Drive west on a clear evening to see the harbour turn gold. Look back for cooler blue haze.',
       'After dark in the rain, watch the traffic lights change colour on the road.',

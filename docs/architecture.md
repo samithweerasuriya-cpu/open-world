@@ -49,6 +49,7 @@ src/
                     holds the materials, atlases.js draws signs, decals and leaves,
                     shader-kit.js the shared shader code, atmosphere.js sky, sun and sea,
                     daylight.js the sky by the hour, city-lights.js lamps at night,
+                    wet-streaks.js their streaks on wet roads, water-city.js the city in the water,
                     tone-curve.js the last step of every colour, street-picture.js what
                     windows, cars and puddles reflect; underfoot.js tells what is underfoot
   render/           last-pass.js: contact shade, reflections and bloom for ultra
@@ -168,8 +169,9 @@ curve, sRGB and haze (`isXRRenderTarget` makes Three.js do that), so haze, marke
 things mix as on high. The passes undo the curve (`plainLight`), add contact shade, reflections and bloom to plain
 light and apply the curve again. Edges are smooth because the picture has 4 samples a pixel, as the page has on
 the other levels. SMAA is not used: it broke thin distant things such as lamp posts. With `ctx.lastPass.effects` all
-off the picture is that of high; a test compares them. Numbers are in `ULTRA` in `config.js`. Bloom is off
-(`ULTRA.bloom.on`) for now; its pass and pictures are then not made at all.
+off the picture is that of high; a test compares them. Numbers are in `ULTRA` in `config.js`. Bloom
+(`ULTRA.bloom`) is one wide bell in a quarter-size picture, for lamps, neon and headlamps by night only: its strength is `uNight`,
+and by day its two passes are skipped.
 
 **Screen reflections.** Part of the last pass. A material that adds `envColor` calls `MIRROR(share)` beside it.
 On ultra (`MIRRORS`, set by `setDetail`) opaque materials then leave 1 minus that share in alpha; elsewhere it
@@ -594,6 +596,23 @@ answer after a moment: `answer()` picks look, step back, shout, flee, film or he
 `REACT.forget` seconds. Somebody in the way of the player's car jumps aside, or not in time: then they fall, lie, sit up and get up, and badly hurt ones stay sitting until helped.
 At most `REACT.fall.most` lie at once, the rest are only pushed. Taking a car that somebody drives puts the driver on the ground beside it (`driver_pulled_out`) and lets a passenger run.
 
+## The motorboat (0.5.5)
+
+`src/boats/` holds it, and the bay around it. `boats.js` owns the body, the boarding, the papers, the wear and the place it was left in;
+`hull.js` is what the water does to it in one fixed step; `boat-spec.js` has every figure.
+
+- **Waves.** `world/sea-waves.js` gives the height of the water to the physics (`waveHeight`) and to the shader (`WAVES_GLSL`), from one set of
+  numbers. They are low near the beach and grow towards the open bay and with the weather. Near the camera the sea is a grid that really
+  moves, and flattens out between 70 and 115 m.
+- **Hull.** Five points are carried by the water under each. The rudder needs water flowing past it. The boat rights itself from any angle;
+  after four seconds on its back on a beach it is set afloat as with R.
+- **Aboard.** `player.state.aboard` is true and `vehicleId` stays null. Whoever climbs out at sea can swim beside it for 25 seconds, and is
+  then brought back to the last dry place.
+- **Other boats.** Three of them follow closed lines (`other-boats.js`), slow down for whatever lies ahead, and cannot be taken.
+- **Bay Run.** One of the small activities (`RUN_KINDS.bay`), with its ghost kept among those of the races under the name `motorboat`.
+- **Owning.** Its papers are the claim `deed:0:motorboat` in the ledger. Only then the save keeps `boat: { wear, at: { [seed]: [x, z, yaw] } }`.
+- **Edge.** The bay is open to x = -1350. The far shore stands behind that.
+
 ## Atmosphere (0.5.2)
 
 The fog chunks installed with the tone curve use radial distance, increasing it slightly near the ground.
@@ -607,9 +626,12 @@ and the existing grain determine the film between them. The paint mesh carries w
 with lateral coordinates that follow the lane. Its centre stripes share endpoints on the road curve.
 The plan retains its original markings and oil decals. Road oil is omitted when drawing.
 
-`createWetGlints` draws one instanced batch on wet ground from medium up. It reads the city light
-picture and reuses the visible car glows, neon colours and signal cycle. Depth hides the strips
-under cars and raised pavements. Like lamp pools, they do not trace occlusion back to the source.
+`world/wet-streaks.js` draws one instanced batch on wet ground from medium up: a long broken streak for each lamp, signal, neon sign,
+lit shop window and car lamp near the camera. Depth hides the strips under cars and raised pavements. A light
+that a house covers, on its way to the road or from there to the eye, throws none (`lineCovered` in `world/sight.js`), and fades rather than snaps.
+
+`world/water-city.js` lays the outline of the city into a small table, which the shader of the sea reads to mirror houses and their lights
+from medium up. `uGlint` is how low and golden the sun is: window panes flash with it, and the sea shows its path.
 Roof fittings occupy the end of the relief buffer. Low and phone stop at the original vertex count.
 
 ## City and eastern region (0.5.1)
@@ -642,3 +664,24 @@ with both of its crossbars. The city generator and its random streams stay indep
 The road mesh and colliders use the same clipped bend polygons. The surface lookup checks the
 unclipped polygons for footsteps, tyre sounds, dust and tracks. Hedges, crops and mailboxes share
 the scenery batches without adding physics bodies. Trees still use the normal prop system.
+
+## The harbour island (0.5.5)
+
+A road leaves the outer road at its south-east corner (405, 372), turns west in a flat valley at z = 620 and crosses the channel on
+a bridge of 378 m, 4.7 m high in its middle, so that the motorboat passes below. The island lies west of the city, from −1230 to −600
+on x and 210 to 810 on z.
+
+- `world/island.js` is a generator of plain records with its own random stream, like `world/east.js`. `world/region-worker.js` runs
+  either of them beside the game; `world/region-plans.js` names them. Without workers the same generators yield in the page.
+- `attachEast` and then `attachIsland` (`world/regions.js`) append roads, things and a wrapper round the terrain. The gates are the
+  joints of the outer road, found before anything is attached. Old lanes keep their numbers.
+- The valley changes the height of the hills only within 62 m of its road; scrub and posts there go away or come down with the ground.
+  `WALLS` holds the two blocks of hills that stay closed; `roomLeft` says how near an edge is. The sea is open to z = 1000.
+- The bridge is made of `hexa` structures, eight corners each, that share their edges, so that no wheel finds a step. `terrain.road`
+  gives its height; `terrain.height` is the bed of the sea below. Lines on it carry `rise`, the difference in height of their ends.
+- The waves and the picture of the water know the shore of the island by `offIsland`, the same function in both languages.
+- `world/beacons.js` draws red lamps, work lamps and the harbour light as points, and its beam as one cone. Nothing of it lights the
+  ground: the pools below come from ordinary lamps of the street.
+- Concrete is `ISLAND_YARDS`: the ground shader, the tyres, the feet and the map read the same rectangles.
+- The three containers of Box Shift (`island/cargo.js`) slide on friction. A rope from the bar of the harbour tractor or the boom of
+  the tow truck pulls them. They go home when the job begins, or when the player is 320 m away.

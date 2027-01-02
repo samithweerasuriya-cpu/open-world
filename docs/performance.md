@@ -3,6 +3,26 @@
 The limits and rules are in `CLAUDE.md`. These are the figures behind them, from the reference
 machine (Chrome, Intel integrated graphics).
 
+## v0.5.5, the boat and the harbour island
+
+Reference machine, Chrome, 1920x1080, plugged in, against v0.5.2. Median GPU 95th percentile in ms; three runs
+of each for the load and the night in a storm on medium and high, three for the load on low and ultra, one for the rest.
+
+| Run | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| `load=1`, before | 6.79 | 9.16 | 9.87 | 15.85 |
+| `load=1`, now | 6.75 | 9.72 | 10.02 | 15.83 |
+| Night in a storm, before | | 9.16 | 9.56 | |
+| Night in a storm, now | 8.3 | 9.61 | 10.26 | 13.75 |
+| Ring road, before | 8.44 | 10.96 | 11.27 | 13.84 |
+| Ring road, now | 8.47 | 11.11 | 11.29 | 14.08 |
+| Over the bridge | 7.74 | 9.6 | 9.19 | 14.62 |
+| Along the cranes | 7.05 | 8.37 | 8.19 | 14.37 |
+
+60 fps everywhere, and no frame over 20 ms on low, medium and high. In two of four chases by day on ultra one frame
+took 33 ms: the benchmark had put its own car, which was stuck, back on the road. Ultra needs 16.2 ms in that chase (16.4 before).
+The first picture on high comes after 2.42 s (2.27 before).
+
 ## Calmer view and new car bodies
 
 2026-12-29, after the field of view went to 50 and the four cars got new bodies. Plugged in, 1920x1080, visible window, 30 cars and 40 people with `load=1`.

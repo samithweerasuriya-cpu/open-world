@@ -253,6 +253,14 @@ HANDLING.icecream = {
   steerLow: 38, steerSpeed: 2.4, bodyRoll: 0.7, standard: { bodyRoll: 0.95, bodyPitch: 1.8 },
 };
 
+/** The harbour tractor: slow and strong, and it turns in its own length. */
+HANDLING.hauler = {
+  ...HANDLING.towtruck,
+  mass: 4600, acceleration: 4.2, topSpeed: 68, reverseSpeed: 30, brake: 7.5,
+  engine: { idle: 560, redline: 3200, gears: [22, 40, 61, 99], lazy: 0.1 },
+  steerLow: 50, steerHigh: 14, steerSpeed: 2.2, bodyRoll: 0.45, standard: { bodyRoll: 0.55, bodyPitch: 1.1 },
+};
+
 /** Light, on long soft springs: it flies far and lands softly, and nothing on loose ground slows it. */
 HANDLING.buggy = {
   ...HANDLING.offroader,

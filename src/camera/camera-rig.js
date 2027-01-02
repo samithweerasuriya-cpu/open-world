@@ -6,6 +6,7 @@ import { BODIES } from '../vehicles/car-models.js';
 import { HANDLING } from '../vehicles/handling.js';
 
 const SLIDE = 0.55; // seconds
+const BOAT = 'boat';
 /** How much further back the camera stands for a view of `fov` degrees. */
 export const standBack = (fov) => Math.tan((CAMERA.sized * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360);
 const ease = (t) => (t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -38,12 +39,14 @@ export function createCameraRig(ctx) {
   let height = 0; // of the target behind a car, which follows slowly with less motion
   let clearing = false; // third person: keep the line from camera to target free of poles
 
+  const onFoot = () => player.state.vehicleId === null && !player.state.aboard;
+
   const rig = {
     yaw: ctx.plan.spawn.player.yaw,
     pitch: -0.12,
     hidesPlayer: false,
     get view() {
-      return views[player.state.vehicleId === null ? 'foot' : 'car'];
+      return views[onFoot() ? 'foot' : 'car'];
     },
     /** Look straight ahead of something that was just put down facing `yaw`. */
     face(yaw) {
@@ -54,7 +57,7 @@ export function createCameraRig(ctx) {
       mouseIdle = 10;
     },
     toggle() {
-      const mode = player.state.vehicleId === null ? 'foot' : 'car';
+      const mode = onFoot() ? 'foot' : 'car';
       views[mode] = views[mode] === 'third' ? 'first' : 'third';
       lookYaw = 0;
       lookPitch = 0;
@@ -69,10 +72,10 @@ export function createCameraRig(ctx) {
       const dx = look.x * CAMERA.mouseSensitivity * sensitivity;
       const dy = look.y * CAMERA.mouseSensitivity * sensitivity * (invertY ? -1 : 1);
       mouseIdle = look.x || look.y ? 0 : mouseIdle + dt;
-      const { vehicleId } = player.state;
+      const vehicleId = player.state.aboard ? BOAT : player.state.vehicleId;
       sinceSwitch += dt;
       if (vehicleId !== lastVehicle) {
-        leftBody = vehicleId === null ? vehicles.bodyOf(lastVehicle) : null;
+        leftBody = vehicleId !== null ? null : lastVehicle === BOAT ? ctx.boats.body : vehicles.bodyOf(lastVehicle);
         lastVehicle = vehicleId;
         sinceSwitch = 0;
         from.copy(target);
@@ -99,7 +102,8 @@ export function createCameraRig(ctx) {
           rig.hidesPlayer = distance < CAMERA.hidePlayerBelow * back;
         }
         vehicles.setInteriorView(false);
-      } else {
+      } else if (vehicleId === BOAT) onBoat(dt, first, dx, dy, back, calm);
+      else {
         const { render } = entities.get(vehicleId, 'transform');
         const vehicle = entities.get(vehicleId, 'vehicle');
         heading.set(0, 0, -1).applyQuaternion(render.rotation);
@@ -147,6 +151,41 @@ export function createCameraRig(ctx) {
       ctx.world.fadePoles(dt, camera.position, clearing ? target : null);
     },
   };
+
+  /** As behind a car, but the horizon stays level: the sea moves enough. */
+  function onBoat(dt, first, dx, dy, back, calm) {
+    const { transform: { render }, eye, speed, body } = ctx.boats;
+    heading.set(0, 0, -1).applyQuaternion(render.rotation);
+    const yaw = Math.atan2(-heading.x, -heading.z);
+    if (first) {
+      if (mouseIdle > CAMERA.car.recentreDelay && Math.abs(speed) > 2) {
+        lookYaw *= 1 - damp(4, dt);
+        lookPitch *= 1 - damp(4, dt);
+      }
+      lookYaw = THREE.MathUtils.clamp(lookYaw - dx, -2.6, 2.6);
+      lookPitch = THREE.MathUtils.clamp(lookPitch - dy, -0.9, 0.7);
+      camera.position.set(...eye).applyQuaternion(render.rotation).add(render.position);
+      camera.quaternion.setFromEuler(euler.set(0, yaw, 0));
+      if (!calm) camera.quaternion.slerp(render.rotation, 0.5);
+      camera.quaternion.multiply(lookRotation.setFromEuler(euler.set(lookPitch, lookYaw, 0)));
+      rig.yaw = wrap(yaw + lookYaw);
+      rig.pitch = CAMERA.car.pitch;
+    } else {
+      rig.yaw = wrap(rig.yaw - dx);
+      rig.pitch = THREE.MathUtils.clamp(rig.pitch - dy, -1.3, 0.2);
+      if (mouseIdle > CAMERA.car.recentreDelay && (speed > 1.5 || sinceSwitch < 1.5)) {
+        rig.yaw = wrap(rig.yaw + wrap(yaw - rig.yaw) * damp(3, dt));
+        rig.pitch += (CAMERA.car.pitch - rig.pitch) * damp(3, dt);
+      }
+      target.copy(render.position);
+      target.y += CAMERA.car.height;
+      if (Math.abs(target.y - height) < 2) target.y = height += (target.y - height) * damp(calm ? 1.5 : 4, dt);
+      else height = target.y;
+      follow(dt, (CAMERA.car.distance + 1.4 + (calm ? 0 : Math.min(1, Math.abs(speed) / 18) * 1.4)) * back, 0, body);
+    }
+    rig.hidesPlayer = first;
+    vehicles.setInteriorView(false);
+  }
 
   function follow(dt, wanted, shoulder, body) {
     // Slide between walker and car instead of cutting; a teleport still cuts.

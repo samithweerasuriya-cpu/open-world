@@ -314,6 +314,12 @@ export function createLedger(save, { now = Date.now, random = Math.random, locks
         undo: () => delete mine.first[placeClaim(n)], // another tab has paid for the same one, or it stays as a gift
       });
     },
+    /** Papers that are no car, paid for once. @param {string} id as in `paid.first` @returns {Promise<boolean>} */
+    claim: (id, price) => deal(price, {
+      fits: () => !all.paid.first[id],
+      apply: () => (mine.first[id] = 1),
+      undo: () => delete mine.first[id],
+    }),
     /** Work of the garage on a car: paid for and done in one step. @param {{ color?: number, wear?: object | null }} what @returns {Promise<boolean>} */
     async work(key, what, price) {
       let before = null;

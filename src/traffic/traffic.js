@@ -852,7 +852,7 @@ export function createTraffic(ctx, { sight, signals }) {
     const yaw = yawOf(p.x - q.x, p.z - q.z);
     const middleX = (p.x + q.x) / 2;
     const middleZ = (p.z + q.z) / 2;
-    const height = (x, z) => plan.terrain.height(x, z);
+    const height = (x, z) => plan.terrain.road?.(x, z) ?? plan.terrain.height(x, z);
     const [front, back] = [height(p.x, p.z), height(q.x, q.z)];
     car.steer = clamp(angle(yawOf(p.dirX, p.dirZ) - yaw) * 1.6, -0.55, 0.55);
     car.yaw = yaw;
@@ -1026,7 +1026,7 @@ export function createTraffic(ctx, { sight, signals }) {
     car.body = false;
     active.push(car);
     const at = pointAlong(lane, s);
-    vehicles.placeCar(car.id, at.x, rideHeight(car.vehicle.type), at.z, yawOf(at.dirX, at.dirZ));
+    vehicles.placeCar(car.id, at.x, rideHeight(car.vehicle.type) + (plan.terrain.road?.(at.x, at.z) ?? 0), at.z, yawOf(at.dirX, at.dirZ));
     guide(car, 0);
     vehicles.guide(car.id, from, spin, 0, 0); // twice: no sweep from where it was before
     noteCars();
@@ -1038,7 +1038,10 @@ export function createTraffic(ctx, { sight, signals }) {
   const isPatrol = (car) => car.vehicle.type === WORLD.patrol;
   /** Police cars there should be now: all that are called, else at most one in four, or a quiet street would hold little else. */
   const patrolsNow = () => called ? patrols : Math.min(patrols, Math.floor(wanted() / 4));
-  const countryLanes = network.graph.edges.filter((edge) => edge.kind === 'lane' && network.segments[edge.segment].rural);
+  const countryLanes = network.graph.edges.filter((edge) => edge.kind === 'lane' && network.segments[edge.segment].region === 'east');
+  const islandLanes = network.graph.edges.filter((edge) => edge.kind === 'lane' && network.segments[edge.segment].region === 'island');
+  /** Lanes of the region the player is in, or null in the city. */
+  const lanesOut = ({ x, z }) => x > 470 && countryLanes.length ? countryLanes : (x < -330 || z > 440) && islandLanes.length ? islandLanes : null;
   const spawn = (anywhere) => {
     // Police cars take the place of others: first, until enough of them are out.
     const away = cars.filter((car) => car.state === 'away');
@@ -1049,7 +1052,8 @@ export function createTraffic(ctx, { sight, signals }) {
     const centre = ctx.focus.position;
     const near = theirs.length && !anywhere ? called : null; // where it is needed: it comes from near by, and towards it
     for (let i = 0; i < (anywhere || near ? 40 : 8); i++) {
-      const lane = centre.x > 470 && countryLanes.length ? rng.pick(countryLanes) : network.graph.edges[rng.int(0, network.graph.edges.length - 1)];
+      const own = lanesOut(centre);
+      const lane = own ? rng.pick(own) : network.graph.edges[rng.int(0, network.graph.edges.length - 1)];
       const s = rng.range(9, lane.length - 14);
       if (lane.kind !== 'lane' || lane.length < 26 || !isOpen(routes.wayOf(lane)) || !rng.chance(Math.min(1, lane.length / 90))) continue;
       const at = pointAlong(lane, s, 0, {});
@@ -1066,7 +1070,7 @@ export function createTraffic(ctx, { sight, signals }) {
   const reachNow = () => Math.min(TRAFFIC.reach, (ctx.quality?.viewDistance ?? 400) * 0.85);
   let emptied = false; // while one of the small activities runs, nobody new comes
   // Police that are called come at any hour, also when hardly anybody else is out.
-  const wanted = () => emptied || !amount ? 0 : Math.max(called ? patrols : 0, Math.round(amount * (share ?? busyAt(ctx.clock.minutes)) * (ctx.focus.position.x > 470 ? 0.32 : 1)));
+  const wanted = () => emptied || !amount ? 0 : Math.max(called ? patrols : 0, Math.round(amount * (share ?? busyAt(ctx.clock.minutes)) * (lanesOut(ctx.focus.position) ? 0.32 : 1)));
 
   const population = () => {
     sight.aim(ctx.camera, ctx.quality.viewDistance);
@@ -1232,7 +1236,7 @@ export function createTraffic(ctx, { sight, signals }) {
         car.vehicle.occupied = car.vehicle.guided = true;
         vehicles.visuals.setHidden(car.vehicle.slot, false, rng.pick(BODIES[car.vehicle.type].colors));
         active.push(car);
-        vehicles.placeCar(car.id, x, rideHeight(car.vehicle.type), z, yaw);
+        vehicles.placeCar(car.id, x, rideHeight(car.vehicle.type) + (plan.terrain.road?.(x, z) ?? 0), z, yaw);
         vehicles.guide(car.id, car.transform.current.position, car.transform.current.rotation, 0, 0);
         noteCars();
       });

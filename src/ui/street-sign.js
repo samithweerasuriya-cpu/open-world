@@ -1,4 +1,5 @@
 import { REGION_NAMES, streetName } from '../names.js';
+import { offIsland } from '../world/island.js';
 import { nearestRoad } from '../roads/nearest-road.js';
 
 const PAVEMENT = 4.5; // metres beside the road that still count as being on it
@@ -38,7 +39,7 @@ export function createStreetSign(ctx) {
       if ((wait -= dt) > 0) return;
       wait = 0.2;
       const { x, z } = ctx.focus.position;
-      const next = Number(x > (region ? 418 : 430));
+      const next = x < (region === 2 ? -560 : -606) && offIsland(x, z) < 0 ? 2 : Number(x > (region === 1 ? 418 : 430));
       if (next !== region) {
         region = next;
         ctx.hud.toast(REGION_NAMES[next], SHOW_FOR);
